@@ -734,18 +734,18 @@ export const PT = {
   'osu! has no preview of this song': 'O osu! não tem excerto desta música',
   'This browser can’t play osu!’s previews': 'Este browser não consegue tocar os excertos do osu!',
   'Couldn’t reach osu!. Try again in a moment.': 'Não foi possível chegar ao osu!. Tenta outra vez daqui a pouco.',
-  // Where the bot's map links open (maplinks/maplinks.js): the map page's question, and the Bot commands page's card.
+  // Where the bot's map links open (maplinks/maplinks.js): the map page's question, the Bot commands page's card, and
+  // Settings' switch.
   'The bot’s map links bring you to the map’s page here. Would you rather they opened on osu!?': 'Os links de mapas do bot trazem-te à página do mapa aqui. Preferes que abram no osu!?',
   'Open them on osu!': 'Abri-los no osu!',
   'Keep them here': 'Mantê-los aqui',
-  'Saved in this browser. You can change it any time on the {page}.': 'Fica guardado neste browser. Podes mudar quando quiseres na {page}.',
-  'Bot commands page': 'página dos comandos do bot',
+  'Saved in this browser. You can change it any time in {settings}.': 'Fica guardado neste browser. Podes mudar quando quiseres nas {settings}.',
   'Map links': 'Links de mapas',
   'The bot’s map links go through this site, so each of you chooses where they open. In this browser, they open {where}.': 'Os links de mapas do bot passam por este site, por isso cada um escolhe onde abrem. Neste browser, abrem {where}.',
   'on osu!': 'no osu!',
   'the map’s page here': 'a página do mapa aqui',
-  'Open them here instead': 'Abri-los antes aqui',
-  'Open them on osu! instead': 'Abri-los antes no osu!',
+  'Change it in {settings}.': 'Muda isso nas {settings}.',
+  'Open on': 'Abrir no',
   'A map this site has nothing on always opens on osu!. The choice stays in the browser it was made in: on your phone, type {cmd} in Discord and open its link from there.': 'Um mapa sobre o qual este site não tem nada abre sempre no osu!. A escolha fica no browser onde foi feita: no telemóvel, escreve {cmd} no Discord e abre o link dele a partir daí.',
   'Portuguese leaderboard': 'Classificação portuguesa',
   'Sorted by pp, as in the bot.': 'Ordenada por pp, como no bot.',
@@ -1112,6 +1112,15 @@ export const PT = {
   'Done. Nothing more is recorded in this browser.': 'Feito. Não é registado mais nada neste browser.',
   'Done. Nothing more is recorded, and this browser’s records will be deleted within a day.': 'Feito. Não é registado mais nada, e os registos deste browser serão apagados no prazo de um dia.',
   'Thanks. Counting is on again, with a new random id.': 'Obrigado. A contagem está ligada outra vez, com um novo id aleatório.',
+  // ---- Settings (web/src/views/settings.ts): this browser's own. Map links are above; "Settings" and "Usage
+  // counting" are the admin panel's and the consent prompt's words too. -----------------------------------------
+  'Same as my browser': 'Igual ao meu browser',
+  'Song previews': 'Excertos das músicas',
+  'Volume': 'Volume',
+  'Motion': 'Movimento',
+  'Follow my device': 'Seguir o meu dispositivo',
+  'Reduce': 'Reduzir',
+  'osu! account': 'Conta do osu!',
   // ---- King of the hill (pages/hill.js, core/hill.js) -------------------------------------------------------
   'King of the hill': 'Rei da colina',
   'Open|tier': 'Aberto',

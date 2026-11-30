@@ -22,7 +22,7 @@ import { jersey, danPasses } from '../ui/ladder.ts';
 import { slotName, tierName, titleName, titleWhen, slotTally, type HillTitle } from '../ui/hill.ts';
 import { goalLabel, type Goal } from '../ui/bounty.ts';
 import { deltaText, duelistClass, experimentalTag, provisionalTag, recordWords, streakWords, type ProfileDuel, type ProfileDuels } from '../ui/duels.ts';
-import { RULES, bananas, ledgerList, signInButton, type Wallet, type LedgerRow } from '../ui/bananas.ts';
+import { RULES, bananas, ledgerList, signInButton, shieldButton, shieldNote, type Wallet, type LedgerRow } from '../ui/bananas.ts';
 import { lineChart } from '../ui/charts.ts';
 
 export type Query = Record<string, string | undefined>;
@@ -677,9 +677,9 @@ function bananaSection(ctx: Ctx, id: number, name: string, w: Wallet | null, led
       <div class="btn-row">
         <a class="btn btn-small" href="/shop">${t('Shop')}</a>
         <a class="btn btn-small" href="/challenges/bounties">${t('Bounties')}</a>
-        <button class="btn btn-small" type="button" id="shield" aria-pressed="${w.sh ? 'true' : 'false'}" aria-describedby="shield-note">${t('Snipe shield')}</button>
+        ${shieldButton(ctx, Boolean(w.sh))}
       </div>
-      <p class="small faint" id="shield-note" aria-live="polite">${t('The shield keeps snipe bounties from targeting your #1s. Changing it goes through the bot.')}</p>
+      ${shieldNote(ctx)}
       <div id="my-requests"></div>
     </div>` : me ? html`<div class="tip-box" id="tip-box">
       <form class="tip-form" id="tip" novalidate>

@@ -120,9 +120,11 @@ async function route({ newPage = false, newView = false } = {}) {
   markNav(section);
   closeMenus();
 
+  // A page of the new client's only (Settings, Top 10) has no loader here: where that client can't load, there's no
+  // such page.
   const found = match(path);
-  if (!found) trackView('not-found');
-  if (!found) return showError(t('Page not found'), `${pick(NOT_FOUND)} ${t('Try the search, or go back to the home page.')}`, { newPage, glyph: 'ש' });
+  if (!found?.load) trackView('not-found');
+  if (!found?.load) return showError(t('Page not found'), `${pick(NOT_FOUND)} ${t('Try the search, or go back to the home page.')}`, { newPage, glyph: 'ש' });
 
   const spinner = setTimeout(() => {
     if (ticket !== current) return;

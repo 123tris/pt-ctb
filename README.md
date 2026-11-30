@@ -56,6 +56,7 @@ and is imported by both the exporter and the pages, so the two can't drift apart
 | `/rankings/kings` | King of each whole-star range (10★ and above combined), with separate catch and convert boards; tied totals share the title. `?stars=6&src=converts` is one range's full board: everyone with a #1 there, ties sharing a rank |
 | `/recap/{id}/{year}` | A player's year in review |
 | `/commands`, `/verify`, `/team` | Bot commands (with where the bot's map links open in this browser), how `/verify` works, Team Portugal |
+| `/settings` | This browser's settings: where the bot's map links open, the language, song preview volume, motion, the osu! sign-in (with the snipe shield) and usage counting |
 | `/b/{map id}`, `/maplinks/{osu,ptcatch}` | Not pages: the map links the bot posts, and the switch for where they open (below) |
 
 Filters, sort and page are kept in the address's query (e.g. `/maps?q=freedom&cat=r&page=2`), so Back and shared links
@@ -66,8 +67,9 @@ link posted on Discord previews that page: a player's rank and pp, a map's stars
 The bot links maps as `/b/{map id}` rather than osu!'s address, and whoever clicks decides where those go
 (`functions/b/[id].js`, code in `maplinks/maplinks.js`): the map's page here by default, or osu!'s page for it once they
 choose that. Discord doesn't say who clicked, so the choice is the browser's `maplinks` cookie, set by
-`/maplinks/{osu,ptcatch}` from the Bot commands page, from the map page the first time a bot link lands there, or from
-the bot's `!maplinks`. A map the site has nothing on (no plays, no challenge running on it) always goes to osu!.
+`/maplinks/{osu,ptcatch}` from the Settings page (which it comes back to), from the map page the first time a bot link
+lands there, or from the bot's `!maplinks`. A map the site has nothing on (no plays, no challenge running on it) always
+goes to osu!.
 
 ## Running it
 

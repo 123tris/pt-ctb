@@ -248,7 +248,10 @@ test('a bot link’s first landing asks where the bot’s map links should open 
   assert.equal(count(asked, /<div class="links-offer">/g), 1);
   assert.ok(asked.includes(`<a class="btn btn-small" href="/maplinks/osu?map=${UNKNOWN}">Open them on osu!</a>`));
   assert.ok(asked.includes(`<a class="btn btn-small" href="/maplinks/ptcatch?map=${UNKNOWN}">Keep them here</a>`));
-  assert.match(asked, /<a href="\/commands">Bot commands page<\/a>/);
+  // Settings is where it changes after.
+  assert.match(asked, /<p class="m-0 small faint">Saved in this browser\. You can change it any time in <a href="\/settings">Settings<\/a>\.<\/p>/);
+  assert.match(String(render(ctxIn('pt'), { ...bare, offerLinks: true })), /Podes mudar quando quiseres nas <a href="\/settings">Definições<\/a>\./);
+  assert.doesNotMatch(asked, /href="\/commands"/);
   // It comes right after the banner, before the map's details.
   assert.ok(asked.indexOf('links-offer') > asked.indexOf('</section>') && asked.indexOf('links-offer') < asked.indexOf('mt-4 btn-row'));
   assert.match(String(render(ctxIn('pt'), { ...bare, offerLinks: true })), />Abri-los no osu!<\/a>/);

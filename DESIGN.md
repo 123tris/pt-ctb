@@ -325,8 +325,9 @@ Foundations has no motion page, but its guidance is consistent: motion confirms 
 - **One change per hover:** colour or fill. Never a lift, a scale or a shadow.
 - **Nothing animates on arrival or on scroll.** A page is there when it's drawn; sections don't fade or slide in.
 - **Only loading loops** (`.climb`). No pulses, shimmers or breathing glows. Easter eggs are opt-in and play once.
-- **Reduced motion:** every animation has a `prefers-reduced-motion: reduce` rule next to it. JS uses
-  `reducedMotion()` and `scrollBehavior()`.
+- **Reduced motion:** every animation has a `prefers-reduced-motion: reduce` rule next to it, and that rule has its
+  twin right after it under `html[data-motion='reduce']`: Reduce picked on `/settings`, whatever the device says
+  (`design-check.mjs` checks). JS uses `reducedMotion()` and `scrollBehavior()`, which follow both.
 - **Nothing shifts the page:** reserve space while loading (`placeholderRows()`, `main#content { min-height }`).
 
 ---
@@ -590,6 +591,16 @@ Prefer status as words in the line under a name (`.profile-line`): Foundations d
 - **The log** puts your requests the bot hasn't answered first ("waiting for the bot, up to 15 minutes"), refusals as
   the code in words, and shows 15 lines until "Show all".
 
+### Settings (`/settings`)
+- **This browser's own settings**, one section each: the H2, its control, and at most one short note. No intro under
+  the H1.
+- **A choice** is a row of `.btn[aria-pressed]` toggles with the current one pressed (§8), labelled by the H2; it takes
+  effect at once, with no Save. A number is the star filter's slider with one thumb (`.range-one`), read out beside it.
+- **Map links switch through `/maplinks/<choice>`**, which sets the cookie and comes back: the page never writes
+  `document.cookie` (Safari keeps a script's cookie 7 days).
+- The page reuses each feature's own control: the privacy page's counting switch, the profile's snipe shield, the You
+  menu's sign-out.
+
 ### Notices, toasts and disclosures
 
 - **`.notice`** is a plain dim paragraph. A note people must not miss (the mods' warning where you write, "your
@@ -720,7 +731,7 @@ wrong".
 - [ ] Reserve space while loading, and say "Loading…".
 - [ ] Make empty states say what's empty, with at most one action.
 - [ ] Write errors as problem, cause, fix.
-- [ ] Put a reduced-motion rule next to every animation.
+- [ ] Put a reduced-motion rule next to every animation, with its `html[data-motion='reduce']` twin.
 - [ ] Check at 375px and 1440px, in English and Portuguese.
 
 **Don't:**

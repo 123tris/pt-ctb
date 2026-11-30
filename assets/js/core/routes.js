@@ -24,6 +24,7 @@ export const PAGES = [
   'team',
   'glossary',
   'privacy',
+  'settings',
   'top10/:view?/:id?/:year?',
 ];
 

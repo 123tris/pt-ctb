@@ -18,6 +18,12 @@ export type Vars = Readonly<Record<string, unknown>>;
 
 export const LOCALES: Record<Lang, string> = { en: 'en-GB', pt: 'pt-PT' };
 
+/** Each language's name in that language, as the EN / PT buttons and Settings name them. */
+export const LANGS: Readonly<Record<Lang, string>> = { en: 'English', pt: 'Português' };
+
+/** No language picked: the browser's own decides (Settings' "Same as my browser", client/i18n.ts setLang()). */
+export const AUTO_LANG = 'auto';
+
 export interface Text {
   readonly lang: Lang;
   /** The locale numbers and dates are formatted in. */

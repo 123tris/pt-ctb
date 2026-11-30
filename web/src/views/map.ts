@@ -137,6 +137,7 @@ function bountyLines(ctx: Ctx, wanted: readonly OpenBounty[], players: Players):
 /**
  * Where the bot's map links should open (maplinks/maplinks.js), asked the first time one lands here: keep them on this
  * page, or send them straight to osu!. Either link keeps the choice in this browser, then opens this map by it.
+ * Settings switches it after.
  */
 function linksOffer(ctx: Ctx, id: number): Safe {
   const { t, th } = ctx;
@@ -146,7 +147,7 @@ function linksOffer(ctx: Ctx, id: number): Safe {
       <a class="btn btn-small" href="/maplinks/osu?map=${id}">${t('Open them on osu!')}</a>
       <a class="btn btn-small" href="/maplinks/ptcatch?map=${id}">${t('Keep them here')}</a>
     </div>
-    <p class="m-0 small faint">${th('Saved in this browser. You can change it any time on the {page}.', { page: html`<a href="/commands">${t('Bot commands page')}</a>` })}</p>
+    <p class="m-0 small faint">${th('Saved in this browser. You can change it any time in {settings}.', { settings: html`<a href="/settings">${t('Settings')}</a>` })}</p>
   </div>`;
 }
 

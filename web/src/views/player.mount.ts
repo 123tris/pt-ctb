@@ -9,8 +9,8 @@ import { paginate, setPressed } from '../client/dom.ts';
 import type { PageArgs } from '../client/page.ts';
 import { announce, writeQuery, prefs } from '../client/ui.ts';
 import { chartHover } from '../client/chart-hover.ts';
-import { sendRequest, myRequests, closeOnEscape } from '../client/bananas.ts';
-import { requestList, pendingSpend } from '../ui/requests.ts';
+import { sendRequest, myRequests, closeOnEscape, wireShield } from '../client/bananas.ts';
+import { requestList, pendingSpend, type WalletRequest } from '../ui/requests.ts';
 import { rowOf } from '../ui/players.ts';
 import { RULES, bananas } from '../ui/bananas.ts';
 import type { Play } from '../ui/scores.ts';
@@ -240,19 +240,9 @@ function wireHistory(root: HTMLElement, ctx: Ctx, data: Data): void {
   });
 }
 
-/** A request to the bot (economy/api.js), as myRequests() lists them. */
-interface WalletRequest {
-  type: string;
-  status: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  payload: any;
-  t: string;
-  reason?: string;
-}
-
 /**
- * Wires the wallet: the shield toggle (waiting for the bot while a change is pending), the player's requests (fetched
- * now and after each new one) and the tip form (amount, then a confirmation with the wallet before and after).
+ * Wires the wallet: the shield toggle (client/bananas.ts wireShield(), as Settings has it), the player's requests
+ * (fetched now and after each new one) and the tip form (amount, then a confirmation with the wallet before and after).
  */
 function wireBananas(root: HTMLElement, ctx: Ctx, data: Data, state: State, isCurrent: () => boolean): void {
   const { t } = ctx;
@@ -262,23 +252,7 @@ function wireBananas(root: HTMLElement, ctx: Ctx, data: Data, state: State, isCu
   const myWallet = me ? data.economy?.players?.[me] ?? null : null;
   let requests: WalletRequest[] = [];
   const free = () => (myWallet ? myWallet.b - pendingSpend(requests) : 0);
-
-  const shield = root.querySelector<HTMLButtonElement>('#shield');
-  const shieldNote = root.querySelector<HTMLElement>('#shield-note');
-  const showShield = () => {
-    if (!shield || !shieldNote) return;
-    const pending = requests.find(r => r.type === 'shield' && r.status === 'pending');
-    shield.disabled = Boolean(pending);
-    if (pending) shieldNote.textContent = pending.payload.on ? t('Turning the shield on: waiting for the bot.') : t('Turning the shield off: waiting for the bot.');
-  };
-  shield?.addEventListener('click', async () => {
-    shield.disabled = true;
-    const on = shield.getAttribute('aria-pressed') !== 'true';
-    const sent = await sendRequest('shield', { on });
-    if (sent.ok) requests = [{ type: 'shield', status: 'pending', payload: { on }, t: new Date().toISOString() }, ...requests];
-    else { shield.disabled = false; if (shieldNote) shieldNote.textContent = sent.message; }
-    showShield();
-  });
+  const shield = wireShield(root, ctx);
 
   const tipBox = root.querySelector<HTMLElement>('#tip-box');
   const box = root.querySelector('#my-requests');
@@ -290,7 +264,7 @@ function wireBananas(root: HTMLElement, ctx: Ctx, data: Data, state: State, isCu
     const list: WalletRequest[] | null = me ? await myRequests() : null;
     if (!isCurrent() || !list) return;
     requests = list;
-    showShield();
+    shield?.update(list);
     if (box) box.innerHTML = list.length ? String(html`<h3 class="small-h">${t('Your requests')}</h3>${requestList(ctx, list, index, { maps: data.bounties?.maps })}`) : '';
     if (tipBox?.querySelector('.tip-note')) tipNote();
   };
