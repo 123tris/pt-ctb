@@ -181,7 +181,8 @@ function oldText(page) {
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
   // The bot's map links, as functions/b/[id].js and functions/maplinks/[choice].js answer them (maplinks/maplinks.js):
-  // /b/<id> by this browser's choice, and /maplinks/<choice>, which keeps it and comes back to /settings (or the map).
+  // /b/<id> by this browser's choice, and /maplinks/<choice>, which keeps it and comes back to /settings#map-links (or
+  // the map); or, POSTed by Settings, keeps it and answers 204.
   const mapAddress = url.pathname.match(/^\/b\/([^/]+)\/?$/), choiceAddress = url.pathname.match(/^\/maplinks\/([^/]+)\/?$/);
   if (mapAddress) {
     const data = localData ? `${url.origin}/data/` : CONFIG.data;
