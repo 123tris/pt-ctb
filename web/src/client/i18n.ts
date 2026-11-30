@@ -1,24 +1,30 @@
-// The visitor's language, as assets/js/core/i18n.js chooses it: the one picked with the EN / PT buttons (kept in this
-// browser), else Portuguese when the browser asks for it, else English. Switching reloads the page, so everything is
-// drawn in one language from the start. The strings are kernel/i18n.ts's, over assets/js/core/pt.js for Portuguese:
-// the bundle keeps that file as an import of it (tools/web-build.mjs), and only Portuguese visitors load it.
+// The visitor's language, as assets/js/core/i18n.js chooses it: the one picked with the EN / PT buttons or on Settings
+// (kept in this browser), else Portuguese when the browser asks for it, else English. Switching reloads the page, so
+// everything is drawn in one language from the start. The strings are kernel/i18n.ts's, over assets/js/core/pt.js for
+// Portuguese: the bundle keeps that file as an import of it (tools/web-build.mjs), and only Portuguese visitors load
+// it.
 
-import { makeText, type Lang, type Table, type Text } from '../kernel/i18n.ts';
+import { makeText, LANGS, AUTO_LANG, type Lang, type Table, type Text } from '../kernel/i18n.ts';
 
-export const LANGS: Readonly<Record<Lang, string>> = { en: 'English', pt: 'Português' };
 const KEY = 'ptctb:lang';
 
-function chosen(): Lang {
+/** The language for what the browser asks for first (`asked`, navigator.languages[0]): Portuguese, or else English. */
+export const browserLang = (asked: string): Lang => (/^pt\b/i.test(asked) ? 'pt' : 'en');
+
+/** What this browser asks for first, read each time. */
+const asked = (): string => navigator.languages?.[0] ?? navigator.language ?? '';
+
+/** The language picked in this browser, or null when none is (the browser's decides). */
+export function savedLang(): Lang | null {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (typeof saved === 'string' && Object.hasOwn(LANGS, saved)) return saved as Lang;
   } catch { /* private mode */ }
-  const asked = navigator.languages?.[0] ?? navigator.language ?? '';
-  return /^pt\b/i.test(asked) ? 'pt' : 'en';
+  return null;
 }
 
 /** 'en' or 'pt'. */
-export const lang: Lang = chosen();
+export const lang: Lang = savedLang() ?? browserLang(asked());
 /** The <html lang> value: 'en' or 'pt-PT'. */
 export const htmlLang = lang === 'pt' ? 'pt-PT' : 'en';
 
@@ -45,11 +51,17 @@ export function loadText(): Promise<Text> {
 /** The strings, for the browser's code (pages take theirs from their Ctx): English until loadText() is done. */
 export const text = (): Text => current;
 
-/** Keeps the choice and reloads the page in that language. */
+/**
+ * Keeps the choice in this browser: 'en' or 'pt', or AUTO_LANG ('auto') to drop it and follow the browser's language.
+ * The page reloads when that changes the language it's in; otherwise only the choice is kept.
+ */
 export function setLang(next: string): void {
-  if (!Object.hasOwn(LANGS, next) || next === lang) return;
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* private mode: this page only */ }
-  location.reload();
+  if (next !== AUTO_LANG && !Object.hasOwn(LANGS, next)) return;
+  try {
+    if (next === AUTO_LANG) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, JSON.stringify(next));
+  } catch { /* private mode: this page only */ }
+  if ((next === AUTO_LANG ? browserLang(asked()) : next) !== lang) location.reload();
 }
 
 let reverse: Map<string, string> | null = null;

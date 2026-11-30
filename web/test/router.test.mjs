@@ -60,7 +60,7 @@ const ADDRESSES = [
   'challenges', 'challenges/dan', 'challenges/hill', 'challenges/bounties', 'dan', 'dan/x', 'verify', 'duel/7', 'duel',
   'games', 'games/guess', 'games/daily', 'games/quiz', 'calculator', 'compare', 'compare/1', 'compare/1/2', 'compare/1/2/3',
   'compare/x/y', 'records', 'shop', 'admin', 'recap/3821475', 'recap/3821475/2024', 'recap', 'commands', 'join', 'team',
-  'glossary', 'privacy', 'nope', 'Players', 'player/%E0%A4%A', 'map/%20', 'player/12345678901',
+  'glossary', 'privacy', 'settings', 'settings/x', 'nope', 'Players', 'player/%E0%A4%A', 'map/%20', 'player/12345678901',
 ];
 const QUERIES = [{}, { view: 'plays' }, { mode: 'daily' }, { view: 'x', mode: 'y' }, { tab: 'z', page: '2' }];
 

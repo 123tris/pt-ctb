@@ -5,7 +5,7 @@
 // Whether this browser is counted is the browser's to say (track.js trackingBlock()), so the entry reads it and passes
 // it in: render() stays pure. privacy.mount.ts wires up the buttons.
 
-import { html, raw, type Safe } from '../kernel/html.ts';
+import { html, raw, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import { pageHead } from '../ui/page.ts';
 
@@ -38,18 +38,20 @@ const stateText = ({ t }: Ctx): Record<string, string> => ({
 
 /**
  * The inside of the "In this browser" section: the state, the buttons that change it, and `said`, what the last button
- * did. privacy.mount.ts draws it again after each click.
+ * did. privacy.mount.ts wireCounting() draws it again after each click. Settings draws it too, under its own
+ * `heading`, with `more` after the state (a link there) and `small` buttons, as its other controls are.
  */
-export function browserSection(ctx: Ctx, block: Block, said = ''): Safe {
+export function browserSection(ctx: Ctx, block: Block, said = '', { heading = ctx.t('In this browser'), more = '', small = false }: { heading?: string; more?: Value; small?: boolean } = {}): Safe {
   const { t } = ctx;
   const states = stateText(ctx);
+  const btn = small ? 'btn btn-small' : 'btn';
   return html`
-        <h2>${t('In this browser')}</h2>
-        <p id="privacy-state">${raw(states[block] ?? states[''])}</p>
+        <h2>${heading}</h2>
+        <p id="privacy-state">${raw(states[block] ?? states[''])}${more ? html` ${more}` : ''}</p>
         <div class="btn-row">
-          ${block === '' ? html`<button class="btn" type="button" data-act="off">${t('Stop counting')}</button>
-            <button class="btn" type="button" data-act="erase">${t('Stop and delete my data')}</button>` : ''}
-          ${block === 'optout' || block === 'consent' ? html`<button class="btn btn-primary" type="button" data-act="on">${block === 'consent' ? t('Allow counting') : t('Count again')}</button>` : ''}
+          ${block === '' ? html`<button class="${btn}" type="button" data-act="off">${t('Stop counting')}</button>
+            <button class="${btn}" type="button" data-act="erase">${t('Stop and delete my data')}</button>` : ''}
+          ${block === 'optout' || block === 'consent' ? html`<button class="${btn} btn-primary" type="button" data-act="on">${block === 'consent' ? t('Allow counting') : t('Count again')}</button>` : ''}
         </div>
         ${said ? html`<p class="muted" role="status">${said}</p>` : ''}
       `;

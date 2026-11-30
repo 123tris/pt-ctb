@@ -1,8 +1,9 @@
 // "You" in the top bar, as assets/js/core/you.js has it. The site knows who a visitor is only from "Sign in with osu!":
 // the /auth/* Functions (signin/oauth.js, set up with SETUP-HOSTING.md) ask osu! who they are and send back a 30-day
 // session token (signin/session.js), kept in this browser as prefs 'osuSession'. While it lasts, their avatar sits in
-// the bar with a small menu (their profile, compare, the shop, sign out), their rows are highlighted everywhere
-// (client/ui.ts myId) and Bananas works: collecting the pouch, the paying daily game and spending (client/bananas.ts).
+// the bar with a small menu (their profile, compare, the shop, settings, sign out), their rows are highlighted
+// everywhere (client/ui.ts myId) and Bananas works: collecting the pouch, the paying daily game and spending
+// (client/bananas.ts).
 // Signed out, or where sign-in doesn't work (CONFIG.signIn off, another address), there is no "you" at all.
 //
 // The player comes from the core pack, the wallet from economy.json and the admins from admin.json.
@@ -28,6 +29,17 @@ export function signIn(): void {
   prefs.set('signin', { state, back: location.pathname + location.search, at: Date.now() });
   track('auth', 'start');
   location.assign(`/auth/login?state=${state}`);
+}
+
+/**
+ * Forgets the osu! sign-in in this browser (the You menu's and Settings' "Sign out"), and draws the current page again
+ * so its highlights and Bananas parts drop the old "you". The top bar follows the session itself (initYou).
+ */
+export function signOut(): void {
+  track('auth', 'sign out');
+  prefs.set('osuProof', null);
+  prefs.set('osuSession', null);
+  window.dispatchEvent(new Event('routechange'));
 }
 
 /** What /auth/callback said: who signed in, or why not. */
@@ -137,6 +149,7 @@ export function initYou(ctx: Ctx, signedIn: SignInResult | null): void {
         <a href="/compare/${id}">${t('Compare with someone')}</a>
         ${wallet ? html`<a href="/shop">${t('Shop')} <span class="faint">· ${bananas(ctx, wallet.b)}</span></a>` : ''}
         ${isAdmin(id, panel) ? html`<a href="/admin">${t('Admin')}</a>` : ''}
+        <a href="/settings">${t('Settings')}</a>
         <button class="you-forget" type="button">${t('Sign out')}</button>
         <p class="you-note">${t('Signed in with osu! in this browser.')}</p>
       </div>`);
@@ -146,13 +159,8 @@ export function initYou(ctx: Ctx, signedIn: SignInResult | null): void {
     const target = e.target as Element;
     if (target.closest('.you-signin, [data-signin]')) signIn();
     else if (target.closest('.you-btn')) setMenu(Boolean(box.querySelector<HTMLElement>('.you-menu')!.hidden));
-    else if (target.closest('.you-forget')) {
-      track('auth', 'sign out');
-      prefs.set('osuProof', null);
-      prefs.set('osuSession', null);
-      // Draw the current page again so its highlights and Bananas parts drop the old "you".
-      window.dispatchEvent(new Event('routechange'));
-    } else if (target.closest('a')) setMenu(false);
+    else if (target.closest('.you-forget')) signOut();
+    else if (target.closest('a')) setMenu(false);
   });
   box.addEventListener('keydown', e => {
     if (e.key === 'Escape') { setMenu(false); box.querySelector<HTMLElement>('.you-btn')?.focus(); }

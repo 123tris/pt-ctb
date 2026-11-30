@@ -10,6 +10,7 @@ import { prefs, myId, type Session } from './ui.ts';
 import { toast } from './fun.ts';
 import { track } from './track.ts';
 import type { WalletRequest } from '../ui/requests.ts';
+import type { Ctx } from '../kernel/ctx.ts';
 
 /** Sign-in only works on the build's own address (client/you.ts). */
 export const signInHere = (): boolean => Boolean(CONFIG.signIn && (!CONFIG.home || location.origin === new URL(CONFIG.home).origin));
@@ -84,6 +85,38 @@ export async function sendRequest(type: string, payload: unknown): Promise<{ ok:
 export async function myRequests<T = WalletRequest>(): Promise<T[] | null> {
   const res = await api('/api/wallet/requests');
   return res.ok ? res.body.requests : null;
+}
+
+/** The snipe shield's toggle on a page: update() shows what the player's requests say, each time they're read. */
+export interface ShieldToggle {
+  update(requests: readonly WalletRequest[]): void;
+}
+
+/**
+ * Wires the snipe shield's toggle and note (ui/bananas.ts shieldButton(), shieldNote()) in `root`, on the profile's
+ * wallet and on Settings: a click sends the change to the bot, and while a change is waiting for it (one the player's
+ * requests list as pending, or one just sent) the toggle is disabled and the note says which. Null without a toggle.
+ * The page reads the requests (myRequests(), again on 'ptctb:requests') and passes them to update().
+ */
+export function wireShield(root: ParentNode, { t }: Pick<Ctx, 't'>): ShieldToggle | null {
+  const shield = root.querySelector<HTMLButtonElement>('#shield');
+  const note = root.querySelector<HTMLElement>('#shield-note');
+  if (!shield || !note) return null;
+  let requests: readonly WalletRequest[] = [];
+  const update = (list: readonly WalletRequest[]) => {
+    requests = list;
+    const pending = requests.find(r => r.type === 'shield' && r.status === 'pending');
+    shield.disabled = Boolean(pending);
+    if (pending) note.textContent = pending.payload?.on ? t('Turning the shield on: waiting for the bot.') : t('Turning the shield off: waiting for the bot.');
+  };
+  shield.addEventListener('click', async () => {
+    shield.disabled = true;
+    const on = shield.getAttribute('aria-pressed') !== 'true';
+    const sent = await sendRequest('shield', { on });
+    if (sent.ok) update([{ type: 'shield', status: 'pending', payload: { on }, t: new Date().toISOString() }, ...requests]);
+    else { shield.disabled = false; note.textContent = sent.message; }
+  });
+  return { update };
 }
 
 /** Esc closes an open form and puts focus back on what opened it (DESIGN.md §9 Menus): one handler per form. */

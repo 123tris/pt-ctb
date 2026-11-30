@@ -55,6 +55,7 @@ const PAGES = {
   team: ['Team Portugal', 'Portugal’s osu!catch team: the yearly top 10 lists, the Catch World Cup and the history behind them.'],
   glossary: ['Glossary', 'What the words on PT Catch mean: pp, converts, crowns, snipes, bananas and the rest.'],
   privacy: ['Privacy', 'What PT Catch counts about visits, what it never records, and how to see or delete it.'],
+  settings: ['Settings', 'Where the bot’s map links open, the language, song preview volume, motion, your osu! sign-in and usage counting, for this browser.'],
   recap: ['Recap', 'A Portuguese osu!catch player’s year in plays, #1s and milestones.'],
   duel: ['Duel', 'A rated 1v1 osu!catch duel between two Portuguese players, round by round.'],
 };

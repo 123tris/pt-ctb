@@ -41,8 +41,9 @@ export const PAGE_MODULES: Readonly<Record<string, { entry: string; old?: string
   'team': { entry: 'team', old: 'team' },
   'glossary': { entry: 'glossary', old: 'glossary' },
   'privacy': { entry: 'privacy', old: 'privacy' },
-  // Top 10 of the year: the new client's only, with no old page (the old app has no loader for it, and shows its error
-  // page there: the github.io copy it runs on has no endpoints anyway).
+  // This browser's settings, and Top 10 of the year: the new client's only, with no old page (the old app has no
+  // loader for them, and says there's no such page there: the github.io copy it runs on has no endpoints anyway).
+  'settings': { entry: 'settings' },
   'top10/:view?/:id?/:year?': { entry: 'top10' },
 };
 

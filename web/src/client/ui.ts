@@ -1,6 +1,6 @@
 // The browser's small shared helpers, as assets/js/core/ui.js has them: the visitor's settings in this browser, who's
-// signed in, moving between pages without a reload, the address's query, the page's title, the live region, motion,
-// and the data tables' labels.
+// signed in, moving between pages without a reload, the address's query, the page's title, the live region, motion
+// (the device's, or Reduce picked on Settings), and the data tables' labels.
 
 import { text } from './i18n.ts';
 
@@ -69,7 +69,22 @@ export function writeQuery(params: Record<string, unknown>, defaults: Record<str
 /** Opens and focuses the header search, the same as pressing "/" (client/search.ts). */
 export const openSearch = (): void => { document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true })); };
 
-export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Motion picked on Settings (prefs 'motion'): 'reduce', or null to follow the device's reduced-motion setting. */
+export const motionSetting = (): 'reduce' | null => (prefs.get('motion', null) === 'reduce' ? 'reduce' : null);
+
+/**
+ * Keeps the motion setting and puts it on the page: <html data-motion="reduce">, under which the styles' reduced-motion
+ * rules apply too. index.html's first script puts it there before the first paint of every visit.
+ */
+export function setMotion(motion: 'reduce' | null): void {
+  prefs.set('motion', motion);
+  if (motion) document.documentElement.dataset.motion = motion;
+  else delete document.documentElement.dataset.motion;
+}
+
+/** Whether to keep still: the device asks for reduced motion, or the visitor picked Reduce on Settings. */
+export const reducedMotion = (): boolean =>
+  document.documentElement.dataset.motion === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const scrollBehavior = (): ScrollBehavior => (reducedMotion() ? 'auto' : 'smooth');
 
 /** Says `message` through the page's polite live region (#status in index.html), e.g. a new result count. */

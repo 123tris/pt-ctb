@@ -2,12 +2,30 @@
 // through one audio element for the whole site. The clip goes straight from osu! (b.ppy.sh) to the browser, as on
 // osu!'s own pages: the site keeps no audio and passes none through, and the CSP's media-src lets b.ppy.sh in
 // (_headers). One clip plays at a time: a second tap stops it, another button takes over, and a new page stops it.
+// Every clip plays at the volume picked on Settings (prefs 'previewVolume'), half by default.
 
 import type { Ctx } from '../kernel/ctx.ts';
 import { previewUrl } from '../ui/maps.ts';
+import { prefs } from './ui.ts';
 
 /** What osu! serves, whatever the address says. */
 const TYPE = 'audio/ogg; codecs="vorbis"';
+
+/** How loud previews play until a visitor picks their own volume on Settings: half. */
+export const DEFAULT_VOLUME = 0.5;
+
+/** A kept volume as the audio takes it: 0 to 1, or the default for anything that isn't a number. */
+export const volumeOf = (kept: unknown): number =>
+  (typeof kept === 'number' && Number.isFinite(kept) ? Math.min(1, Math.max(0, kept)) : DEFAULT_VOLUME);
+
+/** The volume previews play at in this browser, 0 to 1. */
+export const previewVolume = (): number => volumeOf(prefs.get('previewVolume', DEFAULT_VOLUME));
+
+/** Keeps a new volume (Settings' slider); a clip playing now takes it at once, as every clip after it does. */
+export function setPreviewVolume(volume: number): void {
+  prefs.set('previewVolume', volumeOf(volume));
+  if (audio) audio.volume = previewVolume();
+}
 
 let audio: HTMLAudioElement | null = null;
 /** The button whose clip is loading or playing. */
@@ -47,7 +65,6 @@ function unavailable(button: HTMLButtonElement, label: string, why: string): voi
 function player({ t }: Ctx): HTMLAudioElement {
   const a = new Audio();
   a.preload = 'none';
-  a.volume = 0.5;
   a.addEventListener('playing', () => {
     owner?.classList.remove('loading');
     cancelAnimationFrame(frame);
@@ -75,6 +92,8 @@ function play(ctx: Ctx, button: HTMLButtonElement): void {
   owner = button;
   button.setAttribute('aria-pressed', 'true');
   button.classList.add('loading');
+  // Read each time, so a volume picked since (on Settings, or in another tab) counts.
+  audio.volume = previewVolume();
   audio.src = previewUrl(set);
   // A failed load is the error listener's; play() rejecting over it, or over a later tap's new clip, needs nothing more.
   audio.play().catch(() => {});

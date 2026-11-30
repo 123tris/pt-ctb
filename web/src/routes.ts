@@ -66,8 +66,9 @@ const ROUTES: { pattern: RegExp; first: (m: RegExpMatchArray, query: URLSearchPa
   { pattern: /^records$/, first: () => ({ packs: [CORE], json: ['records.json', 'economy.json'] }) },
   // The bot's list; an export without one shows the hand-written list.
   { pattern: /^commands$/, first: () => ({ packs: [], json: ['commands.json'] }) },
-  // Text only: nothing to fetch, so nothing for the edge to add.
-  { pattern: /^(?:glossary|privacy|join|team)$/, first: () => ({ packs: [], json: [] }) },
+  // Text only: nothing to fetch, so nothing for the edge to add. Settings is this browser's own; who's signed in (the
+  // players, their wallet) is the browser's to say, and the top bar loads the players for them anyway.
+  { pattern: /^(?:glossary|privacy|join|team|settings)$/, first: () => ({ packs: [], json: [] }) },
   // A profile, every tab: the players and the player's head file (their whole file comes when a list needs it).
   // bounties.json and economy.json too, which the profile also reads, so it needn't wait for meta.json for them.
   { pattern: /^player\/(\d+)(?:\/([^/]*))?$/, first: m => ({ packs: [CORE], json: [`players/${m[1]}-head.json`, 'bounties.json', 'economy.json'] }) },

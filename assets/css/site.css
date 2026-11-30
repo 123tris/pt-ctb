@@ -120,7 +120,10 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* Motion. Every prefers-reduced-motion rule has a twin right after it under html[data-motion='reduce']: Reduce picked
+   on /settings, whatever the device says (index.html sets it before the first paint; design-check.mjs checks). */
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+html[data-motion='reduce'] { scroll-behavior: auto; }
 body {
   margin: 0; min-height: 100vh; display: flex; flex-direction: column;
   background: var(--bg); color: var(--text); font: 400 var(--fs-md)/1.55 var(--font);
@@ -176,9 +179,11 @@ button, input, select { font: inherit; color: inherit; }
 .nav-menu a.current { color: var(--accent); }
 .nav-menu a:focus-visible { outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .nav-menu, .nav-cat:hover .nav-menu { transform: none; } }
+html[data-motion='reduce'] :is(.nav-menu, .nav-cat:hover .nav-menu) { transform: none; }
 .nav-toggle { display: none; flex: none; margin-left: auto; align-self: center; width: 40px; height: 40px; background: none; border: 0; cursor: pointer; padding: var(--sp-3) var(--sp-2); }
 .nav-toggle span { display: block; height: 2px; background: var(--text); margin: 0 0 5px; transition: transform .2s, opacity .2s; }
 @media (prefers-reduced-motion: reduce) { .nav-toggle span { transition: none; } }
+html[data-motion='reduce'] .nav-toggle span { transition: none; }
 
 @media (max-width: 940px) {
   .nav-toggle { display: block; }
@@ -575,6 +580,7 @@ h3 .cat { color: var(--text); }
 .preview-btn[disabled]::before { content: none; }
 @keyframes preview-wait { to { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .preview-btn.loading::before { animation: none; opacity: .5; } }
+html[data-motion='reduce'] .preview-btn.loading::before { animation: none; opacity: .5; }
 
 /* ---- osu! bits: mods, grades, stars ------------------------------------------------------------- */
 
@@ -1194,6 +1200,7 @@ a.row.card-link:last-child { border-bottom: 0; }
   .peek-pop { left: 0; right: 0; width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .peek-pop { transform: none !important; } }
+html[data-motion='reduce'] .peek-pop { transform: none !important; }
 
 /* ---- Dan -------------------------------------------------------------------------------------------- */
 
@@ -1408,6 +1415,7 @@ a.dan-stage:hover { text-decoration: none; }
 .game-art-duel { display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: var(--sp-2) var(--sp-4); background: var(--surface-2); }
 .game-art-duel small { flex-basis: 100%; text-align: center; color: var(--text-faint); font-size: var(--fs-xs); }
 @media (prefers-reduced-motion: reduce) { .game-art .game-art-blur { transition: none; } }
+html[data-motion='reduce'] .game-art .game-art-blur { transition: none; }
 .game .card:not(.card-link) { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); }
 
 /* ---- Compare ------------------------------------------------------------------------------------ */
@@ -1459,6 +1467,7 @@ a.dan-stage:hover { text-decoration: none; }
 .climb-strip > span:nth-child(n + 12) { color: var(--gold); }
 @keyframes climb { to { transform: translateY(-100%); } }
 @media (prefers-reduced-motion: reduce) { .climb-strip { animation: none; } }
+html[data-motion='reduce'] .climb-strip { animation: none; }
 .pager { display: flex; gap: var(--sp-3); align-items: center; justify-content: center; margin-top: var(--sp-4); color: var(--text-dim); font-size: var(--fs-sm); }
 .kbd { font-family: var(--mono); font-size: var(--fs-sm); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--r-sm); padding: 0 var(--sp-1); color: var(--text); white-space: nowrap; }
 .cmd-list { display: grid; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
@@ -1668,6 +1677,7 @@ button.legend-tag:hover, button.legend-tag[aria-expanded='true'] { color: var(--
 .shop-chevron { grid-area: chev; color: var(--text-dim); transition: transform .12s ease; }
 .shop-head[aria-expanded='true'] .shop-chevron { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .shop-head, .shop-chevron { transition: none; } }
+html[data-motion='reduce'] :is(.shop-head, .shop-chevron) { transition: none; }
 .shop-panel { display: grid; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-4); }
 .shop-panel[hidden] { display: none; }
 .shop-panel p { margin: 0; }
@@ -1703,6 +1713,7 @@ button.legend-tag:hover, button.legend-tag[aria-expanded='true'] { color: var(--
 .admin-chevron { margin-left: auto; align-self: center; color: var(--text-dim); transition: transform .12s ease; }
 details[open] > summary .admin-chevron { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .admin-chevron { transition: none; } }
+html[data-motion='reduce'] .admin-chevron { transition: none; }
 .admin-fold > summary { color: var(--text-dim); font-size: var(--fs-sm); font-weight: 500; }
 .admin-group-body { padding-bottom: var(--sp-4); }
 .admin-settings { display: grid; margin-bottom: var(--sp-4); }
@@ -1788,6 +1799,7 @@ details[open] > summary .admin-chevron { transform: rotate(180deg); }
 /* Reduced motion: the flash only fades, and faster. (The emote wall isn't shown then: fun.js flashes instead.) */
 @keyframes flash-fade { 20% { opacity: 1; } 0%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .flash { animation-name: flash-fade; animation-duration: .9s; } }
+html[data-motion='reduce'] .flash { animation-name: flash-fade; animation-duration: .9s; }
 
 /* Bacalhau mode (type "bacalhau"): the loader shows a cod instead of climbing the Dan. */
 .bacalhau .climb { width: auto; height: auto; overflow: visible; }
@@ -1795,6 +1807,7 @@ details[open] > summary .admin-chevron { transform: rotate(180deg); }
 .bacalhau .climb::before { content: '🐟'; display: inline-block; font-size: var(--fs-2xl); animation: bob .8s ease-in-out infinite alternate; }
 @keyframes bob { to { transform: translateY(-8px) rotate(-12deg); } }
 @media (prefers-reduced-motion: reduce) { .bacalhau .climb::before { animation: none; } }
+html[data-motion='reduce'] .bacalhau .climb::before { animation: none; }
 
 /* The logo's seasonal hat: Santa in December, a bacalhau on Portugal Day. */
 [data-season] .brand::after { font-size: var(--fs-lg); margin-left: -2px; }
@@ -1810,6 +1823,17 @@ td.num .est { display: block; margin: 1px 0 0; font-size: var(--fs-xs); line-hei
 
 .throne-strip.card-link:hover { background: none; border-color: var(--border); }
 .throne-strip.card-link:hover b { color: var(--accent); }
+
+/* ---- Settings (/settings) --------------------------------------------------------------------------- */
+
+/* A setting: its heading, its control and at most one note, a step apart. */
+.setting > * { margin: var(--sp-3) 0 0; }
+.setting > h2 { margin: 0; }
+/* The signed-in player beside Sign out; the volume's label, slider and readout (the track under them on phones). */
+.setting-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+/* The volume is the star filter's slider with one thumb, which takes the pointer itself: the filter's two leave it to
+   their strip (client/star-slider.ts). */
+.range-one input { pointer-events: auto; }
 
 /* ---- Utilities ------------------------------------------------------------------------------------ */
 

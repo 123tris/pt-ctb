@@ -13,6 +13,11 @@
 <meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#1f191b">
 <link rel="icon" href="assets/img/logo.svg" type="image/svg+xml">
+<script>
+// Motion picked on /settings (client/ui.ts setMotion): Reduce goes on before the first paint, and the styles'
+// reduced-motion rules follow it. The CSP lets it run by its hash (tools/build-site.mjs).
+try { if (localStorage.getItem('ptctb:motion') === '"reduce"') document.documentElement.dataset.motion = 'reduce'; } catch {}
+</script>
 <link rel="stylesheet" href="assets/css/site.css">
 <link rel="stylesheet" href="assets/css/ambience.css">
 <script>
@@ -79,11 +84,12 @@ if (!globalThis.ptctbApp) import('./assets/js/moved.js').then(() => import('./as
         <a class="nav-top" href="/games" data-section="games" data-t>Games</a>
       </div>
       <div class="nav-cat">
-        <a class="nav-top" href="/join" data-section="join glossary commands" data-t>Help</a>
+        <a class="nav-top" href="/join" data-section="join glossary commands settings" data-t>Help</a>
         <div class="nav-menu">
           <a href="/join" data-t>How to join</a>
           <a href="/glossary" data-t>Glossary</a>
           <a href="/commands" data-t>Bot commands</a>
+          <a href="/settings" data-t>Settings</a>
         </div>
       </div>
       <!-- The site's language (app.js): each button names its language in that language. -->
@@ -102,7 +108,7 @@ if (!globalThis.ptctbApp) import('./assets/js/moved.js').then(() => import('./as
   <div class="footer-inner">
     <p class="footer-links" id="footer-links"><a href="/glossary" data-t>New here? Read the glossary</a></p>
     <p><span data-t-html>Made by the <b>PT Catch</b> community with data from the server's bot.</span> <span id="quip"></span> <span id="freshness"></span></p>
-    <p class="footer-dim"><span data-t>osu! is a trademark of ppy Pty Ltd. This site is not official. We record how the site is used, to make it better.</span> <a class="dim-link" href="/privacy" data-t>Privacy and opt-out</a></p>
+    <p class="footer-dim"><span data-t>osu! is a trademark of ppy Pty Ltd. This site is not official. We record how the site is used, to make it better.</span> <a class="dim-link" href="/privacy" data-t>Privacy and opt-out</a> · <a class="dim-link" href="/settings" data-t>Settings</a></p>
   </div>
 </footer>
 </body>

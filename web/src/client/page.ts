@@ -25,8 +25,11 @@ export interface PageArgs {
 export type RouterPage = (root: HTMLElement, args: PageArgs) => Promise<void>;
 
 export interface PageSpec<D> {
-  /** The old page (assets/js/pages/<old>.js) that stands in. */
-  old: string;
+  /**
+   * The old page (assets/js/pages/<old>.js) that stands in; none for a page of the new client's only (Settings), whose
+   * load() never hands its address on.
+   */
+  old?: string;
   /** Loads what the page shows (from `store`), or null to hand this address to the old page. */
   load(ctx: Ctx, args: PageArgs): Promise<D | null>;
   title(ctx: Ctx, data: D, args: PageArgs): string;
@@ -68,14 +71,17 @@ export function page<D>(spec: PageSpec<D>): RouterPage {
     try {
       data = await spec.load(ctx, args);
     } catch (e) {
-      // Data the new client can't read (yet): the old page, from the JSON. Anything else (not found, offline) is the
-      // router's to show, as for its own pages.
-      if (!(e instanceof PacksMissing || e instanceof PackMismatch)) throw e;
+      // Data the new client can't read (yet): the old page, from the JSON, where there's one. Anything else (not
+      // found, offline) is the router's to show, as for its own pages.
+      if (!spec.old || !(e instanceof PacksMissing || e instanceof PackMismatch)) throw e;
       console.warn(`${spec.old}: the old page, from the JSON:`, e);
       data = null;
     }
     if (!args.isCurrent()) return;
-    if (data === null) return (await oldPage(spec.old))(root, args);
+    if (data === null) {
+      if (!spec.old) throw new Error('This page has nothing to draw, and no old page to stand in.');
+      return (await oldPage(spec.old))(root, args);
+    }
     const before = spec.keep?.(root);
     setTitle(spec.title(ctx, data, args));
     root.innerHTML = String(spec.render(ctx, data, args));

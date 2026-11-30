@@ -124,6 +124,20 @@ function checkStyles(file, out) {
     }
   }
 
+  // Reduced motion (§7): each prefers-reduced-motion rule has its twin right after it, under
+  // html[data-motion='reduce'] (Reduce picked on /settings, whatever the device says).
+  for (const m of css.matchAll(/@media[^{]*prefers-reduced-motion[^{]*\{/g)) {
+    let depth = 0, end = m.index + m[0].length - 1;
+    for (; end < css.length; end++) {
+      if (css[end] === '{') depth++;
+      else if (css[end] === '}' && --depth === 0) break;
+    }
+    const next = css.slice(end + 1).match(/^\s*([^{}]*)\{/)?.[1].trim() ?? '';
+    if (!/^html\[data-motion=(['"])reduce\1\]/.test(next)) {
+      out.push({ file, line: css.slice(0, m.index).split('\n').length, rule: 'motion', message: `${m[0].trim()} — give it its twin right after it, under html[data-motion='reduce'] (§7): Reduce on /settings` });
+    }
+  }
+
   // Breakpoints (§4).
   for (const m of css.matchAll(/@media[^{]*\{/g)) {
     const line = css.slice(0, m.index).split('\n').length;

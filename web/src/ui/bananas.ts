@@ -95,6 +95,16 @@ export const signInButton = (ctx: Ctx, signInHere: boolean, label = ctx.t('Sign 
   : html`<span class="faint small">${ctx.t('Signing in works on ptcatch.com.')}</span>`);
 
 /**
+ * The snipe shield's toggle, pressed while the wallet's shield is on, and its note under it, which says what a change
+ * is waiting for: the profile's wallet and Settings draw them, client/bananas.ts wireShield() sends the change. One per
+ * page: they use fixed ids.
+ */
+export const shieldButton = ({ t }: Ctx, on: boolean): Safe =>
+  html`<button class="btn btn-small" type="button" id="shield" aria-pressed="${on ? 'true' : 'false'}" aria-describedby="shield-note">${t('Snipe shield')}</button>`;
+export const shieldNote = ({ t }: Ctx): Safe =>
+  html`<p class="small faint" id="shield-note" aria-live="polite">${t('The shield keeps snipe bounties from targeting your #1s. Changing it goes through the bot.')}</p>`;
+
+/**
  * The wallet as a line: "Your wallet: 679 🍌", plus "150 🍌 of it waiting for the bot" when requests are pending (`pending`
  * is pendingSpend() of them), so what can still be spent is what's left.
  */
