@@ -491,8 +491,10 @@ h1[tabindex='-1']:focus { outline: none; }
 .btn-small { height: 30px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
 .btn-on { border-color: var(--accent-line); background: var(--accent-bg); color: var(--accent); }
 .btn-on:hover { background: var(--accent-bg); border-color: var(--accent); }
-.btn[disabled] { opacity: .45; cursor: default; }
+.btn[disabled], .btn[aria-disabled='true'] { opacity: .45; cursor: default; }
 .btn[disabled]:hover { background: var(--surface-2); }
+/* Off limits but keeping the focus (the snipe shield while the bot hasn't answered): no hover, and taps go nowhere. */
+.btn[aria-disabled='true'] { pointer-events: none; }
 .btn-row { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 /* Touch screens: controls you tap get a 44px target (WCAG 2.5.5, DESIGN.md §11). */
 @media (pointer: coarse) {
@@ -578,12 +580,19 @@ h3 .cat { color: var(--text); }
 /* Chip groups say what they filter. */
 .chips-label { align-self: center; margin-right: var(--sp-1); color: var(--text-dim); font-size: var(--fs-sm); font-weight: 500; }
 
-/* Toggle buttons (the snipe shield) show their state. */
-.btn[aria-pressed='true'] { border-color: var(--accent-line); background: var(--accent-bg); color: var(--accent); }
-.btn[aria-pressed='true']::before { content: '✓'; }
+/* Toggle buttons (Listen, the old client's snipe shield), Settings' choices (radios drawn as these buttons) and switches
+   (the snipe shield) show their state: pressed, with a ✓ before a toggle or a choice, and On or Off in a switch's words. */
+.btn[aria-pressed='true'], .choice input:checked + .btn, .btn[role='switch'][aria-checked='true'] {
+  border-color: var(--accent-line); background: var(--accent-bg); color: var(--accent);
+}
+/* The ✓ is for the eye: "/ ''" keeps it out of the name, which already says pressed or checked (the line before is for
+   browsers without that). */
+.btn[aria-pressed='true']::before, .choice input:checked + .btn::before { content: '✓'; content: '✓' / ''; }
+.switch-state { font-weight: 500; color: var(--text-dim); }
+.btn[aria-checked='true'] .switch-state { color: inherit; }
 
 /* Song previews (client/preview.ts): a play sign, a pause sign while the clip plays, and its progress as a line along
-   the bottom edge (--p, 0 to 1). The sign pulses while the clip loads. */
+   the bottom edge (--p, 0 to 1). The sign pulses while the clip loads (aria-busy: the button keeps its size). */
 .preview-btn { position: relative; overflow: hidden; }
 .preview-btn::before {
   content: ''; width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 8px;
@@ -594,11 +603,11 @@ h3 .cat { color: var(--text); }
   content: ''; position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--accent);
   transform: scaleX(var(--p, 0)); transform-origin: left;
 }
-.preview-btn.loading::before { animation: preview-wait .6s ease-in-out infinite alternate; }
+.preview-btn[aria-busy='true']::before { animation: preview-wait .6s ease-in-out infinite alternate; }
 .preview-btn[disabled]::before { content: none; }
 @keyframes preview-wait { to { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .preview-btn.loading::before { animation: none; opacity: .5; } }
-html[data-motion='reduce'] .preview-btn.loading::before { animation: none; opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .preview-btn[aria-busy='true']::before { animation: none; opacity: .5; } }
+html[data-motion='reduce'] .preview-btn[aria-busy='true']::before { animation: none; opacity: .5; }
 
 /* ---- osu! bits: mods, grades, stars ------------------------------------------------------------- */
 
@@ -1844,10 +1853,35 @@ td.num .est { display: block; margin: 1px 0 0; font-size: var(--fs-xs); line-hei
 
 /* ---- Settings (/settings) --------------------------------------------------------------------------- */
 
-/* A setting: its heading, its control and at most one note, a step apart. */
-.setting > * { margin: var(--sp-3) 0 0; }
-.setting > h2 { margin: 0; }
-/* The signed-in player beside Sign out; the volume's label, slider and readout (the track under them on phones). */
+/* Two groups under their H2s: this browser's settings, then the osu! account. A setting is its heading (an h3, with
+   "Saved." beside it for a moment after a change), its control and at most one note, a step apart; settings are two
+   steps apart (§4). A choice is a fieldset, with none of the browser's frame. */
+.settings-group > h2 { margin: 0; }
+.settings-group > :not(h2) { margin: var(--sp-3) 0 0; }
+.setting { min-width: 0; margin: 0; padding: 0; border: 0; }
+.settings-group > .setting { margin-top: var(--sp-6); }
+.setting > legend { padding: 0; }
+.setting > :not(legend, h3, .saved) { margin: var(--sp-3) 0 0; }
+.setting h3 { display: inline; margin: 0; }
+.saved {
+  margin-left: var(--sp-2); color: var(--text-dim); font-size: var(--fs-sm); font-weight: 500;
+  opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility .2s;
+}
+.saved.on { opacity: 1; visibility: visible; transition: none; }
+@media (prefers-reduced-motion: reduce) { .saved { transition: none; } }
+html[data-motion='reduce'] .saved { transition: none; }
+/* A choice: native radios drawn as the toggle buttons, so a screen reader hears "2 of 3" and Tab stops once. Each radio
+   lies unseen over its button and takes the pointer; the checked one is pressed (above), and the ring is the button's. */
+.choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.choices .chips-label { margin-right: 0; }
+.choice { position: relative; display: inline-flex; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice:hover > .btn { background: var(--surface-3); }
+.choice input:focus-visible + .btn { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The usage counting state the focus moves to after a click (privacy.mount.ts): no ring, as nobody tabbed there. */
+#privacy-state:focus { outline: none; }
+/* The signed-in player beside Sign out; the volume's label, slider, readout and Listen (the track under them on
+   phones). */
 .setting-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
 /* The volume is the star filter's slider with one thumb, which takes the pointer itself: the filter's two leave it to
    their strip (client/star-slider.ts). */

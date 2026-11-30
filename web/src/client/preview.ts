@@ -27,6 +27,11 @@ export function setPreviewVolume(volume: number): void {
   if (audio) audio.volume = previewVolume();
 }
 
+/** Plays the clip playing now at `volume` without keeping it: Settings' slider while its thumb moves. */
+export function hearVolume(volume: number): void {
+  if (audio) audio.volume = volumeOf(volume);
+}
+
 let audio: HTMLAudioElement | null = null;
 /** The button whose clip is loading or playing. */
 let owner: HTMLButtonElement | null = null;
@@ -44,7 +49,7 @@ function tick(): void {
 function release(): void {
   cancelAnimationFrame(frame);
   owner?.setAttribute('aria-pressed', 'false');
-  owner?.classList.remove('loading');
+  owner?.removeAttribute('aria-busy');
   owner?.style.removeProperty('--p');
   owner = null;
 }
@@ -66,7 +71,7 @@ function player({ t }: Ctx): HTMLAudioElement {
   const a = new Audio();
   a.preload = 'none';
   a.addEventListener('playing', () => {
-    owner?.classList.remove('loading');
+    owner?.removeAttribute('aria-busy');
     cancelAnimationFrame(frame);
     tick();
   });
@@ -91,7 +96,9 @@ function play(ctx: Ctx, button: HTMLButtonElement): void {
   if (!audio.canPlayType(TYPE)) return unavailable(button, ctx.t('No preview'), ctx.t('This browser can’t play osu!’s previews'));
   owner = button;
   button.setAttribute('aria-pressed', 'true');
-  button.classList.add('loading');
+  // Loading until the clip plays: aria-busy, which screen readers hear too. Not a class: the page loader's .loading
+  // (site.css) stretched the button to a third of the screen.
+  button.setAttribute('aria-busy', 'true');
   // Read each time, so a volume picked since (on Settings, or in another tab) counts.
   audio.volume = previewVolume();
   audio.src = previewUrl(set);

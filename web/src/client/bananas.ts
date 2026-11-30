@@ -93,9 +93,9 @@ export interface ShieldToggle {
 }
 
 /**
- * Wires the snipe shield's toggle and note (ui/bananas.ts shieldButton(), shieldNote()) in `root`, on the profile's
+ * Wires the snipe shield's switch and note (ui/bananas.ts shieldButton(), shieldNote()) in `root`, on the profile's
  * wallet and on Settings: a click sends the change to the bot, and while a change is waiting for it (one the player's
- * requests list as pending, or one just sent) the toggle is disabled and the note says which. Null without a toggle.
+ * requests list as pending, or one just sent) the switch is off limits and the note says which. Null without a switch.
  * The page reads the requests (myRequests(), again on 'ptctb:requests') and passes them to update().
  */
 export function wireShield(root: ParentNode, { t }: Pick<Ctx, 't'>): ShieldToggle | null {
@@ -103,18 +103,23 @@ export function wireShield(root: ParentNode, { t }: Pick<Ctx, 't'>): ShieldToggl
   const note = root.querySelector<HTMLElement>('#shield-note');
   if (!shield || !note) return null;
   let requests: readonly WalletRequest[] = [];
+  const idle = note.textContent;
+  // aria-disabled rather than disabled: a disabled button loses the focus, and a keyboard user with it.
+  const waiting = (on: boolean) => { if (on) shield.setAttribute('aria-disabled', 'true'); else shield.removeAttribute('aria-disabled'); };
   const update = (list: readonly WalletRequest[]) => {
     requests = list;
     const pending = requests.find(r => r.type === 'shield' && r.status === 'pending');
-    shield.disabled = Boolean(pending);
-    if (pending) note.textContent = pending.payload?.on ? t('Turning the shield on: waiting for the bot.') : t('Turning the shield off: waiting for the bot.');
+    waiting(Boolean(pending));
+    note.textContent = !pending ? idle
+      : pending.payload?.on ? t('Turning the shield on: waiting for the bot.') : t('Turning the shield off: waiting for the bot.');
   };
   shield.addEventListener('click', async () => {
-    shield.disabled = true;
-    const on = shield.getAttribute('aria-pressed') !== 'true';
+    if (shield.getAttribute('aria-disabled') === 'true') return;
+    waiting(true);
+    const on = shield.getAttribute('aria-checked') !== 'true';
     const sent = await sendRequest('shield', { on });
     if (sent.ok) update([{ type: 'shield', status: 'pending', payload: { on }, t: new Date().toISOString() }, ...requests]);
-    else { shield.disabled = false; note.textContent = sent.message; }
+    else { waiting(false); note.textContent = sent.message; }
   });
   return { update };
 }

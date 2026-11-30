@@ -110,34 +110,64 @@ test('GET /b/<id> redirects, never cached, and keeps the visitor’s choice fres
   assert.doesNotMatch(res.headers.get('Set-Cookie'), /Secure/);
 });
 
-test('GET /maplinks/<choice> keeps it, then shows the map by it or the Settings page', () => {
-  assert.equal(LANDING, '/settings');
+test('GET /maplinks/<choice> keeps it, then shows the map by it or the Settings page’s map links', () => {
+  assert.equal(LANDING, '/settings#map-links');
   let res = chooseLinks(get(`/maplinks/osu?map=${PLAYED}`), 'osu');
   assert.equal(res.status, 302);
   assert.equal(res.headers.get('Location'), `https://ptcatch.com/b/${PLAYED}`);
   assert.match(res.headers.get('Set-Cookie'), /^maplinks=osu; Path=\/; Max-Age=34560000; SameSite=Lax; Secure$/);
   assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
 
-  // Settings switches it with no map: back there, where the new choice shows.
+  // No map (the bot's !maplinks, or Settings when it can't switch in place): Settings' map links, where the new choice
+  // shows as saved.
   for (const choice of ['ptcatch', 'osu']) {
     res = chooseLinks(get(`/maplinks/${choice}`), choice);
     assert.equal(res.status, 302);
-    assert.equal(res.headers.get('Location'), 'https://ptcatch.com/settings', choice);
+    assert.equal(res.headers.get('Location'), 'https://ptcatch.com/settings#map-links', choice);
     assert.match(res.headers.get('Set-Cookie'), new RegExp(`^maplinks=${choice};`));
     assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
   }
 
   // A ?map= that's no map id is no map to show: Settings too, with the choice kept.
   res = chooseLinks(get('/maplinks/osu?map=0'), 'osu');
-  assert.equal(res.headers.get('Location'), 'https://ptcatch.com/settings');
+  assert.equal(res.headers.get('Location'), 'https://ptcatch.com/settings#map-links');
   assert.match(res.headers.get('Set-Cookie'), /^maplinks=osu;/);
 
+  // An unknown choice changes nothing: Settings as it is, not its map links saying they're saved.
   res = chooseLinks(get('/maplinks/elsewhere?map=x'), 'elsewhere');
   assert.equal(res.headers.get('Location'), 'https://ptcatch.com/settings');
   assert.equal(res.headers.get('Set-Cookie'), null, 'an unknown choice changes nothing');
 
   // Locally (http://localhost) the cookie can't be Secure, and the landing stays on this address.
   res = chooseLinks(new Request('http://localhost:8080/maplinks/osu'), 'osu');
-  assert.equal(res.headers.get('Location'), 'http://localhost:8080/settings');
+  assert.equal(res.headers.get('Location'), 'http://localhost:8080/settings#map-links');
   assert.doesNotMatch(res.headers.get('Set-Cookie'), /Secure/);
+});
+
+test('POST /maplinks/<choice> (Settings switching in place) keeps it and answers 204, with nowhere to go', () => {
+  const post = (path, origin = 'https://ptcatch.com') => new Request(`${origin}${path}`, { method: 'POST' });
+  for (const choice of ['ptcatch', 'osu']) {
+    const res = chooseLinks(post(`/maplinks/${choice}`), choice);
+    assert.equal(res.status, 204, choice);
+    assert.equal(res.headers.get('Location'), null);
+    assert.equal(res.headers.get('Set-Cookie'), `maplinks=${choice}; Path=/; Max-Age=34560000; SameSite=Lax; Secure`);
+    assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
+  }
+  // ?map= changes nothing for the page that asked: it shows the choice itself.
+  assert.equal(chooseLinks(post(`/maplinks/osu?map=${PLAYED}`), 'osu').status, 204);
+
+  // An unknown choice: nothing kept, so the page goes the long way round (GET) and shows what's kept.
+  const res = chooseLinks(post('/maplinks/elsewhere'), 'elsewhere');
+  assert.equal(res.status, 404);
+  assert.equal(res.headers.get('Set-Cookie'), null);
+
+  // Locally (http://localhost) the cookie can't be Secure.
+  assert.doesNotMatch(chooseLinks(post('/maplinks/osu', 'http://localhost:8080'), 'osu').headers.get('Set-Cookie'), /Secure/);
+});
+
+test('the Function answers both: GET for links followed, POST for Settings', async () => {
+  const fn = await import('../functions/maplinks/[choice].js');
+  const call = method => fn[`onRequest${method}`]({ request: new Request('https://ptcatch.com/maplinks/osu', { method: method.toUpperCase() }), params: { choice: 'osu' } });
+  assert.equal(call('Get').status, 302);
+  assert.equal(call('Post').status, 204);
 });

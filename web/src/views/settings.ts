@@ -1,13 +1,18 @@
-// The Settings page (/settings, linked from the footer, the Help menu and the You menu): this browser's own settings,
-// each a section with its heading, its control and at most one note. Where the bot's map links open (the `maplinks`
-// cookie, which only the server sets: maplinks/maplinks.js), the language (client/i18n.ts), the song previews' volume
-// (client/preview.ts), motion (client/ui.ts, and index.html before the first paint), the osu! sign-in with the snipe
-// shield (client/you.ts, client/bananas.ts), and usage counting (the privacy page's switch, views/privacy.ts).
+// The Settings page (/settings, linked from the footer, the Help menu and the You menu): two groups. This browser's own
+// settings, Map links first (most visitors come from the bot's !maplinks): where the bot's map links open (the
+// `maplinks` cookie, which only the server sets: maplinks/maplinks.js), the language (client/i18n.ts), the song
+// previews' volume (client/preview.ts), motion (client/ui.ts, and index.html before the first paint) and usage counting
+// (the privacy page's switch, views/privacy.ts). Then the osu! account: the sign-in, with the snipe shield
+// (client/you.ts, client/bananas.ts), which the bot keeps.
+//
+// Each setting is its heading, its control and at most one note; a choice is a radio group drawn as the toggle buttons
+// (DESIGN.md §9), the checked one pressed. Beside each heading, "Saved." shows for a moment after a change
+// (settings.mount.ts saved()).
 //
 // All of it is the browser's to say, so the entry reads it and passes it in: render() stays pure. settings.mount.ts
 // wires the controls.
 
-import { html, raw, type Safe } from '../kernel/html.ts';
+import { html, raw, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import { LANGS, AUTO_LANG, type Lang } from '../kernel/i18n.ts';
 import { pageHead } from '../ui/page.ts';
@@ -34,9 +39,13 @@ export interface Data {
   mapLinks: MapLinks;
   /** The language picked in this browser, or null to follow the browser's. */
   lang: Lang | null;
+  /** The browser's language as the site takes it now: what "Same as my browser" shows (client/i18n.ts). */
+  browserLang: Lang;
   /** The song previews' volume, 0 to 1. */
   volume: number;
   motion: Motion;
+  /** Whether the device asks for reduced motion now: what "Follow my device" does. */
+  deviceReduced: boolean;
   /** Who's signed in, or null when nobody is. */
   account: Account | null;
   /** Whether "Sign in with osu!" works on this address (client/bananas.ts signInHere()). */
@@ -47,84 +56,112 @@ export interface Data {
 
 export const title = ({ t }: Ctx) => t('Settings');
 
-/** A choice in a group of toggle buttons: pressed while it's the current one. settings.mount.ts reads `data-<attr>`. */
-const choice = (attr: string, value: string, label: string, current: string, lang = ''): Safe =>
-  html`<button class="btn btn-small" type="button" data-${raw(attr)}="${value}"${lang ? html` lang="${lang}"` : ''} aria-pressed="${String(value === current)}">${label}</button>`;
+/**
+ * A setting's heading (`id`-h), and the "Saved." beside it that settings.mount.ts saved() shows for a moment after a
+ * change. Hidden from screen readers, which hear it through the live region instead.
+ */
+const heading = ({ t }: Ctx, id: string, text: string): Safe =>
+  html`<h3 id="${id}-h">${text}</h3><span class="saved" aria-hidden="true">${t('Saved.')}</span>`;
 
-/** A volume as the readout says it: "50%". */
-export const percent = ({ fmt }: Ctx, n: number): string => `${fmt.num(n)}%`;
+/**
+ * One choice of a radio group (`name`), drawn as a toggle button and checked while it's `current`. `track` is its name
+ * in the usage counts, in English whatever the page's language (client/track.ts reads data-track), as the buttons
+ * before it were counted. The label is one piece, so the button's gap (for the ✓) stays out of it.
+ */
+const choice = (name: string, value: string, label: Value, current: string, track: string): Safe =>
+  html`<label class="choice"><input type="radio" name="${name}" value="${value}" data-track="${track}"${value === current ? raw(' checked') : ''}><span class="btn btn-small"><span>${label}</span></span></label>`;
 
-/** Where the bot's map links open. Switching goes through the server (settings.mount.ts), which keeps the cookie. */
+/** A language named in itself, as the EN / PT buttons name them, marked as that language for screen readers. */
+const ownName = (code: Lang): Safe => html`<span lang="${code === 'pt' ? 'pt-PT' : 'en'}">${LANGS[code]}</span>`;
+
+/** A volume as the readout says it: "50%", or "Off" at 0. */
+export const percent = ({ t, fmt }: Ctx, n: number): string => (n > 0 ? `${fmt.num(n)}%` : t('Off'));
+
+/**
+ * Where the bot's map links open. Switching asks the server, which keeps the cookie (settings.mount.ts). The group's
+ * name is its heading and the "Open on" beside the choices.
+ */
 function mapLinks(ctx: Ctx, current: MapLinks): Safe {
   const { t, th } = ctx;
-  return html`<section class="section setting" id="map-links">
-    <h2 id="map-links-h">${t('Map links')}</h2>
-    <div class="btn-row" role="group" aria-labelledby="map-links-h map-links-on">
+  return html`<fieldset class="setting" id="map-links" aria-labelledby="map-links-h map-links-on">
+    <legend>${heading(ctx, 'map-links', t('Map links'))}</legend>
+    <div class="choices">
       <span class="chips-label" id="map-links-on" aria-hidden="true">${t('Open on')}</span>
-      ${choice('links', 'ptcatch', 'PT Catch', current)}
-      ${choice('links', 'osu', 'osu!', current)}
+      ${choice('map-links', 'ptcatch', 'PT Catch', current, 'PT Catch')}
+      ${choice('map-links', 'osu', 'osu!', current, 'osu!')}
     </div>
     <p class="small faint">${th('A map this site has nothing on always opens on osu!. The choice stays in the browser it was made in: on your phone, type {cmd} in Discord and open its link from there.', { cmd: html`<span class="kbd">!maplinks</span>` })}</p>
-  </section>`;
+  </fieldset>`;
 }
 
-/** The language: each named in itself, as the EN / PT buttons name them, or the browser's. */
-function language(ctx: Ctx, picked: Lang | null): Safe {
-  const { t } = ctx;
+/** The language: English, Português, or the browser's, with the one that is now. */
+function language(ctx: Ctx, picked: Lang | null, browser: Lang): Safe {
+  const { t, th } = ctx;
   const current = picked ?? AUTO_LANG;
-  return html`<section class="section setting" id="language">
-    <h2 id="language-h">${t('Language')}</h2>
-    <div class="btn-row" role="group" aria-labelledby="language-h">
-      ${choice('language', 'en', LANGS.en, current, 'en')}
-      ${choice('language', 'pt', LANGS.pt, current, 'pt-PT')}
-      ${choice('language', AUTO_LANG, t('Same as my browser'), current)}
+  return html`<fieldset class="setting" id="language">
+    <legend>${heading(ctx, 'language', t('Language'))}</legend>
+    <div class="choices">
+      ${choice('language', 'en', ownName('en'), current, 'English')}
+      ${choice('language', 'pt', ownName('pt'), current, 'Português')}
+      ${choice('language', AUTO_LANG, th('Same as my browser ({lang})', { lang: ownName(browser) }), current, 'Same as my browser')}
     </div>
-  </section>`;
+  </fieldset>`;
 }
 
-/** The song previews' volume: the star filter's slider (DESIGN.md §9) with one thumb, read out beside it. */
+/**
+ * The song previews' volume: the star filter's slider (DESIGN.md §9) with one thumb, read out beside it, and a Listen
+ * button to hear it, which plays the map of the week's clip once settings.mount.ts knows its set.
+ */
 function previews(ctx: Ctx, volume: number): Safe {
   const { t } = ctx;
   const n = Math.round(volume * 100);
-  return html`<section class="section setting" id="previews">
-    <h2>${t('Song previews')}</h2>
+  return html`<section class="setting" id="previews">
+    ${heading(ctx, 'previews', t('Song previews'))}
     <div class="setting-row">
       <label class="chips-label" for="preview-volume">${t('Volume')}</label>
       <div class="range range-one" style="--hi:${n}%">
         <div class="range-track"><div class="range-fill"></div></div>
         <input type="range" id="preview-volume" min="0" max="100" step="5" value="${n}" aria-valuetext="${percent(ctx, n)}">
       </div>
-      <span class="range-out on" id="preview-volume-out">${percent(ctx, n)}</span>
+      <span class="range-out on" id="preview-volume-out" aria-hidden="true">${percent(ctx, n)}</span>
+      <button class="btn btn-small preview-btn" type="button" id="preview-try" aria-pressed="false" title="${t('Plays osu!’s 10-second preview of the song')}" disabled>${t('Listen')}</button>
     </div>
   </section>`;
 }
 
-/** Motion: the device's reduced-motion setting, or Reduce whatever the device says. */
-function motion(ctx: Ctx, picked: Motion): Safe {
+/** Motion: the device's reduced-motion setting, saying what it asks for now, or Reduce whatever the device says. */
+function motion(ctx: Ctx, picked: Motion, deviceReduced: boolean): Safe {
   const { t } = ctx;
   const current = picked ?? 'device';
-  return html`<section class="section setting" id="motion">
-    <h2 id="motion-h">${t('Motion')}</h2>
-    <div class="btn-row" role="group" aria-labelledby="motion-h">
-      ${choice('motion-pick', 'device', t('Follow my device'), current)}
-      ${choice('motion-pick', 'reduce', t('Reduce'), current)}
+  return html`<fieldset class="setting" id="motion">
+    <legend>${heading(ctx, 'motion', t('Motion'))}</legend>
+    <div class="choices">
+      ${choice('motion', 'device', deviceReduced ? t('Follow my device (reduced)') : t('Follow my device (normal)'), current, 'Follow my device')}
+      ${choice('motion', 'reduce', t('Reduce'), current, 'Reduce')}
     </div>
-  </section>`;
+  </fieldset>`;
 }
 
 /**
- * The osu! sign-in: who you are and Sign out, plus the snipe shield once your wallet is signed in; signed out, the
+ * Usage counting: the privacy page's switch (browserSection()), under its own heading, with the way to what's
+ * recorded. settings.mount.ts draws it again after each click, as the privacy page does.
+ */
+export const countingSection = (ctx: Ctx, block: Block, said = ''): Safe =>
+  browserSection(ctx, block, said, { heading: ctx.t('Usage counting'), level: 3, more: html`<a href="/privacy">${ctx.t('What’s recorded')}</a>`, small: true });
+
+/**
+ * The osu! account: who you are and Sign out, plus the snipe shield once your wallet is signed in; signed out, the
  * sign-in button where it works, else where it does.
  */
 function account(ctx: Ctx, who: Account | null, signInHere: boolean): Safe {
   const { t } = ctx;
   if (!who) {
-    return html`<section class="section setting" id="account">
+    return html`<section class="section settings-group" id="account">
     <h2>${t('osu! account')}</h2>
     <p>${signInButton(ctx, signInHere)}</p>
   </section>`;
   }
-  return html`<section class="section setting" id="account">
+  return html`<section class="section settings-group" id="account">
     <h2>${t('osu! account')}</h2>
     <div class="setting-row">
       ${who.players && who.row >= 0 ? playerLink(ctx, who.players, who.row, 'avatar-md') : html`<span class="muted">${t('Signed in with osu! in this browser.')}</span>`}
@@ -135,21 +172,18 @@ function account(ctx: Ctx, who: Account | null, signInHere: boolean): Safe {
   </section>`;
 }
 
-/**
- * Usage counting: the privacy page's switch (browserSection()), under its own heading, with the way to what's
- * recorded. settings.mount.ts draws it again after each click, as the privacy page does.
- */
-export const countingSection = (ctx: Ctx, block: Block, said = ''): Safe =>
-  browserSection(ctx, block, said, { heading: ctx.t('Usage counting'), more: html`<a href="/privacy">${ctx.t('What’s recorded')}</a>`, small: true });
-
 export function render(ctx: Ctx, data: Data): Safe {
+  const { t } = ctx;
   return html`
     ${pageHead({ title: title(ctx) })}
-    ${mapLinks(ctx, data.mapLinks)}
-    ${language(ctx, data.lang)}
-    ${previews(ctx, data.volume)}
-    ${motion(ctx, data.motion)}
+    <section class="section settings-group" id="browser">
+      <h2>${t('In this browser')}</h2>
+      ${mapLinks(ctx, data.mapLinks)}
+      ${language(ctx, data.lang, data.browserLang)}
+      ${previews(ctx, data.volume)}
+      ${motion(ctx, data.motion, data.deviceReduced)}
+      <section class="setting" id="counting">${countingSection(ctx, data.block)}</section>
+    </section>
     ${account(ctx, data.account, data.signInHere)}
-    <section class="section setting" id="counting">${countingSection(ctx, data.block)}</section>
   `;
 }

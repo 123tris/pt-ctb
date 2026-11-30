@@ -1113,12 +1113,16 @@ export const PT = {
   'Done. Nothing more is recorded, and this browser’s records will be deleted within a day.': 'Feito. Não é registado mais nada, e os registos deste browser serão apagados no prazo de um dia.',
   'Thanks. Counting is on again, with a new random id.': 'Obrigado. A contagem está ligada outra vez, com um novo id aleatório.',
   // ---- Settings (web/src/views/settings.ts): this browser's own. Map links are above; "Settings" and "Usage
-  // counting" are the admin panel's and the consent prompt's words too. -----------------------------------------
-  'Same as my browser': 'Igual ao meu browser',
+  // counting" are the admin panel's and the consent prompt's words too, "In this browser" the privacy page's, "On" the
+  // admin panel's, and "Saved." the Top 10's. {lang} is a language named in itself (English, Português). "Off" is
+  // the snipe shield's state and a volume of 0. -------------------------------------------------------------------
+  'Same as my browser ({lang})': 'Igual ao meu browser ({lang})',
   'Song previews': 'Excertos das músicas',
   'Volume': 'Volume',
+  'Off': 'Desligado',
   'Motion': 'Movimento',
-  'Follow my device': 'Seguir o meu dispositivo',
+  'Follow my device (normal)': 'Seguir o meu dispositivo (normal)',
+  'Follow my device (reduced)': 'Seguir o meu dispositivo (reduzido)',
   'Reduce': 'Reduzir',
   'osu! account': 'Conta do osu!',
   // ---- King of the hill (pages/hill.js, core/hill.js) -------------------------------------------------------

@@ -14,6 +14,9 @@ export const browserLang = (asked: string): Lang => (/^pt\b/i.test(asked) ? 'pt'
 /** What this browser asks for first, read each time. */
 const asked = (): string => navigator.languages?.[0] ?? navigator.language ?? '';
 
+/** The language the browser's own would be now ("Same as my browser" on Settings). */
+export const browserLanguage = (): Lang => browserLang(asked());
+
 /** The language picked in this browser, or null when none is (the browser's decides). */
 export function savedLang(): Lang | null {
   try {
@@ -61,8 +64,11 @@ export function setLang(next: string): void {
     if (next === AUTO_LANG) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, JSON.stringify(next));
   } catch { /* private mode: this page only */ }
-  if ((next === AUTO_LANG ? browserLang(asked()) : next) !== lang) location.reload();
+  if (langShownBy(next) !== lang) location.reload();
 }
+
+/** The language a choice for setLang() shows: Settings knows from it whether picking it reloads the page. */
+export const langShownBy = (next: string): string => (next === AUTO_LANG ? browserLanguage() : next);
 
 let reverse: Map<string, string> | null = null;
 
