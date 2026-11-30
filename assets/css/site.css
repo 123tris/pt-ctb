@@ -224,7 +224,7 @@ button, input, select { font: inherit; color: inherit; }
   .lang button[aria-pressed='true'] { display: none; }
 }
 
-/* Player search in the top bar (core/search.js). Inline next to the brand from 1180px; below that a search button
+/* Player search in the top bar (core/search.js). Inline next to the brand above 940px; below that a search button
    that opens a full-width row under the bar. */
 
 .search { position: relative; display: flex; align-items: center; }
@@ -283,6 +283,12 @@ button, input, select { font: inherit; color: inherit; }
 @media (max-width: 1180px) {
   .search-field input { width: 170px; }
   .nav-top { padding-inline: var(--sp-2); }
+}
+/* Where the bar's contents don't fit (signed out in Portuguese, "Iniciar sessão" is the longest), the field narrows
+   instead of pushing them past the page's column or the window. */
+@media (min-width: 941px) {
+  .search, .search-panel { min-width: 0; }
+  .search-field input { max-width: 100%; }
 }
 @media (max-width: 940px) {
   .search { position: static; order: 3; }
