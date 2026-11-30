@@ -312,7 +312,6 @@ button, input, select { font: inherit; color: inherit; }
 @media (max-width: 420px) {
   .topbar-inner { gap: var(--sp-4); }
   .search-toggle { padding: 0 var(--sp-1); }
-  .search ~ .you { margin-left: -8px; }
   .search ~ .nav-toggle { margin-left: -12px; }
 }
 .search-status { padding: var(--sp-3); color: var(--text-dim); font-size: var(--fs-sm); }
@@ -321,10 +320,11 @@ button, input, select { font: inherit; color: inherit; }
 /* Pages in the header search's results (e.g. "Dan course"), above the players. */
 .search-results .search-page-mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-xs); background: var(--accent-bg); color: var(--accent); font-weight: 700; font-size: var(--fs-sm); }
 
-/* "You" in the top bar (core/you.js): the avatar of whoever is signed in with osu!, and its menu. Sits
-   last on wide screens; on narrow ones between the search button and the menu button. */
+/* "You" in the top bar (core/you.js): the avatar of whoever is signed in with osu!, and its menu. It's the nav's first
+   child: last in the bar on wide screens, and the open menu's first group where the nav is a menu, so a phone's bar
+   keeps to the brand, Search and the menu button. */
 
-.you { position: relative; display: flex; align-items: center; order: 5; margin-left: -8px; }
+.you { position: relative; display: flex; align-items: center; }
 .you[hidden] { display: none; }
 .you-btn {
   display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
@@ -356,14 +356,26 @@ button, input, select { font: inherit; color: inherit; }
 .you-head:hover b { text-decoration: underline; text-underline-offset: 2px; }
 .you-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 
+@media (min-width: 941px) { .you { order: 1; margin-left: var(--sp-4); } }
+@media (min-width: 941px) and (max-width: 1060px) { .you { margin-left: var(--sp-2); } }
+/* In the open menu the You menu is shown in place, as a group like a category: you as its heading, then its links in
+   two columns. No avatar button opens it there. */
 @media (max-width: 940px) {
-  .you { order: 4; margin-left: -16px; }
-  .nav-toggle { order: 5; }
+  .you { display: block; padding: var(--sp-1) 0 var(--sp-2); border-bottom: 1px solid var(--border); }
+  .you-btn { display: none; }
+  .you-menu, .you-menu[hidden] {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); position: static; width: auto; padding: 0;
+    background: none; border: 0;
+  }
+  .you-head, .you-note { grid-column: 1 / -1; }
+  .you-head { border-bottom: 0; }
 }
 
 /* "Sign in with osu!" (core/you.js, only when CONFIG.signIn is set): takes the avatar's place while nobody is chosen. */
 
-.you:has(.you-signin) { margin-left: 0; }
+@media (min-width: 941px) { .you:has(.you-signin) { margin-left: var(--sp-6); } }
+@media (min-width: 941px) and (max-width: 1060px) { .you:has(.you-signin) { margin-left: var(--sp-4); } }
+@media (max-width: 940px) { .you:has(.you-signin) { padding: var(--sp-2) var(--sp-4) var(--sp-4); } }
 .you-signin {
   height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--border-strong); border-radius: var(--r);
   background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap;
