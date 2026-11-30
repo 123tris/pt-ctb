@@ -23,6 +23,8 @@ import {
 /** The profile on the page. Switching between its score lists only redraws them, so the page doesn't jump or flash. */
 interface View {
   id: number;
+  /** Who it was drawn for (ctx.me): the wallet's controls are theirs. */
+  me: number | null;
   name: string;
   counts: Record<string, number>;
   /** The head file, until a list loads the whole one. */
@@ -40,7 +42,7 @@ export const lastFullFile = (id: number): PlayerFile | null => (lastFull?.id ===
 
 export function mount(root: HTMLElement, ctx: Ctx, data: Data, state: State, isCurrent: () => boolean): void {
   if (!data.file.head) lastFull = data.file;
-  const view: View = { id: data.id, name: title(data), counts: countsOf(data.file), file: data.file, section: root.querySelector('#plays')!, wired: null };
+  const view: View = { id: data.id, me: ctx.me, name: title(data), counts: countsOf(data.file), file: data.file, section: root.querySelector('#plays')!, wired: null };
   onScreen = view;
   wirePlays(ctx, view, pickTab(state.tab, view.counts), state.query, isCurrent);
   wireBananas(root, ctx, data, state, isCurrent);
@@ -50,11 +52,13 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, state: State, isC
 
 /**
  * Another score list of the profile on the page (app.js keeps the page in place for a new tab): marks its tab and draws
- * it, so the tab that was clicked keeps focus and the page stays where it was scrolled. False for any other address.
+ * it, so the tab that was clicked keeps focus and the page stays where it was scrolled. False for any other address,
+ * and when the visitor has signed in or out since it was drawn (client/you.ts draws the page again): the whole profile
+ * is drawn for who's signed in now, its wallet's controls included.
  */
 export function switchList(root: HTMLElement, ctx: Ctx, { params, query, isCurrent }: PageArgs): boolean {
   const view = onScreen;
-  if (!view || view.id !== Number(params.id) || !root.contains(view.section)) return false;
+  if (!view || view.id !== Number(params.id) || view.me !== ctx.me || !root.contains(view.section)) return false;
   const tab = pickTab(params.tab, view.counts);
   const href = `/player/${view.id}/${tab.slug}`;
   const links = [...view.section.querySelectorAll('.tabs a')];

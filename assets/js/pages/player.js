@@ -447,14 +447,15 @@ const needsAll = query => Boolean(query.q || query.firsts || (query.sort && quer
 let lastFull = null;
 
 /**
- * The profile on the page: { id, p, counts, file, section }. Switching between its score lists only redraws them
- * (app.js keeps the page in place for it), so the page doesn't jump back to the top or flash.
+ * The profile on the page: { id, me, p, counts, file, section }. Switching between its score lists only redraws them
+ * (app.js keeps the page in place for it), so the page doesn't jump back to the top or flash. `me` is who it was drawn
+ * for: a sign-in or sign-out (core/you.js draws the page again) draws the whole profile for who's signed in now.
  */
 let onScreen = null;
 
 export default async function player(root, { params, query, isCurrent }) {
   const id = Number(params.id);
-  if (onScreen?.id === id && root.contains(onScreen.section)) {
+  if (onScreen?.id === id && onScreen.me === (session()?.id ?? null) && root.contains(onScreen.section)) {
     showPlays(onScreen, params.tab, query, isCurrent);
     return;
   }
@@ -562,7 +563,7 @@ export default async function player(root, { params, query, isCurrent }) {
     </section>
   `);
 
-  onScreen = { id, p, counts, file, section: root.querySelector('#plays') };
+  onScreen = { id, me: session()?.id ?? null, p, counts, file, section: root.querySelector('#plays') };
   showPlays(onScreen, params.tab, query, isCurrent);
 
   wireBananas(root, p, index, query, isCurrent, eco, board?.maps);
