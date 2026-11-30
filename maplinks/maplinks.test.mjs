@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mapId, choiceOf, choiceCookie, siteHasMap, destination, mapLink, chooseLinks, osuMap, MAX_AGE } from './maplinks.js';
+import { mapId, choiceOf, choiceCookie, siteHasMap, destination, mapLink, chooseLinks, osuMap, MAX_AGE, LANDING } from './maplinks.js';
 
 const DATA = 'https://data.example/';
 const PLAYED = 1207082;   // on its bucket's board
@@ -110,18 +110,34 @@ test('GET /b/<id> redirects, never cached, and keeps the visitor’s choice fres
   assert.doesNotMatch(res.headers.get('Set-Cookie'), /Secure/);
 });
 
-test('GET /maplinks/<choice> keeps it, then shows the map by it or the Bot commands page', () => {
+test('GET /maplinks/<choice> keeps it, then shows the map by it or the Settings page', () => {
+  assert.equal(LANDING, '/settings');
   let res = chooseLinks(get(`/maplinks/osu?map=${PLAYED}`), 'osu');
   assert.equal(res.status, 302);
   assert.equal(res.headers.get('Location'), `https://ptcatch.com/b/${PLAYED}`);
   assert.match(res.headers.get('Set-Cookie'), /^maplinks=osu; Path=\/; Max-Age=34560000; SameSite=Lax; Secure$/);
   assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
 
-  res = chooseLinks(get('/maplinks/ptcatch'), 'ptcatch');
-  assert.equal(res.headers.get('Location'), 'https://ptcatch.com/commands');
-  assert.match(res.headers.get('Set-Cookie'), /^maplinks=ptcatch;/);
+  // Settings switches it with no map: back there, where the new choice shows.
+  for (const choice of ['ptcatch', 'osu']) {
+    res = chooseLinks(get(`/maplinks/${choice}`), choice);
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('Location'), 'https://ptcatch.com/settings', choice);
+    assert.match(res.headers.get('Set-Cookie'), new RegExp(`^maplinks=${choice};`));
+    assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
+  }
+
+  // A ?map= that's no map id is no map to show: Settings too, with the choice kept.
+  res = chooseLinks(get('/maplinks/osu?map=0'), 'osu');
+  assert.equal(res.headers.get('Location'), 'https://ptcatch.com/settings');
+  assert.match(res.headers.get('Set-Cookie'), /^maplinks=osu;/);
 
   res = chooseLinks(get('/maplinks/elsewhere?map=x'), 'elsewhere');
-  assert.equal(res.headers.get('Location'), 'https://ptcatch.com/commands');
+  assert.equal(res.headers.get('Location'), 'https://ptcatch.com/settings');
   assert.equal(res.headers.get('Set-Cookie'), null, 'an unknown choice changes nothing');
+
+  // Locally (http://localhost) the cookie can't be Secure, and the landing stays on this address.
+  res = chooseLinks(new Request('http://localhost:8080/maplinks/osu'), 'osu');
+  assert.equal(res.headers.get('Location'), 'http://localhost:8080/settings');
+  assert.doesNotMatch(res.headers.get('Set-Cookie'), /Secure/);
 });

@@ -1,10 +1,11 @@
 // The bot's map links. Instead of osu!'s address the bot posts https://ptcatch.com/b/<map id> (functions/b/[id].js),
 // and whoever clicks it decides where it takes them, since Discord can't tell anyone who clicked: the map's page here
 // (the default), or osu!'s page for it. The choice is this browser's `maplinks` cookie, which /maplinks/<osu|ptcatch>
-// sets (functions/maplinks/[choice].js): from the Bot commands page's card, from a map page the first time a bot link
-// lands there (?via=bot), or from the link the bot's !maplinks gives, opened from Discord so it lands in the browser
-// Discord opens links in. A cookie, so the /b/ Function can read it and answer with a redirect at once; set by the
-// server rather than by script, so Safari keeps it longer than 7 days.
+// sets (functions/maplinks/[choice].js): from the Settings page, from a map page the first time a bot link lands there
+// (?via=bot), or from the link the bot's !maplinks gives, opened from Discord so it lands in the browser Discord opens
+// links in. A cookie, so the /b/ Function can read it and answer with a redirect at once; set by the server rather than
+// by script, so Safari keeps it longer than 7 days. Nothing on the site writes document.cookie: Settings reads the
+// choice there and switches it through /maplinks/<choice> too.
 //
 // A map the site has nothing on (no plays here, no challenge running on it) goes to osu! whatever the choice: the page
 // here would be empty, a detour on the way to osu!.
@@ -92,14 +93,17 @@ export async function mapLink(request, id, { data, fetchJson }) {
   return redirect(to, url, choice && choiceCookie(choice, url.protocol === 'https:'));
 }
 
+/** Where /maplinks/<choice> lands without a map to show: the Settings page, which shows the choice and switches it. */
+export const LANDING = '/settings';
+
 /**
  * GET /maplinks/<choice>[?map=<id>] (functions/maplinks/[choice].js, and tools/serve.mjs locally): keeps the choice in
- * this browser, then shows it at work: the map by the new choice (/b/<id>) when ?map= names one, else the Bot commands
- * page, whose card shows the choice. An unknown choice changes nothing.
+ * this browser, then shows it at work: the map by the new choice (/b/<id>) when ?map= names one, else the Settings
+ * page (LANDING). An unknown choice changes nothing.
  */
 export function chooseLinks(request, choice) {
   const url = new URL(request.url);
   const map = mapId(url.searchParams.get('map'));
   const cookie = CHOICES.includes(choice) ? choiceCookie(choice, url.protocol === 'https:') : null;
-  return redirect(map ? `/b/${map}` : '/commands', url, cookie);
+  return redirect(map ? `/b/${map}` : LANDING, url, cookie);
 }

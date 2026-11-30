@@ -121,21 +121,16 @@ export const title = ({ t }: Ctx) => t('Bot commands');
 const kbd = (text: string) => html`<span class="kbd">${text}</span>`;
 
 /**
- * Where the bot's map links (ptcatch.com/b/<id>) open in this browser, and the link that switches it: /maplinks/<choice>
- * keeps the choice (maplinks/maplinks.js) and comes back here.
+ * Where the bot's map links (ptcatch.com/b/<id>) open in this browser (maplinks/maplinks.js), and the way to the one
+ * switch for it, on the Settings page.
  */
 function mapLinksCard(ctx: Ctx, choice: 'ptcatch' | 'osu'): Safe {
   const { t, th } = ctx;
-  const osu = choice === 'osu';
   return html`<section class="section map-links" id="map-links">
     <h2>${t('Map links')}</h2>
     <p>${th('The bot’s map links go through this site, so each of you chooses where they open. In this browser, they open {where}.', {
-      where: html`<b>${osu ? t('on osu!') : t('the map’s page here')}</b>`,
-    })}</p>
-    <div class="btn-row">
-      <a class="btn btn-small" href="/maplinks/${osu ? 'ptcatch' : 'osu'}">${osu ? t('Open them here instead') : t('Open them on osu! instead')}</a>
-    </div>
-    <p class="small faint">${th('A map this site has nothing on always opens on osu!. The choice stays in the browser it was made in: on your phone, type {cmd} in Discord and open its link from there.', { cmd: kbd('!maplinks') })}</p>
+      where: html`<b>${choice === 'osu' ? t('on osu!') : t('the map’s page here')}</b>`,
+    })} ${th('Change it in {settings}.', { settings: html`<a href="/settings">${t('Settings')}</a>` })}</p>
   </section>`;
 }
 

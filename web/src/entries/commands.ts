@@ -1,6 +1,6 @@
 // /commands for the app's router: the bot's own list (commands.json), or the hand-written one when the data has
-// none or it can't be read, as the old page does. No packs, so the old page never has to stand in. Also where this
-// browser chooses where the bot's map links open (the `maplinks` cookie, maplinks/maplinks.js).
+// none or it can't be read, as the old page does. No packs, so the old page never has to stand in. Also says where the
+// bot's map links open in this browser (the `maplinks` cookie, maplinks/maplinks.js), which Settings switches.
 
 import { page } from '../client/page.ts';
 import { store } from '../client/boot.ts';
