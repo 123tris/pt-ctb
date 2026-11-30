@@ -72,11 +72,11 @@ async function finishSignIn({ id, name, proof, token, error }) {
 }
 
 export function initYou() {
-  const bar = document.querySelector('.topbar-inner');
   const box = document.createElement('div');
   box.className = 'you';
   box.hidden = true;
-  bar.insertBefore(box, bar.querySelector('.nav-toggle'));
+  // First in the nav: last in the bar on wide screens, and the first group of the open menu on phones (site.css).
+  document.getElementById('nav').prepend(box);
 
   const setMenu = open => {
     const menu = box.querySelector('.you-menu');

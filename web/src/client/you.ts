@@ -105,11 +105,11 @@ export function initYou(ctx: Ctx, signedIn: SignInResult | null): void {
   // The osu! app only knows CONFIG.home's callback, so pages.dev previews, the old github.io copy and localhost don't
   // offer it.
   const here = signInHere();
-  const bar = document.querySelector('.topbar-inner')!;
   const box = document.createElement('div');
   box.className = 'you';
   box.hidden = true;
-  bar.insertBefore(box, bar.querySelector('.nav-toggle'));
+  // First in the nav: last in the bar on wide screens, and the first group of the open menu on phones (site.css).
+  document.getElementById('nav')!.prepend(box);
 
   const setMenu = (open: boolean) => {
     const menu = box.querySelector<HTMLElement>('.you-menu');
