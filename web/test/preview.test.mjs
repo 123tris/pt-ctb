@@ -1,9 +1,11 @@
 // node --test web/test/preview.test.mjs
 // Song previews (ui/maps.ts, client/preview.ts plays them): osu!'s clip by set, and the button on a map's page, drawn in
-// Node without an export (the map is a tuple made here; nobody has played it).
+// Node without an export (the map is a tuple made here; nobody has played it). Then the button's states as
+// client/preview.ts sets them, in a stand-in browser.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
 import { M, STATUS } from '../src/kernel/model.ts';
@@ -50,4 +52,96 @@ test('a map’s page offers its set’s preview next to the osu! button, and non
   assert.ok(html.indexOf('data-preview="1"') < html.indexOf('osu://b/75'), 'Listen comes before Open in osu!');
   assert.doesNotMatch(page('en', null), /data-preview/);
   assert.doesNotMatch(page('en', meta(0)), /data-preview/);
+});
+
+// ---- The button's states, in a stand-in browser ----------------------------------------------------------------
+
+/** A Listen button as client/preview.ts sees it: its attributes, classes, style and text. */
+class FakeButton {
+  constructor(set) {
+    this.attrs = new Map([['data-preview', String(set)], ['aria-pressed', 'false']]);
+    this.dataset = { preview: String(set) };
+    this.classes = new Set(['btn', 'btn-small', 'preview-btn']);
+    this.classList = { add: c => this.classes.add(c), remove: c => this.classes.delete(c), contains: c => this.classes.has(c) };
+    this.style = { setProperty: () => {}, removeProperty: () => {} };
+    Object.assign(this, { disabled: false, isConnected: true, textContent: 'Listen', title: '' });
+  }
+  closest(selector) { return selector === 'button[data-preview]' ? this : null; }
+  getAttribute(name) { return this.attrs.get(name) ?? null; }
+  setAttribute(name, value) { this.attrs.set(name, String(value)); }
+  removeAttribute(name) { this.attrs.delete(name); }
+  /** What a screen reader and the styles see: aria-pressed, aria-busy if set, and any classes beyond the button's own. */
+  get state() {
+    const extra = [...this.classes].filter(c => !['btn', 'btn-small', 'preview-btn'].includes(c));
+    return [this.getAttribute('aria-pressed'), this.getAttribute('aria-busy'), ...extra].filter(s => s !== null).join(' ');
+  }
+}
+
+/** The audio element: play() waits until the test says the clip plays, or fails. */
+class FakeAudio {
+  constructor() { Object.assign(this, { listeners: {}, paused: true, volume: 1, src: '', error: null }); FakeAudio.last = this; }
+  addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+  fire(type) { for (const fn of this.listeners[type] ?? []) fn(); }
+  canPlayType() { return 'probably'; }
+  play() { this.paused = false; return new Promise(() => {}); }
+  pause() { this.paused = true; }
+}
+
+/** Storage, the audio, frames and the document's clicks, on globalThis, for client/preview.ts imported after. */
+function browser() {
+  const clicks = [];
+  const globals = {
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    navigator: { languages: ['en-GB'], language: 'en-GB', onLine: true },
+    document: { addEventListener: (type, fn) => { if (type === 'click') clicks.push(fn); }, documentElement: { dataset: {} } },
+    window: { dispatchEvent: () => true },
+    addEventListener: () => {},
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+    Audio: FakeAudio,
+    MediaError: { MEDIA_ERR_NETWORK: 2 },
+  };
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  return { click: button => { for (const fn of clicks) fn({ target: button }); } };
+}
+
+test('Listen keeps its size while the clip loads: busy is aria-busy, never the page loader’s .loading', async () => {
+  const env = browser();
+  const { startPreviews } = await import('../src/client/preview.ts');
+  startPreviews(ctxFor('en'));
+  const a = new FakeButton(1);
+  const b = new FakeButton(2);
+
+  env.click(a);
+  assert.equal(a.state, 'true true', 'pressed and busy while the clip loads');
+  const audio = FakeAudio.last;
+  assert.equal(audio.src, previewUrl(1));
+  assert.equal(audio.volume, 0.5);
+  audio.fire('playing');
+  assert.equal(a.state, 'true', 'playing: pressed, no longer busy');
+  env.click(a);
+  assert.equal(a.state, 'false', 'a second tap stops it');
+  assert.equal(audio.paused, true);
+
+  // Another button takes over while the first is still loading: the first is back at rest.
+  env.click(a);
+  env.click(b);
+  assert.equal(a.state, 'false');
+  assert.equal(b.state, 'true true');
+  audio.fire('ended');
+  assert.equal(b.state, 'false');
+
+  // osu! has no clip for the set: off, saying so, and not busy.
+  env.click(a);
+  audio.error = { code: 4 };
+  audio.fire('error');
+  assert.equal(a.state, 'false');
+  assert.equal(a.disabled, true);
+  assert.equal(a.textContent, 'No preview');
+
+  // The styles pulse the play sign by the same attribute, with the reduced-motion rule and its twin (DESIGN.md §7).
+  const css = fs.readFileSync(new URL('../../assets/css/site.css', import.meta.url), 'utf8');
+  assert.equal(css.match(/\.preview-btn\[aria-busy='true'\]::before \{/g)?.length, 3);
+  assert.doesNotMatch(css, /\.preview-btn\.loading/);
+  assert.match(css, /^\.loading \{ display: grid;[^}]*min-height: 40vh/m, 'the page loader that a .loading button would become');
 });
