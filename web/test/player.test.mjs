@@ -311,7 +311,7 @@ test('Bananas, as each visitor sees them', { skip }, () => {
     const other = Number(pouch?.[0] ?? MANY);
     assert.match(draw(id), /<dt>Wallet<\/dt>/);
     assert.doesNotMatch(draw(id), /id="tip-box"|id="shield"/);
-    assert.match(draw(id, { me: id }), /id="shield" aria-pressed="(true|false)"/);
+    assert.match(draw(id, { me: id }), /id="shield" role="switch" aria-checked="(true|false)"/);
     assert.match(draw(id, { me: other }), /<div class="tip-box" id="tip-box">/);
   }
   if (pouch) {

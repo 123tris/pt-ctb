@@ -341,10 +341,10 @@ Bar.*
 |---|---|---|
 | **Hover** | Actions: the fill moves up one layer. Inputs: the border lightens. Links: underline. Title links: accent | This follows Foundations (lighter fill for actions, lighter border for inputs). Never the only cue |
 | **Focus** | `:focus-visible`: a 2px accent outline at a 2px offset. Inputs: an accent border | Distinct from hover, never clipped by a parent. No ring on the H1 that the router focuses |
-| **Pressed or checked** (a toggle that stays on: `.chip.active`, `.btn[aria-pressed]`, `.fun-chip`) | `--accent-bg` fill, `--accent-line` edge, accent text; buttons add ✓ | Always with `aria-pressed` |
+| **Pressed or checked** (a toggle that stays on: `.chip.active`, `.btn[aria-pressed]`, `.fun-chip`; a choice's radio drawn as a button, `.choice`; a switch, `.btn[role=switch]`) | `--accent-bg` fill, `--accent-line` edge, accent text; toggles and choices add ✓ (out of the accessible name: `content: '✓' / ''`), a switch says On or Off in words | `aria-pressed` on a toggle, `checked` on a radio, `aria-checked` on a switch |
 | **Current or selected** (`.tabs a.active`, `.nav-top.active`, `.diff[aria-current]`, `.dan-stage.selected`) | Tabs and nav: a 2px accent underline (a bottom border; an inset shadow leaves a sliver beside a tab of fractional width). Objects: an accent border on `--accent-bg` | Always with `aria-current` |
 | **You** (`.me` rows) | `--accent-bg` and a 2px inset accent left edge | Only the player signed in with osu! in this browser |
-| **Disabled** | `opacity: .45`, no hover change | Hide a control that rarely applies. Disable one that's usually there, and say why in visible text. Never hide buttons |
+| **Disabled** | `opacity: .45`, no hover change | Hide a control that rarely applies. Disable one that's usually there, and say why in visible text. Never hide buttons. One waiting on what it started (the snipe shield, until the bot answers) is `aria-disabled`, not `disabled`, so the focus stays on it |
 | **Invalid input** | Number fields keep the last valid value | No red borders while typing |
 
 ### Empty
@@ -390,6 +390,8 @@ draws it; a new class may add layout, never a second look for the same thing.
 | A status ("Draft", "Voting is open", "Voided") | Words: `.badge` (`.t10-state`), dim; `--text` when it's good news, `--red` for a problem |
 | A small mark or value beside a name ("legend", "clip", "3 of 5") | The tag: `.legend-tag` (`.t10-pill`), a thin outline, `--r-xs` |
 | A toggle that stays on (a filter, thank, endorse) | `.chip` / `.btn[aria-pressed]`: `--r-sm`, the pressed look of §8 |
+| One of a few settings, which takes effect at once (Settings' choices) | A radio group drawn as the toggle buttons: a fieldset, `.choices`, a `.choice` per native radio (Settings, below) |
+| A setting that's on or off (the snipe shield) | A switch: `.btn[role=switch][aria-checked]`, its name, then On or Off in `.switch-state` |
 | A switch between sibling views | `tabs()`; a second, smaller switch inside a tab is a `chipGroup()` under the page head |
 | Links to other pages or to parts of this one | `.page-links`, `.jump-links`: plain accent links in a row |
 | A figure with its name (a stat, a countdown, a total) | `stat()` or `.kv`: the label above, the value in `--text` |
@@ -407,7 +409,8 @@ draws it; a new class may add layout, never a second look for the same thing.
 - **Labels:** one line, one to three words, starting with a verb ("Join the Discord", "Clear filters"), with no end
   punctuation. Add "…" only when more input follows.
 - **Order:** primary first, then secondary; destructive actions sit apart.
-- **Toggles** that stay on, like the snipe shield, use `aria-pressed`.
+- **Toggles** that stay on use `aria-pressed`. A setting that's on or off, like the snipe shield, is a switch
+  (`role="switch"`, `aria-checked`) that says On or Off in words; its name stays the same either way.
 
 ### Links
 
@@ -592,14 +595,25 @@ Prefer status as words in the line under a name (`.profile-line`): Foundations d
   the code in words, and shows 15 lines until "Show all".
 
 ### Settings (`/settings`)
-- **This browser's own settings**, one section each: the H2, its control, and at most one short note. No intro under
-  the H1.
-- **A choice** is a row of `.btn[aria-pressed]` toggles with the current one pressed (§8), labelled by the H2; it takes
-  effect at once, with no Save. A number is the star filter's slider with one thumb (`.range-one`), read out beside it.
-- **Map links switch through `/maplinks/<choice>`**, which sets the cookie and comes back: the page never writes
-  `document.cookie` (Safari keeps a script's cookie 7 days).
-- The page reuses each feature's own control: the privacy page's counting switch, the profile's snipe shield, the You
-  menu's sign-out.
+- **Two groups**, each under its H2: "In this browser" (Map links first, as most visitors come from the bot's
+  `!maplinks`, then the language, song previews, motion and usage counting), and "osu! account" (the sign-in, and the
+  snipe shield, which the bot keeps). The group's name is the scope note; there's no intro under the H1.
+- **A setting** is its h3, its control and at most one short note. It takes effect at once, with no Save, and says so:
+  "Saved." beside the h3 for 3 seconds (it fades out, except under reduced motion), and once through `announce()`
+  when a run of changes stops.
+- **A choice** is a radio group drawn as the toggle buttons: a fieldset whose legend holds the h3, a `.choice` per
+  native radio, the checked one pressed with its ✓ (§8). It reads "2 of 3" and takes one Tab stop, and the arrow keys
+  pick. Not in Language: a language that changes the one shown reloads the page, so there the arrows only move, and
+  Space, Enter or a click picks; back from the reload, the focus is on it. A choice that follows something else says
+  what that is now: "Same as my browser (English)", "Follow my device (reduced)".
+- **A number** is the star filter's slider with one thumb (`.range-one`), read out beside it ("Off" at 0). The song
+  previews' volume has Listen beside it, the map of the week's clip, which follows the thumb as it moves.
+- **Map links switch in place**: a POST to `/maplinks/<choice>` sets the cookie and answers 204. The page never writes
+  `document.cookie` (Safari keeps a script's cookie 7 days). Should the POST fail, the page goes to
+  `/maplinks/<choice>` instead, which comes back to `/settings#map-links` as the bot's `!maplinks` link does, and
+  there the choice shows as saved.
+- The page reuses each feature's own control: the privacy page's counting switch (after a click, the focus moves to its
+  new state), the profile's snipe shield, the You menu's sign-out (after which the focus goes to the sign-in).
 
 ### Notices, toasts and disclosures
 

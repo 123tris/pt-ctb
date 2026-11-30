@@ -67,9 +67,9 @@ link posted on Discord previews that page: a player's rank and pp, a map's stars
 The bot links maps as `/b/{map id}` rather than osu!'s address, and whoever clicks decides where those go
 (`functions/b/[id].js`, code in `maplinks/maplinks.js`): the map's page here by default, or osu!'s page for it once they
 choose that. Discord doesn't say who clicked, so the choice is the browser's `maplinks` cookie, set by
-`/maplinks/{osu,ptcatch}` from the Settings page (which it comes back to), from the map page the first time a bot link
-lands there, or from the bot's `!maplinks`. A map the site has nothing on (no plays, no challenge running on it) always
-goes to osu!.
+`/maplinks/{osu,ptcatch}`: followed as a link from the map page the first time a bot link lands there, or from the
+bot's `!maplinks` (which lands on Settings' map links, saying it's saved), and asked with a POST by the Settings page,
+which stays where it is. A map the site has nothing on (no plays, no challenge running on it) always goes to osu!.
 
 ## Running it
 

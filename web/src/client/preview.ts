@@ -27,6 +27,11 @@ export function setPreviewVolume(volume: number): void {
   if (audio) audio.volume = previewVolume();
 }
 
+/** Plays the clip playing now at `volume` without keeping it: Settings' slider while its thumb moves. */
+export function hearVolume(volume: number): void {
+  if (audio) audio.volume = volumeOf(volume);
+}
+
 let audio: HTMLAudioElement | null = null;
 /** The button whose clip is loading or playing. */
 let owner: HTMLButtonElement | null = null;

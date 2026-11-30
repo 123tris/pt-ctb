@@ -95,12 +95,13 @@ export const signInButton = (ctx: Ctx, signInHere: boolean, label = ctx.t('Sign 
   : html`<span class="faint small">${ctx.t('Signing in works on ptcatch.com.')}</span>`);
 
 /**
- * The snipe shield's toggle, pressed while the wallet's shield is on, and its note under it, which says what a change
- * is waiting for: the profile's wallet and Settings draw them, client/bananas.ts wireShield() sends the change. One per
- * page: they use fixed ids.
+ * The snipe shield's switch, on while the wallet's shield is on and saying so in words (On, Off), and its note under it,
+ * which says what a change is waiting for: the profile's wallet and Settings draw them, client/bananas.ts wireShield()
+ * sends the change. One per page: they use fixed ids. Its name stays "Snipe shield" (the state is aria-checked), and so
+ * does the usage counts' (data-track).
  */
 export const shieldButton = ({ t }: Ctx, on: boolean): Safe =>
-  html`<button class="btn btn-small" type="button" id="shield" aria-pressed="${on ? 'true' : 'false'}" aria-describedby="shield-note">${t('Snipe shield')}</button>`;
+  html`<button class="btn btn-small" type="button" id="shield" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-describedby="shield-note" data-track="Snipe shield">${t('Snipe shield')}<span class="switch-state" aria-hidden="true">${on ? t('On') : t('Off')}</span></button>`;
 export const shieldNote = ({ t }: Ctx): Safe =>
   html`<p class="small faint" id="shield-note" aria-live="polite">${t('The shield keeps snipe bounties from targeting your #1s. Changing it goes through the bot.')}</p>`;
 

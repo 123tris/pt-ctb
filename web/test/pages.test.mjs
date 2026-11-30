@@ -85,7 +85,8 @@ test('the privacy page: the buttons for each state, and the Discord link', () =>
     const page = String(privacy.render(ctx, { invite: INVITE, block: '' }));
     assert.equal(h1(page), heading);
     assert.equal(count(page, /<section class="section">/g), 4);
-    assert.ok(page.includes('<p id="privacy-state">') && page.includes('<b>'), 'the state, with its own markup');
+    // The state, with its own markup; the focus goes there after a click (privacy.mount.ts).
+    assert.ok(page.includes('<p id="privacy-state" tabindex="-1">') && page.includes('<b>'), 'the state, with its own markup');
     assert.match(page, /data-act="off"[\s\S]*data-act="erase"/);
     assert.ok(page.includes(`<a href="${INVITE}" target="_blank" rel="noopener">`));
   }
@@ -99,9 +100,11 @@ test('the privacy page: the buttons for each state, and the Discord link', () =>
   assert.ok(String(privacy.render(en, { invite: INVITE, block: 'new' })).includes('Usage counting is <b>on</b>'));
   const plain = String(privacy.render(en, { invite: '', block: '' }));
   assert.ok(!plain.includes('target="_blank"') && plain.includes('Ask in the Discord.'));
-  // What the mount draws after a click: the section again, saying what was done.
+  // What the mount draws after a click: the section again, saying what was done (said aloud by announce(): a live
+  // region drawn with its text in it isn't read out).
   const said = String(privacy.browserSection(pt, 'optout', 'feito'));
-  assert.match(said, /<h2>[^<]+<\/h2>[\s\S]*data-act="on"[\s\S]*<p class="muted" role="status">feito<\/p>/);
+  assert.match(said, /<h2>[^<]+<\/h2>[\s\S]*data-act="on"[\s\S]*<p class="muted">feito<\/p>/);
+  assert.match(String(privacy.browserSection(pt, '', '', { heading: 'x', level: 3 })), /^\s*<h3>x<\/h3>/);
   assert.ok(said.includes(PT['Count again']));
 });
 

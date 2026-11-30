@@ -8,7 +8,7 @@ import { store } from '../client/boot.ts';
 import { shellPlayers } from '../client/players.ts';
 import { signInHere } from '../client/bananas.ts';
 import { trackingBlock } from '../client/track.ts';
-import { savedLang } from '../client/i18n.ts';
+import { browserLanguage, savedLang } from '../client/i18n.ts';
 import { motionSetting } from '../client/ui.ts';
 import { previewVolume } from '../client/preview.ts';
 import { choiceOf } from '../../../maplinks/maplinks.js';
@@ -35,8 +35,10 @@ export default page<Data>({
     // No cookie yet is the map's page here, as /b/ treats it (maplinks/maplinks.js destination()).
     mapLinks: choiceOf(document.cookie) === 'osu' ? 'osu' : 'ptcatch',
     lang: savedLang(),
+    browserLang: browserLanguage(),
     volume: previewVolume(),
     motion: motionSetting(),
+    deviceReduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
     account: await account(ctx.me),
     signInHere: signInHere(),
     block: trackingBlock(),

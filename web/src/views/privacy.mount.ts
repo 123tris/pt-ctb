@@ -9,13 +9,20 @@ import type { Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import { browserSection, type Block } from './privacy.ts';
 import { trackingBlock, optOut, optIn } from '../client/track.ts';
+import { announce } from '../client/ui.ts';
 
 /**
  * Wires the usage counting buttons browserSection() drew in `section`: each turns the counts off or on in this browser,
- * then `draw(block, said)` draws the section's inside again, with the new state and `said`, what was done.
+ * then `draw(block, said)` draws the section's inside again, with the new state and `said`, what was done. The button
+ * pressed went with the old state, so the focus moves to the new one's line (not to the page's top), and `said` is
+ * said aloud: a live region drawn with its text already in it isn't read out.
  */
 export function wireCounting(section: HTMLElement, { t }: Ctx, draw: (block: Block, said: string) => Safe): void {
-  const redraw = (said: string) => { section.innerHTML = String(draw(trackingBlock(), said)); };
+  const redraw = (said: string) => {
+    section.innerHTML = String(draw(trackingBlock(), said));
+    section.querySelector<HTMLElement>('#privacy-state')?.focus();
+    announce(said);
+  };
   section.addEventListener('click', e => {
     const act = (e.target as Element).closest?.<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'off') { optOut(); redraw(t('Done. Nothing more is recorded in this browser.')); }
