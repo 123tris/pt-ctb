@@ -70,7 +70,7 @@ const missing = [...used].filter(([text]) => !(text in PT));
 const wrongHoles = Object.entries(PT).filter(([en, pt]) => typeof pt === 'string' && holes(pt) !== holes(en));
 const badPlurals = Object.entries(PT).filter(([, pt]) => Array.isArray(pt) && (pt.length !== 2 || pt.some(f => typeof f !== 'string')));
 const unused = Object.keys(PT).filter(en => !used.has(en));
-const keys = [...fs.readFileSync(path.join(root, 'assets/js/core/pt.js'), 'utf8').matchAll(new RegExp(`^\s*(${STRING}):`, 'gm'))].map(m => literal(m[1]));
+const keys = [...fs.readFileSync(path.join(root, 'assets/js/core/pt.js'), 'utf8').matchAll(new RegExp(String.raw`^\s*(${STRING}):`, 'gm'))].map(m => literal(m[1]));
 const twice = [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))];
 
 const report = (title, rows) => rows.length && console.log(`\n${title} (${rows.length}):\n${rows.map(r => `  ${r}`).join('\n')}`);

@@ -2246,7 +2246,6 @@ export const PT = {
   'One play per other player.': 'Uma jogada por cada outro jogador.',
   'Search their plays': 'Procurar nas jogadas',
   'Search by map, artist, difficulty or mods': 'Procura por mapa, artista, dificuldade ou mods',
-  'Show {n} more': 'Mostrar mais {n}',
   'No plays match “{q}”.': 'Nenhuma jogada corresponde a “{q}”.',
   '{n} plays': '{n} jogadas',
   'Edit': 'Editar',
