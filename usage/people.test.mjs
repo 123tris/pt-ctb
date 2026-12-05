@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { recordHit, SOURCE_DAILY_CAP, DAILY_WRITE_CAP, ensureSchema, agentOf } from './store.js';
+import { recordHit, SOURCE_DAILY_CAP, DAILY_WRITE_CAP, DAILY_READ_BUDGET, ensureSchema, agentOf } from './store.js';
 import { stats } from './dashboard.js';
 import { funnels } from './insights.js';
 import { makeProof } from '../signin/proof.js';
@@ -167,6 +167,50 @@ test('the people, health and person views show players, funnels, errors and timi
   assert.match(person, /compare\/pair/);
   assert.match(person, /picked a player/);
   assert.match(await view('/stats?visitor=ffffffffffffffff'), /Visitor ffffffff/);
+});
+
+test('"Export as JSON" downloads the data behind the overview, people and health views as one file', async () => {
+  const db = fakeD1();
+  const env = { USAGE: db, STATS_PASSWORD: 'pw' };
+  await recordHit(post(v2({ f: 1, p: 4158549, w: 'osu', pn: 'Tristan' },
+    ['view', 'home', 'direct', '', 200], ['view', 'player', 'page', '', 900, 'p123'], ['err', 'x is not a function', 'player.js:#'])), env, DAY);
+  await recordHit(post(v2({}, ['view', 'maps'])), env, DAY + 86400000); // the next day rolls up the 25th
+  const now = DAY + 86400000;
+  const names = new Map([[123, 'Pinguim'], [999, 'Not in the file']]);
+  // Every view links to it, a person's page with that person.
+  assert.match(await (await stats(get('/stats?view=health&days=7'), env, now, { names })).text(), /<a class="button" href="\?export=json&amp;days=7&amp;site=prod">Export as JSON<\/a>/);
+  assert.match(await (await stats(get('/stats?player=4158549&days=7'), env, now, { names })).text(), /href="\?export=json&amp;days=7&amp;site=prod&amp;player=4158549"/);
+
+  const readsBefore = one(db, 'SELECT reads FROM quota WHERE day = ?', '2026-10-26').reads;
+  const res = await stats(get('/stats?export=json&days=7'), env, now, { names });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="ptcatch-usage-prod-2026-10-20-to-2026-10-26.json"');
+  const text = await res.text();
+  const file = JSON.parse(text);
+  assert.deepEqual([file.exported, file.site, file.host, file.days], ['2026-10-26T12:00:00.000Z', 'prod', 'ptcatch.com', 7]);
+  assert.deepEqual(file.names, { 123: 'Pinguim', 4158549: 'Tristan' });
+  assert.deepEqual(file.overview.pages.map(p => p.name).sort(), ['home', 'maps', 'player']);
+  assert.equal(file.overview.visits, 2);
+  assert.equal(file.people.players[0].player, 4158549);
+  assert.deepEqual(file.people.sequences[SID], ['home', 'player', 'maps']);
+  assert.deepEqual(file.people.playerObjs[4158549], [{ player: 4158549, obj: 'p123', n: 1 }]);
+  assert.equal(file.health.errors[0].name, 'x is not a function');
+  assert.ok(!('person' in file) && !text.includes('rowsRead'));
+  assert.ok(one(db, 'SELECT reads FROM quota WHERE day = ?', '2026-10-26').reads > readsBefore, 'its reads count towards today');
+
+  // From a person's page, theirs too.
+  const person = JSON.parse(await (await stats(get('/stats?export=json&days=7&player=4158549'), env, now, { names })).text()).person;
+  assert.deepEqual(person.pages.map(p => p.name).sort(), ['home', 'maps', 'player']);
+  // 365 days: the overview from the anonymous rollup (up to yesterday), people and health from the raw events they keep.
+  const year = JSON.parse(await (await stats(get('/stats?export=json&days=365'), env, now, { names })).text());
+  assert.deepEqual([year.overview.rolled, year.overview.to, year.people.days, year.health.days], [true, '2026-10-25', 90, 90]);
+
+  // It runs three reports, so it's refused sooner than one view of the same range.
+  db.sqlite.prepare('INSERT INTO quota (day, events) VALUES (?, ?)').run('2026-10-24', Math.ceil(DAILY_READ_BUDGET / 25));
+  assert.equal((await stats(get('/stats?days=7'), env, now, { names })).status, 200);
+  assert.equal((await stats(get('/stats?export=json&days=7'), env, now, { names })).status, 429);
+  assert.equal((await stats(new Request('https://ptcatch.com/stats?export=json'), env, now)).status, 401);
 });
 
 test('funnels count sessions that go through the steps in order', () => {

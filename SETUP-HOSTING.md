@@ -276,6 +276,10 @@ Free-plan limits: D1 allows 100,000 written rows and 5 million read rows a day. 
 45,000 rows written, or 1,500 events from one IP address a day. A dashboard view reads every event in its range about
 10 times and refuses a range that would pass 2 million reads in a day.
 
+**Export as JSON**, at the top of every view, downloads the data behind Overview, People and Health for the chosen site
+and range as one file (from a person's page, with that person's too). It reads about three times what one view does.
+The file holds visitor and player ids, which the database only keeps 180 days, so delete it once you're done with it.
+
 **Upgrading the usage database to version 2 (per-visitor counts)**, once, before the release that brings it:
 
 1. `npx wrangler d1 execute ptctb-usage --local --file=usage/migrations/0002_people.sql` tries it on a local copy.

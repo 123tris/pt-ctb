@@ -6,7 +6,8 @@
 // Views (?view=): overview (this file: pages, ways in, buttons, features), people (who uses the site: players,
 // visitors, funnels, retention), health (errors, timings, screens) and person (one player's or visitor's sessions and
 // events); the last three are in usage/insights.js. The 365-day overview reads the anonymous daily rollup; everything
-// else reads the raw events, which are only kept RAW_KEEP_DAYS.
+// else reads the raw events, which are only kept RAW_KEEP_DAYS. ?export=json downloads the data behind the first three
+// (and a person's, from their page) as one JSON file: the "Export as JSON" link on every view.
 
 import { ensureSchema, dayOf, RAW_KEEP_DAYS, ROLLUP_KEEP_DAYS, DAILY_EVENT_CAP, DAILY_READ_BUDGET, usedToday, eventsSince, noteReads } from './store.js';
 import { CSS, BAR, esc, num, pct, meter, table, td, duration } from './render.js';
@@ -188,11 +189,14 @@ ${r.capped ? `<p class="cap"><b>Counting is paused until midnight UTC:</b> today
 <div class="bar">
   <span class="chips">${ranges.map(d => `<a href="${link(d, r.site)}"${d === r.days ? ' aria-current="true"' : ''}>${d} days</a>`).join(' ')}</span>
   <span class="chips">${Object.entries(SITES).map(([k, v]) => `<a href="${link(r.days, k)}"${k === r.site ? ' aria-current="true"' : ''}>${esc(v)}</a>`).join(' ')}</span>
+  <a class="button" href="?export=json&amp;days=${r.days}&amp;site=${r.site}${query}">Export as JSON</a>
 </div>
 ${body}
 <div class="note">
 <p><b>What's recorded</b> is on the site's privacy page (#/privacy). Raw events, with visitor, session and player ids, are kept ${RAW_KEEP_DAYS} days; anonymous daily totals ${ROLLUP_KEEP_DAYS} days.
 Browsers with Do Not Track or Global Privacy Control are never counted.</p>
+<p><b>Export as JSON</b> downloads the data behind Overview, People and Health for this site and range as one file${view === 'person' ? ', with this person’s' : ''} (People and Health go back ${RAW_MAX} days at most).
+It reads the database about three times as much as one view. The file holds visitor and player ids, which the site only keeps ${RAW_KEEP_DAYS} days: delete it once you're done with it.</p>
 <p><b>Your own visits:</b> <span id="me-state">counted on this browser</span>. <button type="button" id="me-toggle">Don't count this browser</button></p>
 </div>
 </main>
@@ -302,6 +306,39 @@ export async function playerNames(dataUrl = CONFIG.data) {
   }
 }
 
+/**
+ * Everything behind the dashboard for one site and range, for the Export link (?export=json): the overview, people and
+ * health reports, and one person's from their page, as they come out of the database. So the rows every tile and table
+ * is worked out from, not the percentages. People, health and person read raw events, so they stop at RAW_MAX days.
+ */
+export async function exportData(db, site, days, who, now = Date.now(), names) {
+  const rawDays = Math.min(days, RAW_MAX);
+  const [overview, people, health, person] = await Promise.all([
+    days > RAW_MAX ? rollupReport(db, site, days, now) : report(db, site, days, now),
+    peopleReport(db, site, rawDays, now), healthReport(db, site, rawDays, now),
+    who ? personReport(db, site, rawDays, who, now) : undefined,
+  ]);
+  const reads = [overview, people, health, person].filter(Boolean).map(r => r.rowsRead);
+  // Names for the player ids in the file only, not the whole of players.json.
+  const known = new Map([...people.names, ...(person?.names ?? []), ...(names ?? await playerNames())]);
+  const ids = new Set([
+    ...people.players.map(p => p.player), ...(who?.player ? [who.player] : []),
+    ...[...overview.objects, ...[...people.playerObjs.values()].flat(), ...(person?.objects ?? []), ...(person?.latest ?? [])]
+      .flatMap(o => String(o.obj ?? '').split('|').filter(x => x[0] === 'p').map(x => Number(x.slice(1)))),
+  ]);
+  const data = {
+    exported: new Date(now).toISOString(), site, host: SITES[site] ?? site, days,
+    names: Object.fromEntries([...ids].filter(id => known.has(id)).map(id => [id, known.get(id)])),
+    overview, people, health, person,
+  };
+  return {
+    rowsRead: reads.every(n => n !== null) ? reads.reduce((a, b) => a + b, 0) : null,
+    file: `ptcatch-usage-${site}-${overview.from}-to-${overview.to}.json`,
+    // The reports keep some lists as Maps (by session, by player); rowsRead is the dashboard's own bookkeeping.
+    json: JSON.stringify(data, (key, value) => (key === 'rowsRead' ? undefined : value instanceof Map ? Object.fromEntries(value) : value)),
+  };
+}
+
 /** Handles GET /stats. `names` (player id → name) is only passed by tests, to skip fetching players.json. */
 export async function stats(request, env, now = Date.now(), { names } = {}) {
   const plain = (status, text, extra = {}) => new Response(text, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...extra } });
@@ -323,13 +360,29 @@ export async function stats(request, env, now = Date.now(), { names } = {}) {
   await ensureSchema(db);
   const today = dayOf(now);
   const used = await usedToday(db, today);
-  const estimate = (rolled ? READS_PER_ROLLED_EVENT : READS_PER_EVENT) * await eventsSince(db, dayOf(now - (days - 1) * 86400000));
+  const eventsIn = range => eventsSince(db, dayOf(now - (range - 1) * 86400000));
+  // An export runs the people and health reports too (and the person's, from their page), all over the raw events.
+  const exporting = url.searchParams.get('export') === 'json';
+  const estimate = (rolled ? READS_PER_ROLLED_EVENT : READS_PER_EVENT) * await eventsIn(days)
+    + (exporting ? (who ? 3 : 2) * READS_PER_EVENT * await eventsIn(Math.min(days, RAW_MAX)) : 0);
   if (used.reads + estimate > DAILY_READ_BUDGET) {
     return plain(429, `Not run: the last ${days} days would read about ${estimate.toLocaleString('en-GB')} rows, and ${used.reads.toLocaleString('en-GB')} `
       + `of today's budget of ${DAILY_READ_BUDGET.toLocaleString('en-GB')} are used (Cloudflare D1's free plan allows 5,000,000 a day). `
       + 'Pick a shorter range, or come back after midnight UTC.', { 'retry-after': '3600' });
   }
-  const r = view === 'people' ? await peopleReport(db, site, days, now)
+  if (exporting) {
+    const out = await exportData(db, site, days, who, now, names);
+    await noteReads(db, today, out.rowsRead ?? estimate);
+    return new Response(out.json, {
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'content-disposition': `attachment; filename="${out.file}"`,
+        'cache-control': 'no-store',
+        'x-robots-tag': 'noindex',
+      },
+    });
+  }
+  const r =view === 'people' ? await peopleReport(db, site, days, now)
     : view === 'health' ? await healthReport(db, site, days, now)
       : view === 'person' ? await personReport(db, site, days, who, now)
         : rolled ? await rollupReport(db, site, days, now) : await report(db, site, days, now);
