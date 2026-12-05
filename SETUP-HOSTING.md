@@ -271,10 +271,13 @@ are dropped (the endpoint answers "no-database"), and `/stats` says what's missi
 `STATS_PASSWORD`. Then press **Don't count this browser** at the bottom, so your own visits stay out of the numbers. Do
 that once on each browser and site (ptcatch.com and dev.ptcatch.com separately).
 
-Free-plan limits: D1 allows 100,000 written rows and 5 million read rows a day. One visit writes about 50–70 rows (about
-25 events at 2 rows each, plus the session and visitor rows), and `usage/store.js` stops at 8,000 events, an estimated
-45,000 rows written, or 1,500 events from one IP address a day. A dashboard view reads every event in its range about
-10 times and refuses a range that would pass 2 million reads in a day.
+Free-plan limits: D1 allows 100,000 written rows and 5 million read rows a day. One visit writes about 80–100 rows
+(about 25 events at 3 rows each, plus the session and visitor rows), and `usage/store.js` stops at 8,000 events, an
+estimated 45,000 rows written, or 1,500 events from one IP address a day. The Overview reads the anonymous daily totals
+for finished days and raw events only for today (a 30-day Overview reads about 10,000 rows); People reads about 4 rows
+per event in its range, Health and a person's page fewer. A view that would pass 2 million reads in a day isn't run.
+Each page is kept in Cloudflare's cache for an hour, so opening it again or reloading reads nothing; **Refresh** under
+the title builds it again.
 
 **Export as JSON**, at the top of every view, downloads the data behind Overview, People and Health for the chosen site
 and range as one file (from a person's page, with that person's too). It reads about three times what one view does.
@@ -295,6 +298,12 @@ The file holds visitor and player ids, which the database only keeps 180 days, s
 **Telling the old app from the new one (`usage/migrations/0003_app.sql`)**, once, before the release that brings it:
 the same two commands with `0003_app.sql`. It adds the `app` column (`new`, `fallback` when an old page stood in,
 empty for the old app), which the Health view's comparison reads. Skipped, the code adds it on its first request.
+
+**Cheaper dashboard reads (`usage/migrations/0004_reads.sql`)**, once, before the release that brings it: the same two
+commands with `0004_reads.sql`. It adds two indexes, so each query reads only its kind of row, and fills in the
+profiles and maps viewed on days already rolled up. It costs about one written row per event kept and per rollup row
+(about 61,000 in December 2026, of 100,000 a day), so run it early in a UTC day. Skipped, the code
+creates the indexes on its first request, but "Most-viewed profiles and maps" then starts empty for past days.
 
 `npm run serve -- --usage` runs the usage Functions locally over SQLite (dashboard at `/stats`, password `local`).
 `CONFIG.analyticsConsent` in `assets/js/config.js` turns on a consent question (`'identity'` or `'all'`); it's off.

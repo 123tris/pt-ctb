@@ -130,6 +130,42 @@ test('the dashboard needs STATS_PASSWORD set, and the right password', async () 
   assert.equal((await statsRoute({ request: get('/stats', basic('correct horse')), env })).status, 200);
 });
 
+test('a page built in the last hour comes from the cache without touching the database, until "Refresh"', async () => {
+  const db = fakeD1();
+  const env = { USAGE: db, STATS_PASSWORD: 'pw' };
+  await recordHit(post(batch(['view', 'home'])), env, DAY);
+  // Cloudflare's cache by URL, as caches.default keeps it.
+  const kept = new Map();
+  const cache = { match: async req => kept.get(req.url)?.clone(), put: async (req, res) => { kept.set(req.url, res); } };
+  let queries = 0;
+  const counted = { ...env, USAGE: { ...db, prepare: sql => { queries++; return db.prepare(sql); } } };
+  const open = async (path, pw = 'pw') => {
+    const res = await stats(get(path, basic(pw)), counted, DAY, { names: new Map(), cache });
+    const page = await res.text();
+    return { res, page, nonce: page.match(/<script nonce="([^"]+)"/)?.[1] };
+  };
+
+  const first = await open('/stats');
+  assert.equal(first.res.status, 200);
+  assert.match(first.page, /Figures from 12:00 UTC, kept for 60 minutes/);
+  assert.match(first.page, /href="\?view=overview&amp;days=7&amp;site=prod&amp;fresh=1">Refresh/);
+  assert.equal(kept.size, 1);
+  assert.ok(![...kept.keys()][0].includes('pw'), 'the key holds a hash of the password, not the password');
+  const before = queries;
+  const again = await open('/stats?days=7&view=overview'); // the same page, asked for differently
+  assert.equal(queries, before, 'no database reads');
+  assert.equal(again.page.replaceAll(again.nonce, first.nonce), first.page);
+  assert.notEqual(again.nonce, first.nonce);
+  assert.match(again.res.headers.get('content-security-policy'), new RegExp(`script-src 'nonce-${again.nonce.replace(/[+/=]/g, '\\$&')}'`));
+  assert.equal(again.res.headers.get('cache-control'), 'no-store');
+
+  assert.equal((await open('/stats', 'wrong')).res.status, 401, 'the password is still checked');
+  await open('/stats?fresh=1');
+  assert.ok(queries > before, '"Refresh" builds it again');
+  await open('/stats?view=people');
+  assert.equal(kept.size, 2, 'each view, range and site has its own page');
+});
+
 test('the dashboard counts visits, pages, ways in, buttons and unopened pages', async () => {
   const db = fakeD1();
   const env = { USAGE: db, STATS_PASSWORD: 'pw' };
@@ -188,14 +224,15 @@ test('the dashboard refuses a range that would read past the daily read budget, 
   assert.equal((await stats(get('/stats?days=7', basic('pw')), env, DAY)).status, 200);
   const reads = () => db.sqlite.prepare('SELECT reads FROM quota WHERE day = ?').get('2026-10-25').reads;
   assert.ok(reads() > 0, 'the report adds its reads to today');
-  // A busy day 60 days ago: the 90-day view would read too much, the 7-day view doesn't reach it, and the 365-day view
-  // reads the much smaller daily rollup instead.
-  db.sqlite.prepare('INSERT INTO quota (day, events) VALUES (?, ?)').run('2026-08-26', Math.ceil(DAILY_READ_BUDGET / 8));
+  // A busy day 60 days ago, long since rolled up: the 90-day people view would read too much, the 7-day one doesn't
+  // reach it, and the overview reads the much smaller daily rollup instead.
+  db.sqlite.prepare('INSERT INTO quota (day, events) VALUES (?, ?)').run('2026-08-26', Math.ceil(DAILY_READ_BUDGET / 3));
+  db.sqlite.prepare("INSERT INTO rollup (day, env, kind, name, detail, n, visits) VALUES ('2026-10-24', 'prod', '_day', '', '', 0, 0)").run();
   assert.equal((await stats(get('/stats?days=365', basic('pw')), env, DAY)).status, 200);
-  const refused = await stats(get('/stats?days=90', basic('pw')), env, DAY);
+  const refused = await stats(get('/stats?view=people&days=90', basic('pw')), env, DAY);
   assert.equal(refused.status, 429);
   assert.match(await refused.text(), /Pick a shorter range/);
-  assert.equal((await stats(get('/stats?days=7', basic('pw')), env, DAY)).status, 200);
+  assert.equal((await stats(get('/stats?view=people&days=7', basic('pw')), env, DAY)).status, 200);
   // Once today's reads use up the budget, nothing more is run until tomorrow.
   db.sqlite.prepare('UPDATE quota SET reads = ? WHERE day = ?').run(DAILY_READ_BUDGET, '2026-10-25');
   assert.equal((await stats(get('/stats?days=7', basic('pw')), env, DAY)).status, 429);
