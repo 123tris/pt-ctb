@@ -73,7 +73,8 @@ td { border-bottom:1px solid var(--line); padding:6px 8px; } .num { text-align:r
 .meter { display:inline-block; width:90px; height:6px; background:var(--line); border-radius:3px; vertical-align:middle; margin-right:6px; }
 .cap { border:1px solid var(--accent); border-radius:6px; padding:8px 12px; }
 .meter span { display:block; height:100%; background:${BAR}; border-radius:3px; }
-.note { margin-top:40px; color:var(--muted); font-size:13px; } button { font:inherit; padding:4px 10px; border-radius:4px; border:1px solid var(--line); background:var(--surface); color:var(--text); cursor:pointer; }
+.note { margin-top:40px; color:var(--muted); font-size:13px; } button, .button { font:inherit; padding:4px 10px; border-radius:4px; border:1px solid var(--line); background:var(--surface); color:var(--text); cursor:pointer; }
+.bar .button { margin-left:auto; font-size:13px; text-decoration:none; }
 .warn { border-left:3px solid var(--accent); padding-left:10px; }
 .tag { display:inline-block; font-size:11px; padding:0 6px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
 .tag.ok { border-color:var(--accent); color:var(--accent); }
