@@ -5,9 +5,14 @@
 //
 // Views (?view=): overview (this file: pages, ways in, buttons, features), people (who uses the site: players,
 // visitors, funnels, retention), health (errors, timings, screens) and person (one player's or visitor's sessions and
-// events); the last three are in usage/insights.js. The 365-day overview reads the anonymous daily rollup; everything
-// else reads the raw events, which are only kept RAW_KEEP_DAYS. ?export=json downloads the data behind the first three
-// (and a person's, from their page) as one JSON file: the "Export as JSON" link on every view.
+// events); the last three are in usage/insights.js. The overview reads the anonymous daily rollup for finished days and
+// the raw events only for the days not rolled up yet; the other views read the raw events, which are only kept
+// RAW_KEEP_DAYS. ?export=json downloads the data behind the first three (and a person's, from their page) as one JSON
+// file: the "Export as JSON" link on every view.
+//
+// Reads are what Cloudflare's free plan limits (store.js, DAILY_READ_BUDGET), so every page is kept for CACHE_SECONDS
+// in Cloudflare's cache: opening it again, reloading or going back to a tab reads nothing. "Refresh" (?fresh=1) builds
+// it again.
 
 import { ensureSchema, dayOf, RAW_KEEP_DAYS, ROLLUP_KEEP_DAYS, DAILY_EVENT_CAP, DAILY_READ_BUDGET, usedToday, eventsSince, noteReads } from './store.js';
 import { CSS, BAR, esc, num, pct, meter, table, td, duration } from './render.js';
@@ -16,15 +21,18 @@ import { CONFIG } from '../assets/js/config.js';
 import { hashedName } from '../assets/js/core/data-name.js';
 
 const RANGES = [7, 30, 90, 365];
-// The longest range that reads raw events every time (overview up to 90 days; people, health and person always).
-// Longer ones would read too much, and RAW_KEEP_DAYS ends them anyway.
+const DEFAULT_DAYS = 7;
+// The longest range of the views that read raw events every time (people, health and person). Longer ones would read
+// too much, and RAW_KEEP_DAYS ends them anyway.
 const RAW_MAX = Math.min(90, RAW_KEEP_DAYS);
 const VIEWS = { overview: 'Overview', people: 'People', health: 'Health' };
-// One report reads every event of its range about this many times (up to 17 queries; the ones without a kind filter
-// scan the whole range), so a range's cost is guessed from the quota table before it runs. See DAILY_READ_BUDGET in
-// store.js. The rollup has far fewer rows than the events it sums, so reading it costs about one row per event at most.
-const READS_PER_EVENT = 10;
+// Rows read per event of the range, so a view's cost is guessed from the quota table before it runs (DAILY_READ_BUDGET
+// in store.js). Measured on a copy of the live data in December 2026 and rounded up: people 3.6, person 1.5 and health
+// 0.5 over the raw events; the overview 3.5 over raw events and 0.34 over rolled-up days.
+const READS_PER_EVENT = 4;
+const READS_PER_TAIL_EVENT = 4;
 const READS_PER_ROLLED_EVENT = 1;
+const CACHE_SECONDS = 3600;
 const SITES = { prod: 'ptcatch.com', dev: 'dev.ptcatch.com', preview: 'previews' };
 // The site's top-level pages (assets/js/app.js ROUTES), so a page nobody opened still shows up, with 0.
 const SECTIONS = ['home', 'rankings', 'players', 'player', 'maps', 'map', 'activity', 'challenges', 'games', 'calculator',
@@ -56,78 +64,153 @@ export function rowsRead(results) {
   return metered.every(n => Number.isFinite(n)) ? metered.reduce((a, b) => a + b, 0) : null;
 }
 
-/** All the numbers for one site and range, in one round trip to the database. */
-export async function report(db, site, days, now = Date.now()) {
-  await ensureSchema(db);
-  const from = dayOf(now - (days - 1) * 86400000);
+/** The first day the rollup doesn't cover yet: today, or yesterday until today's first event rolls it (store.js, maintain). */
+export async function firstUnrolled(db, today) {
+  const last = (await db.prepare('SELECT MAX(day) AS day FROM rollup WHERE day < ?').bind(today).first())?.day;
+  return last ? dayOf(Date.parse(last) + 86400000) : null;
+}
+
+/** Rows that share `keys`, added up over `sums` (the rollup's days and the raw days give the same rows). */
+function combine(lists, keys, sums) {
+  const out = new Map();
+  for (const row of lists.flat()) {
+    const id = JSON.stringify(keys.map(k => row[k]));
+    const was = out.get(id);
+    if (!was) out.set(id, { ...row });
+    else for (const k of sums) was[k] = (was[k] ?? 0) + (row[k] ?? 0);
+  }
+  return [...out.values()];
+}
+/** A sort order over several fields; '-field' is largest first. */
+const by = (...keys) => (a, b) => {
+  for (const k of keys) {
+    const [key, desc] = k.startsWith('-') ? [k.slice(1), true] : [k, false];
+    if (a[key] !== b[key]) return (a[key] < b[key] ? -1 : 1) * (desc ? -1 : 1);
+  }
+  return 0;
+};
+
+/** The overview's numbers from the raw events, for the days from `from` on (the ones the rollup has no totals for yet). */
+async function rawPart(db, site, from) {
   const base = 'FROM events WHERE env = ?1 AND day >= ?2';
-  const visit = "COUNT(DISTINCT day || visitor)";
+  const visit = 'COUNT(DISTINCT day || visitor)';
   const q = sql => db.prepare(sql).bind(site, from);
   const results = await db.batch([
-    q(`SELECT day, ${visit} AS visits, SUM(kind = 'view') AS views ${base} GROUP BY day ORDER BY day`),
-    q(`SELECT name, COUNT(*) AS views, ${visit} AS visits ${base} AND kind = 'view' GROUP BY name ORDER BY views DESC`),
+    // One pass over every event for everything that isn't about one kind, split by day, screen, country, referrer and
+    // "me" below. Each (day, visitor) pair is one visit.
+    q(`SELECT day, visitor, device, country, ref, me, SUM(kind = 'view') AS views, SUM(ref != '') AS refs ${base} GROUP BY day, visitor, device, country, ref, me`),
+    q(`SELECT name, COUNT(*) AS views, ${visit} AS visits ${base} AND kind = 'view' GROUP BY name`),
     q(`SELECT name, COUNT(*) AS n ${base} AND kind = 'use' GROUP BY name`),
-    q(`SELECT detail, COUNT(*) AS n ${base} AND kind = 'view' GROUP BY detail ORDER BY n DESC`),
-    q(`SELECT name, detail, COUNT(*) AS n, ${visit} AS visits ${base} AND kind = 'click' GROUP BY name, detail ORDER BY n DESC LIMIT 60`),
-    q(`SELECT name, detail, COUNT(*) AS n ${base} AND kind = 'out' GROUP BY name, detail ORDER BY n DESC LIMIT 30`),
-    q(`SELECT kind, name, detail, COUNT(*) AS n, ${visit} AS visits ${base} AND kind IN ('egg', 'pref') GROUP BY kind, name, detail ORDER BY n DESC`),
-    q(`SELECT device AS name, ${visit} AS visits ${base} GROUP BY device ORDER BY visits DESC`),
-    q(`SELECT country AS name, ${visit} AS visits ${base} GROUP BY country ORDER BY visits DESC LIMIT 15`),
-    q(`SELECT ref AS name, COUNT(*) AS n ${base} AND ref != '' GROUP BY ref ORDER BY n DESC LIMIT 15`),
-    q(`SELECT ${visit} AS visits ${base} AND me = 1`),
-    q(`SELECT ${visit} AS visits, SUM(kind = 'view') AS views, COUNT(DISTINCT visitor) AS visitors, COUNT(DISTINCT player) AS players ${base}`),
-    // Earliest time first seen = roughly the order down the page, so sections list top to bottom.
-    q(`SELECT name, detail, ${visit} AS visits, MIN(rowid) AS first ${base} AND kind = 'seen' GROUP BY name, detail ORDER BY name, first LIMIT 200`),
-    q(`SELECT kind, name, detail, COUNT(*) AS n, ${visit} AS visits ${base} AND kind IN ('search', 'filter', 'game', 'auth') GROUP BY kind, name, detail ORDER BY n DESC LIMIT 80`),
-    q(`SELECT obj, COUNT(*) AS n, ${visit} AS visits ${base} AND kind = 'view' AND obj != '' GROUP BY obj ORDER BY n DESC LIMIT 30`),
+    q(`SELECT detail, COUNT(*) AS n ${base} AND kind = 'view' GROUP BY detail`),
+    q(`SELECT name, detail, COUNT(*) AS n, ${visit} AS visits ${base} AND kind = 'click' GROUP BY name, detail`),
+    q(`SELECT name, detail, COUNT(*) AS n ${base} AND kind = 'out' GROUP BY name, detail`),
+    q(`SELECT kind, name, detail, COUNT(*) AS n, ${visit} AS visits ${base} AND kind IN ('egg', 'pref') GROUP BY kind, name, detail`),
+    q(`SELECT name, detail, ${visit} AS visits ${base} AND kind = 'seen' GROUP BY name, detail`),
+    q(`SELECT kind, name, detail, COUNT(*) AS n, ${visit} AS visits ${base} AND kind IN ('search', 'filter', 'game', 'auth') GROUP BY kind, name, detail`),
+    q(`SELECT obj, COUNT(*) AS n, ${visit} AS visits ${base} AND kind = 'view' AND obj != '' GROUP BY obj`),
     q(`SELECT name, SUM(val) AS total ${base} AND kind = 'dwell' GROUP BY name`),
     db.prepare('SELECT COUNT(*) AS n, SUM(returned) AS back FROM sessions WHERE env = ?1 AND day >= ?2').bind(site, from),
   ]);
-  const [daily, pages, used, via, clicks, out, fun, devices, countries, refs, me, total, seen, features, objects, dwell, sessions] = results.map(r => r.results);
-  const t = total[0] ?? {};
+  const [groups, pages, used, via, clicks, out, fun, seen, features, objects, dwell, sessions] = results.map(r => r.results);
+  const visits = (rows, keyOf) => {
+    const sets = new Map();
+    for (const g of rows) {
+      const k = keyOf(g);
+      if (!sets.has(k)) sets.set(k, new Set());
+      sets.get(k).add(`${g.day}|${g.visitor}`);
+    }
+    return [...sets].map(([name, s]) => ({ name, visits: s.size }));
+  };
+  const views = new Map();
+  for (const g of groups) views.set(g.day, (views.get(g.day) ?? 0) + g.views);
+  const refs = new Map();
+  for (const g of groups) if (g.ref) refs.set(g.ref, (refs.get(g.ref) ?? 0) + g.refs);
   return {
     rowsRead: rowsRead(results),
-    site, days, from, to: dayOf(now),
-    daily, pages, used, via, clicks, out, fun, devices, countries, refs, seen, features, objects, dwell,
-    me: me[0]?.visits ?? 0, visits: t.visits ?? 0, views: t.views ?? 0, visitors: t.visitors ?? 0, players: t.players ?? 0,
+    daily: visits(groups, g => g.day).map(d => ({ day: d.name, visits: d.visits, views: views.get(d.name) })),
+    pages, used, via, clicks, out, fun, seen, features, objects, dwell,
+    devices: visits(groups, g => g.device),
+    countries: visits(groups, g => g.country),
+    refs: [...refs].map(([name, n]) => ({ name, n })),
+    me: visits(groups.filter(g => g.me), () => '')[0]?.visits ?? 0,
     sessions: sessions[0]?.n ?? 0, returning: sessions[0]?.back ?? 0,
   };
 }
 
-/**
- * The same numbers as report(), from the anonymous daily rollup (usage/store.js, maintain), for ranges longer than
- * RAW_MAX. Up to yesterday: today isn't rolled up yet. There are no per-person numbers in it.
- */
-export async function rollupReport(db, site, days, now = Date.now()) {
-  await ensureSchema(db);
-  const from = dayOf(now - (days - 1) * 86400000);
-  const base = 'FROM rollup WHERE env = ?1 AND day >= ?2';
-  const q = sql => db.prepare(sql).bind(site, from);
+/** The same numbers from the anonymous daily rollup (usage/store.js, maintain), for the days from `from` to before `until`. */
+async function rolledPart(db, site, from, until) {
+  const base = 'FROM rollup WHERE env = ?1 AND day >= ?2 AND day < ?3';
+  const q = sql => db.prepare(sql).bind(site, from, until);
   const results = await db.batch([
-    q(`SELECT day, visits, n AS views ${base} AND kind = '_day' ORDER BY day`),
-    q(`SELECT name, SUM(n) AS views, SUM(visits) AS visits ${base} AND kind = '_page' GROUP BY name ORDER BY views DESC`),
+    q(`SELECT day, visits, n AS views ${base} AND kind = '_day'`),
+    q(`SELECT name, SUM(n) AS views, SUM(visits) AS visits ${base} AND kind = '_page' GROUP BY name`),
     q(`SELECT name, SUM(n) AS n ${base} AND kind = 'use' GROUP BY name`),
-    q(`SELECT detail, SUM(n) AS n ${base} AND kind = 'view' GROUP BY detail ORDER BY n DESC`),
-    q(`SELECT name, detail, SUM(n) AS n, SUM(visits) AS visits ${base} AND kind = 'click' GROUP BY name, detail ORDER BY n DESC LIMIT 60`),
-    q(`SELECT name, detail, SUM(n) AS n ${base} AND kind = 'out' GROUP BY name, detail ORDER BY n DESC LIMIT 30`),
-    q(`SELECT kind, name, detail, SUM(n) AS n, SUM(visits) AS visits ${base} AND kind IN ('egg', 'pref') GROUP BY kind, name, detail ORDER BY n DESC`),
-    q(`SELECT name, SUM(visits) AS visits ${base} AND kind = '_device' GROUP BY name ORDER BY visits DESC`),
-    q(`SELECT name, SUM(visits) AS visits ${base} AND kind = '_country' GROUP BY name ORDER BY visits DESC LIMIT 15`),
-    q(`SELECT name, SUM(n) AS n ${base} AND kind = '_ref' GROUP BY name ORDER BY n DESC LIMIT 15`),
-    q(`SELECT SUM(visits) AS visits ${base} AND kind = '_me'`),
-    q(`SELECT SUM(visits) AS visits, SUM(n) AS views ${base} AND kind = '_day'`),
-    q(`SELECT name, detail, SUM(visits) AS visits ${base} AND kind = 'seen' GROUP BY name, detail ORDER BY name, visits DESC LIMIT 200`),
-    q(`SELECT kind, name, detail, SUM(n) AS n, SUM(visits) AS visits ${base} AND kind IN ('search', 'filter', 'game', 'auth') GROUP BY kind, name, detail ORDER BY n DESC LIMIT 80`),
+    q(`SELECT detail, SUM(n) AS n ${base} AND kind = 'view' GROUP BY detail`),
+    q(`SELECT name, detail, SUM(n) AS n, SUM(visits) AS visits ${base} AND kind = 'click' GROUP BY name, detail`),
+    q(`SELECT name, detail, SUM(n) AS n ${base} AND kind = 'out' GROUP BY name, detail`),
+    q(`SELECT kind, name, detail, SUM(n) AS n, SUM(visits) AS visits ${base} AND kind IN ('egg', 'pref') GROUP BY kind, name, detail`),
+    q(`SELECT name, detail, SUM(visits) AS visits ${base} AND kind = 'seen' GROUP BY name, detail`),
+    q(`SELECT kind, name, detail, SUM(n) AS n, SUM(visits) AS visits ${base} AND kind IN ('search', 'filter', 'game', 'auth') GROUP BY kind, name, detail`),
+    q(`SELECT name AS obj, SUM(n) AS n, SUM(visits) AS visits ${base} AND kind = '_obj' GROUP BY name`),
     q(`SELECT name, SUM(total) AS total ${base} AND kind = 'dwell' GROUP BY name`),
+    q(`SELECT name, SUM(visits) AS visits ${base} AND kind = '_device' GROUP BY name`),
+    q(`SELECT name, SUM(visits) AS visits ${base} AND kind = '_country' GROUP BY name`),
+    q(`SELECT name, SUM(n) AS n ${base} AND kind = '_ref' GROUP BY name`),
+    q(`SELECT SUM(visits) AS visits ${base} AND kind = '_me'`),
     q(`SELECT SUM(n) AS n, SUM(CASE WHEN name = 'returning' THEN n ELSE 0 END) AS back ${base} AND kind = '_sessions'`),
   ]);
-  const [daily, pages, used, via, clicks, out, fun, devices, countries, refs, me, total, seen, features, dwell, sessions] = results.map(r => r.results);
+  const [daily, pages, used, via, clicks, out, fun, seen, features, objects, dwell, devices, countries, refs, me, sessions] = results.map(r => r.results);
   return {
-    rowsRead: rowsRead(results), rolled: true,
-    site, days, from, to: dayOf(now - 86400000),
-    daily, pages, used, via, clicks, out, fun, devices, countries, refs, seen, features, objects: [], dwell,
-    me: me[0]?.visits ?? 0, visits: total[0]?.visits ?? 0, views: total[0]?.views ?? 0, visitors: null, players: null,
-    sessions: sessions[0]?.n ?? 0, returning: sessions[0]?.back ?? 0,
+    rowsRead: rowsRead(results),
+    daily, pages, used, via, clicks, out, fun, seen, features, objects, dwell, devices, countries, refs,
+    me: me[0]?.visits ?? 0, sessions: sessions[0]?.n ?? 0, returning: sessions[0]?.back ?? 0,
+  };
+}
+
+/**
+ * All the overview's numbers for one site and range. Finished days come from the anonymous daily rollup, which has far
+ * fewer rows than the events it sums; only the days it doesn't cover yet (today, and yesterday until today's first
+ * event) read the raw events. Visits add up across days (a visit is one visitor on one day), so the two parts combine
+ * exactly. Visitors and players over the whole range come from the visitor rows, which keep each one's last day.
+ * `until` (the first day not rolled up) is looked up when not given.
+ */
+export async function report(db, site, days, now = Date.now(), until) {
+  await ensureSchema(db);
+  const from = dayOf(now - (days - 1) * 86400000);
+  const to = dayOf(now);
+  const split = until === undefined ? await firstUnrolled(db, to) : until;
+  const rawFrom = split && split > from ? split : from;
+  const [rolled, raw, people] = await Promise.all([
+    rawFrom > from ? rolledPart(db, site, from, rawFrom) : null,
+    rawPart(db, site, rawFrom),
+    db.prepare('SELECT COUNT(*) AS visitors, COUNT(DISTINCT player) AS players FROM visitors WHERE env = ?1 AND last_day >= ?2').bind(site, from).all(),
+  ]);
+  const parts = [rolled, raw].filter(Boolean);
+  const all = key => parts.map(p => p[key]);
+  const sum = key => parts.reduce((a, p) => a + p[key], 0);
+  const daily = combine(all('daily'), ['day'], ['visits', 'views']).sort(by('day'));
+  const reads = [...parts.map(p => p.rowsRead), people.meta?.rows_read];
+  return {
+    rowsRead: reads.every(n => Number.isFinite(n)) ? reads.reduce((a, b) => a + b, 0) : null,
+    site, days, from, to, rolledTo: rolled ? dayOf(Date.parse(rawFrom) - 86400000) : null,
+    daily,
+    pages: combine(all('pages'), ['name'], ['views', 'visits']).sort(by('-views', 'name')),
+    used: combine(all('used'), ['name'], ['n']),
+    via: combine(all('via'), ['detail'], ['n']).sort(by('-n', 'detail')),
+    clicks: combine(all('clicks'), ['name', 'detail'], ['n', 'visits']).sort(by('-n', 'name', 'detail')).slice(0, 60),
+    out: combine(all('out'), ['name', 'detail'], ['n']).sort(by('-n', 'name', 'detail')).slice(0, 30),
+    fun: combine(all('fun'), ['kind', 'name', 'detail'], ['n', 'visits']).sort(by('-n', 'kind', 'name', 'detail')),
+    devices: combine(all('devices'), ['name'], ['visits']).sort(by('-visits', 'name')),
+    countries: combine(all('countries'), ['name'], ['visits']).sort(by('-visits', 'name')).slice(0, 15),
+    refs: combine(all('refs'), ['name'], ['n']).sort(by('-n', 'name')).slice(0, 15),
+    // Most visits first: roughly the order down the page, as fewer people reach each section further down.
+    seen: combine(all('seen'), ['name', 'detail'], ['visits']).sort(by('name', '-visits', 'detail')).slice(0, 200),
+    features: combine(all('features'), ['kind', 'name', 'detail'], ['n', 'visits']).sort(by('-n', 'kind', 'name', 'detail')).slice(0, 80),
+    objects: combine(all('objects'), ['obj'], ['n', 'visits']).sort(by('-n', 'obj')).slice(0, 30),
+    dwell: combine(all('dwell'), ['name'], ['total']),
+    me: sum('me'), visits: daily.reduce((a, d) => a + d.visits, 0), views: daily.reduce((a, d) => a + d.views, 0),
+    visitors: people.results[0]?.visitors ?? 0, players: people.results[0]?.players ?? 0,
+    sessions: sum('sessions'), returning: sum('returning'),
   };
 }
 
@@ -183,7 +266,8 @@ export function shell(r, { view, title, body, nonce = '', query = '' }) {
 <meta name="robots" content="noindex"><title>Usage · PT Catch</title>
 <style>${CSS}</style></head><body><main>
 <h1>${title}</h1>
-<p class="muted">${esc(r.from)} to ${esc(r.to)} (UTC). A <b>visit</b> is one visitor on one day; a <b>session</b> ends after 30 minutes without activity.${r.rolled ? ' This range comes from the anonymous daily totals: no per-person numbers, and it ends yesterday.' : ''}</p>
+<p class="muted">${esc(r.from)} to ${esc(r.to)} (UTC). A <b>visit</b> is one visitor on one day; a <b>session</b> ends after 30 minutes without activity.${r.rolledTo ? ` Up to ${esc(r.rolledTo)} from the anonymous daily totals.` : ''}</p>
+${r.asOf ? `<p class="muted">Figures from ${esc(new Date(r.asOf).toISOString().slice(11, 16))} UTC, kept for ${CACHE_SECONDS / 60} minutes. <a href="${link(r.days, r.site)}&amp;fresh=1">Refresh</a></p>` : ''}
 ${r.capped ? `<p class="cap"><b>Counting is paused until midnight UTC:</b> today reached the cap of ${num(DAILY_EVENT_CAP)} events that keeps the database inside Cloudflare's free plan (usage/store.js).</p>` : ''}
 <nav class="views" aria-label="Views">${Object.entries(VIEWS).map(([k, v]) => `<a href="${link(k === 'overview' ? r.days : Math.min(r.days, RAW_MAX), r.site, k)}"${k === view ? ' aria-current="page"' : ''}>${v}</a>`).join('')}</nav>
 <div class="bar">
@@ -249,9 +333,9 @@ export function renderDashboard(r, { nonce = '', names = new Map() } = {}) {
 ${pagesTable}
 ${unused.length ? `<p class="warn">Not opened at all in this period: <b>${unused.map(esc).join(', ')}</b>.</p>` : ''}
 
-${r.rolled ? '' : `<h2>Most-viewed profiles and maps</h2>
+<h2>Most-viewed profiles and maps</h2>
 <p class="muted">Which players and maps people open (player pages, recaps, comparisons, map pages). Names link to what that player does on the site.</p>
-${table(['Player or map', { label: 'Views', num: true }, { label: 'Visits', num: true }], r.objects.map(o => [td(objectLink(o.obj, names, query)), td(num(o.n), 'num'), td(num(o.visits), 'num')]), 'No profile or map views yet.')}`}
+${table(['Player or map', { label: 'Views', num: true }, { label: 'Visits', num: true }], r.objects.map(o => [td(objectLink(o.obj, names, query)), td(num(o.n), 'num'), td(num(o.visits), 'num')]), 'No profile or map views yet.')}
 
 <h2>Features</h2>
 <p class="muted">Searches (the shape of what was typed, never the text), filters, sorts and tabs that change the address, game results and sign-ins. Top 80.</p>
@@ -311,10 +395,10 @@ export async function playerNames(dataUrl = CONFIG.data) {
  * health reports, and one person's from their page, as they come out of the database. So the rows every tile and table
  * is worked out from, not the percentages. People, health and person read raw events, so they stop at RAW_MAX days.
  */
-export async function exportData(db, site, days, who, now = Date.now(), names) {
+export async function exportData(db, site, days, who, now = Date.now(), names, until) {
   const rawDays = Math.min(days, RAW_MAX);
   const [overview, people, health, person] = await Promise.all([
-    days > RAW_MAX ? rollupReport(db, site, days, now) : report(db, site, days, now),
+    report(db, site, days, now, until),
     peopleReport(db, site, rawDays, now), healthReport(db, site, rawDays, now),
     who ? personReport(db, site, rawDays, who, now) : undefined,
   ]);
@@ -339,63 +423,9 @@ export async function exportData(db, site, days, who, now = Date.now(), names) {
   };
 }
 
-/** Handles GET /stats. `names` (player id → name) is only passed by tests, to skip fetching players.json. */
-export async function stats(request, env, now = Date.now(), { names } = {}) {
-  const plain = (status, text, extra = {}) => new Response(text, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...extra } });
-  if (!env.STATS_PASSWORD) return plain(503, 'The dashboard is off: set the STATS_PASSWORD secret on the Pages project.');
-  if (!(await authorised(request, env.STATS_PASSWORD))) return plain(401, 'Sign in to see the usage dashboard.', { 'www-authenticate': 'Basic realm="PT-CTB usage", charset="UTF-8"' });
-  if (!env.USAGE) return plain(503, 'No database: bind a D1 database as USAGE on the Pages project.');
-  const url = new URL(request.url);
-  const player = Number(url.searchParams.get('player'));
-  const visitor = url.searchParams.get('visitor') ?? '';
-  const who = Number.isSafeInteger(player) && player > 0 ? { player } : /^[0-9a-f]{16}$/.test(visitor) ? { visitor } : null;
-  const view = who ? 'person' : Object.hasOwn(VIEWS, url.searchParams.get('view') ?? '') ? url.searchParams.get('view') : 'overview';
-  const asked = Number(url.searchParams.get('days'));
-  const days = view === 'overview' ? (RANGES.includes(asked) ? asked : 30) : (RANGES.includes(asked) && asked <= RAW_MAX ? asked : 30);
-  const site = Object.hasOwn(SITES, url.searchParams.get('site') ?? '') ? url.searchParams.get('site') : 'prod';
-  const rolled = view === 'overview' && days > RAW_MAX;
-  // Free-plan guard: a long range over a busy year could read millions of rows (D1 Free: 5,000,000 a day, then every
-  // query fails until midnight UTC), so a report that would take today's reads past DAILY_READ_BUDGET isn't run.
-  const db = env.USAGE;
-  await ensureSchema(db);
-  const today = dayOf(now);
-  const used = await usedToday(db, today);
-  const eventsIn = range => eventsSince(db, dayOf(now - (range - 1) * 86400000));
-  // An export runs the people and health reports too (and the person's, from their page), all over the raw events.
-  const exporting = url.searchParams.get('export') === 'json';
-  const estimate = (rolled ? READS_PER_ROLLED_EVENT : READS_PER_EVENT) * await eventsIn(days)
-    + (exporting ? (who ? 3 : 2) * READS_PER_EVENT * await eventsIn(Math.min(days, RAW_MAX)) : 0);
-  if (used.reads + estimate > DAILY_READ_BUDGET) {
-    return plain(429, `Not run: the last ${days} days would read about ${estimate.toLocaleString('en-GB')} rows, and ${used.reads.toLocaleString('en-GB')} `
-      + `of today's budget of ${DAILY_READ_BUDGET.toLocaleString('en-GB')} are used (Cloudflare D1's free plan allows 5,000,000 a day). `
-      + 'Pick a shorter range, or come back after midnight UTC.', { 'retry-after': '3600' });
-  }
-  if (exporting) {
-    const out = await exportData(db, site, days, who, now, names);
-    await noteReads(db, today, out.rowsRead ?? estimate);
-    return new Response(out.json, {
-      headers: {
-        'content-type': 'application/json; charset=utf-8',
-        'content-disposition': `attachment; filename="${out.file}"`,
-        'cache-control': 'no-store',
-        'x-robots-tag': 'noindex',
-      },
-    });
-  }
-  const r =view === 'people' ? await peopleReport(db, site, days, now)
-    : view === 'health' ? await healthReport(db, site, days, now)
-      : view === 'person' ? await personReport(db, site, days, who, now)
-        : rolled ? await rollupReport(db, site, days, now) : await report(db, site, days, now);
-  await noteReads(db, today, r.rowsRead ?? estimate);
-  r.capped = used.events >= DAILY_EVENT_CAP;
-  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
-  // Names of the players in the report: the site's players.json first, then the names visitors' browsers sent.
-  const known = new Map([...(r.names ?? []), ...(names ?? (view === 'health' ? new Map() : await playerNames()))]);
-  const parts = { nonce, names: known, shell, playerLink, objectLink, site: SITES[r.site] ?? r.site };
-  const body = view === 'people' ? renderPeople(r, parts)
-    : view === 'health' ? renderHealth(r, parts)
-      : view === 'person' ? renderPerson(r, parts)
-        : renderDashboard(r, { nonce, names: known });
+const newNonce = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+
+function htmlPage(body, nonce) {
   return new Response(body, {
     headers: {
       'content-type': 'text/html; charset=utf-8',
@@ -406,4 +436,98 @@ export async function stats(request, env, now = Date.now(), { names } = {}) {
       'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
     },
   });
+}
+
+/**
+ * Where a built page is kept in Cloudflare's cache: one key per view, range, site and person. The path holds a hash of
+ * the password, so nobody without it can name the key, and a new password starts afresh.
+ */
+async function cacheKey(url, password, { view, days, site, who }) {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`stats-cache|${password}`)));
+  const tag = [...hash.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const person = who ? `&who=${who.player ?? who.visitor}` : '';
+  return new Request(`${url.origin}/stats/cached/${tag}?view=${view}&days=${days}&site=${site}${person}`);
+}
+
+/**
+ * Handles GET /stats. Options are for tests: `names` (player id → name) skips fetching players.json, and `cache`
+ * stands in for Cloudflare's (caches.default; none in Node).
+ */
+export async function stats(request, env, now = Date.now(), { names, cache = globalThis.caches?.default } = {}) {
+  const plain = (status, text, extra = {}) => new Response(text, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...extra } });
+  if (!env.STATS_PASSWORD) return plain(503, 'The dashboard is off: set the STATS_PASSWORD secret on the Pages project.');
+  if (!(await authorised(request, env.STATS_PASSWORD))) return plain(401, 'Sign in to see the usage dashboard.', { 'www-authenticate': 'Basic realm="PT-CTB usage", charset="UTF-8"' });
+  if (!env.USAGE) return plain(503, 'No database: bind a D1 database as USAGE on the Pages project.');
+  const url = new URL(request.url);
+  const player = Number(url.searchParams.get('player'));
+  const visitor = url.searchParams.get('visitor') ?? '';
+  const who = Number.isSafeInteger(player) && player > 0 ? { player } : /^[0-9a-f]{16}$/.test(visitor) ? { visitor } : null;
+  const view = who ? 'person' : Object.hasOwn(VIEWS, url.searchParams.get('view') ?? '') ? url.searchParams.get('view') : 'overview';
+  const asked = Number(url.searchParams.get('days'));
+  const days = RANGES.includes(asked) && (view === 'overview' || asked <= RAW_MAX) ? asked : DEFAULT_DAYS;
+  const site = Object.hasOwn(SITES, url.searchParams.get('site') ?? '') ? url.searchParams.get('site') : 'prod';
+  const exporting = url.searchParams.get('export') === 'json';
+
+  // The same page built less than CACHE_SECONDS ago: no database reads at all. Its script gets a new nonce.
+  const key = !exporting && cache ? await cacheKey(url, env.STATS_PASSWORD, { view, days, site, who }) : null;
+  if (key && url.searchParams.get('fresh') !== '1') {
+    const hit = await cache.match(key).catch(() => undefined);
+    if (hit) {
+      const nonce = newNonce();
+      return htmlPage((await hit.text()).replaceAll(hit.headers.get('x-stats-nonce'), nonce), nonce);
+    }
+  }
+
+  // Free-plan guard: a long range over a busy year could read millions of rows (D1 Free: 5,000,000 a day, then every
+  // query fails until midnight UTC), so a report that would take today's reads past DAILY_READ_BUDGET isn't run.
+  const db = env.USAGE;
+  await ensureSchema(db);
+  const today = dayOf(now);
+  const from = range => dayOf(now - (range - 1) * 86400000);
+  const used = await usedToday(db, today);
+  // The overview reads the rollup up to the first day it doesn't cover, and raw events from there.
+  const until = view === 'overview' || exporting ? await firstUnrolled(db, today) : undefined;
+  const rawFrom = until && until > from(days) ? until : from(days);
+  const [inRange, inTail, inRaw] = await Promise.all([eventsSince(db, from(days)), eventsSince(db, rawFrom), eventsSince(db, from(Math.min(days, RAW_MAX)))]);
+  const overviewCost = READS_PER_ROLLED_EVENT * (inRange - inTail) + READS_PER_TAIL_EVENT * inTail;
+  // An export runs the people and health reports too (and the person's, from their page), all over the raw events.
+  const estimate = exporting ? overviewCost + (who ? 3 : 2) * READS_PER_EVENT * inRaw
+    : view === 'overview' ? overviewCost : READS_PER_EVENT * inRange;
+  if (used.reads + estimate > DAILY_READ_BUDGET) {
+    return plain(429, `Not run: the last ${days} days would read about ${estimate.toLocaleString('en-GB')} rows, and ${used.reads.toLocaleString('en-GB')} `
+      + `of today's budget of ${DAILY_READ_BUDGET.toLocaleString('en-GB')} are used (Cloudflare D1's free plan allows 5,000,000 a day). `
+      + 'Pick a shorter range, or come back after midnight UTC.', { 'retry-after': '3600' });
+  }
+  if (exporting) {
+    const out = await exportData(db, site, days, who, now, names, until);
+    await noteReads(db, today, out.rowsRead ?? estimate);
+    return new Response(out.json, {
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'content-disposition': `attachment; filename="${out.file}"`,
+        'cache-control': 'no-store',
+        'x-robots-tag': 'noindex',
+      },
+    });
+  }
+  const r = view === 'people' ? await peopleReport(db, site, days, now)
+    : view === 'health' ? await healthReport(db, site, days, now)
+      : view === 'person' ? await personReport(db, site, days, who, now)
+        : await report(db, site, days, now, until);
+  await noteReads(db, today, r.rowsRead ?? estimate);
+  r.capped = used.events >= DAILY_EVENT_CAP;
+  r.asOf = now;
+  const nonce = newNonce();
+  // Names of the players in the report: the site's players.json first, then the names visitors' browsers sent.
+  const known = new Map([...(r.names ?? []), ...(names ?? (view === 'health' ? new Map() : await playerNames()))]);
+  const parts = { nonce, names: known, shell, playerLink, objectLink, site: SITES[r.site] ?? r.site };
+  const body = view === 'people' ? renderPeople(r, parts)
+    : view === 'health' ? renderHealth(r, parts)
+      : view === 'person' ? renderPerson(r, parts)
+        : renderDashboard(r, { nonce, names: known });
+  if (key) {
+    const kept = new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': `max-age=${CACHE_SECONDS}`, 'x-stats-nonce': nonce } });
+    await cache.put(key, kept).catch(() => {}); // a page that isn't kept is just built again next time
+  }
+  return htmlPage(body, nonce);
 }

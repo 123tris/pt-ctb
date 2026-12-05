@@ -15,7 +15,8 @@
 //   events    one row per event: page views, clicks, timings, errors… (kinds below), with visitor, session, player
 //   sessions  one row per session: start/end, entry/exit page, referrer, device, browser, OS, screen, scheme, language
 //   visitors  one row per visitor id: first/last seen, active days, sessions, player and name (if given)
-//   rollup    anonymous daily counts (no ids at all), kept longer than the raw rows; the 365-day dashboard reads these
+//   rollup    anonymous daily counts (no ids at all), kept longer than the raw rows; the overview reads these for
+//             every finished day
 //   quota     per UTC day: events, rows written (estimated) and rows the dashboard read, for the free-plan caps
 //   limits    per UTC day and source (salted IP hash): events, for the per-source cap
 //   salts     today's salt; forget: visitor ids whose data is to be deleted (the privacy page's "delete")
@@ -36,13 +37,14 @@ const MAX_EVENTS = 25;
 
 // Free-plan guard. D1 on Workers Free allows 100,000 rows written and 5,000,000 rows read per day (all databases of
 // the account, reset at 00:00 UTC; queries fail once either is used up) and 500 MB per database.
-//   - An event costs 2 rows written (the row and its events_by_day entry). A batch adds about BATCH_WRITES more: the
-//     quota and limits counters, the session and visitor rows (and their keys the first time).
+//   - An event costs ROWS_PER_EVENT rows written (the row and its events_by_day and events_by_kind entries). A batch
+//     adds about BATCH_WRITES more: the quota and limits counters, the session and visitor rows (and their keys the
+//     first time).
 //   - DAILY_EVENT_CAP events a day (all sites together), then nothing until midnight UTC. DAILY_WRITE_CAP stops a flood
 //     of tiny batches, which cost more per event. Either way at most ~45,000 rows written a day, under half the quota.
 //   - SOURCE_DAILY_CAP events per source (salted IP hash) a day, so one script or runaway tab can't use the day up
 //     for everyone. Visitor ids can't be the key: a script makes up a new one per request.
-//   - Storage: ~200 bytes per event with its index, so 8,000 × 180 days ≈ 290 MB at the very most; sessions, visitors
+//   - Storage: ~230 bytes per event with its indexes, so 8,000 × 180 days ≈ 330 MB at the very most; sessions, visitors
 //     and the rollup add a few MB.
 // The dashboard keeps its reads under DAILY_READ_BUDGET the same way (usage/dashboard.js). See notes/free-tier-audit.md.
 export const DAILY_EVENT_CAP = 8000;
@@ -50,6 +52,7 @@ export const DAILY_WRITE_CAP = 45_000;
 export const SOURCE_DAILY_CAP = 1500;
 export const DAILY_READ_BUDGET = 2_000_000;
 const BATCH_WRITES = 6;
+const ROWS_PER_EVENT = 3;
 
 /** Labels keep letters, digits and plain punctuation only (no markup, emoji or control characters), 60 at most. */
 const label = s => (typeof s === 'string' ? s.replace(/[^\p{L}\p{N} #'’&.,:/!?()+\-–—…→←]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60) : '');
@@ -60,6 +63,8 @@ const SCHEMA = [
     kind TEXT NOT NULL, name TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
     device TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL DEFAULT '', me INTEGER NOT NULL DEFAULT 0)`,
   'CREATE INDEX IF NOT EXISTS events_by_day ON events (env, day, kind)',
+  // The dashboard's queries for one kind of event read only those events with this one, not every event of the range.
+  'CREATE INDEX IF NOT EXISTS events_by_kind ON events (env, kind, day)',
   'CREATE TABLE IF NOT EXISTS salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL)',
   // Per UTC day: events recorded, rows written (estimated) and rows the dashboard read, for the free-plan caps above.
   'CREATE TABLE IF NOT EXISTS quota (day TEXT PRIMARY KEY, events INTEGER NOT NULL DEFAULT 0, reads INTEGER NOT NULL DEFAULT 0)',
@@ -78,6 +83,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS rollup (
     day TEXT NOT NULL, env TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, detail TEXT NOT NULL,
     n INTEGER NOT NULL, visits INTEGER NOT NULL, total INTEGER, PRIMARY KEY (day, env, kind, name, detail)) WITHOUT ROWID`,
+  'CREATE INDEX IF NOT EXISTS rollup_by_kind ON rollup (env, kind, day)',
   'CREATE TABLE IF NOT EXISTS limits (day TEXT NOT NULL, source TEXT NOT NULL, events INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, source)) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS forget (visitor TEXT PRIMARY KEY, day TEXT NOT NULL)',
 ];
@@ -107,6 +113,10 @@ export function ensureSchema(db) {
   if (!ready.has(db)) ready.set(db, migrate(db).catch(e => { ready.delete(db); throw e; }));
   return ready.get(db);
 }
+
+// Every site envOf names. Day ranges over all of them say so (env IN …), so they're read through the (env, day) indexes
+// rather than by scanning the whole table.
+const EVERY_ENV = "env IN ('prod', 'dev', 'preview')";
 
 export const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
 const daysBefore = (day, n) => dayOf(Date.parse(day) - n * 86400000);
@@ -159,7 +169,7 @@ export async function visitorHash(db, day, ip, agent) {
 
 /**
  * Once a day: deletes what a visitor asked to forget, rolls every finished day not rolled yet into anonymous daily
- * counts, and deletes rows past their retention. Reads each new day's events about seven times (the GROUP BYs) and
+ * counts, and deletes rows past their retention. Reads each new day's events about eight times (the GROUP BYs) and
  * writes a few hundred rollup rows.
  */
 export async function maintain(db, today) {
@@ -174,7 +184,7 @@ export async function maintain(db, today) {
   }
   const last = (await db.prepare("SELECT MAX(day) AS day FROM rollup WHERE day < ?").bind(today).first())?.day;
   const from = last && last >= rawCutoff ? daysBefore(last, -1) : rawCutoff;
-  const range = 'day >= ?1 AND day < ?2';
+  const range = `${EVERY_ENV} AND day >= ?1 AND day < ?2`;
   const roll = (select, where = '', group = '') => db.prepare(`INSERT OR IGNORE INTO rollup (day, env, kind, name, detail, n, visits, total)
     SELECT ${select} FROM events WHERE ${range}${where} GROUP BY day, env${group}`).bind(from, today);
   const statements = from < today ? [
@@ -185,14 +195,16 @@ export async function maintain(db, today) {
     roll("day, env, '_country', country, '', COUNT(*), COUNT(DISTINCT visitor), NULL", '', ', country'),
     roll("day, env, '_ref', ref, '', COUNT(*), COUNT(DISTINCT visitor), NULL", " AND ref != ''", ', ref'),
     roll("day, env, '_me', '', '', COUNT(*), COUNT(DISTINCT visitor), NULL", ' AND me = 1'),
+    // The player or map a page was about (p123, m456, p1|p2): which profiles and maps people open.
+    roll("day, env, '_obj', obj, '', COUNT(*), COUNT(DISTINCT visitor), NULL", " AND kind = 'view' AND obj != ''", ', obj'),
     db.prepare(`INSERT OR IGNORE INTO rollup (day, env, kind, name, detail, n, visits, total)
       SELECT day, env, '_sessions', CASE WHEN returned THEN 'returning' ELSE 'new' END, '', COUNT(*), COUNT(DISTINCT visitor), SUM(last - start)
       FROM sessions WHERE ${range} GROUP BY day, env, returned`).bind(from, today),
   ] : [];
   await db.batch([
     ...statements,
-    db.prepare('DELETE FROM events WHERE day < ?').bind(rawCutoff),
-    db.prepare('DELETE FROM sessions WHERE day < ?').bind(rawCutoff),
+    db.prepare(`DELETE FROM events WHERE ${EVERY_ENV} AND day < ?`).bind(rawCutoff),
+    db.prepare(`DELETE FROM sessions WHERE ${EVERY_ENV} AND day < ?`).bind(rawCutoff),
     db.prepare('DELETE FROM quota WHERE day < ?').bind(rawCutoff),
     db.prepare('DELETE FROM visitors WHERE last_day < ?').bind(daysBefore(today, VISITOR_KEEP_DAYS)),
     db.prepare('DELETE FROM rollup WHERE day < ?').bind(daysBefore(today, ROLLUP_KEEP_DAYS)),
@@ -294,9 +306,9 @@ export async function recordHit(request, env, now = Date.now()) {
     COALESCE((SELECT writes FROM quota WHERE day = ?1), 0) AS writes,
     COALESCE((SELECT events FROM limits WHERE day = ?1 AND source = ?2), 0) AS mine`).bind(day, source).first();
   if (used.events >= DAILY_EVENT_CAP) return done('daily-cap');
-  if (used.writes + BATCH_WRITES + 2 > DAILY_WRITE_CAP) return done('write-cap');
+  if (used.writes + BATCH_WRITES + ROWS_PER_EVENT > DAILY_WRITE_CAP) return done('write-cap');
   if (used.mine >= SOURCE_DAILY_CAP) return done('source-cap');
-  const room = Math.min(DAILY_EVENT_CAP - used.events, SOURCE_DAILY_CAP - used.mine, Math.floor((DAILY_WRITE_CAP - used.writes - BATCH_WRITES) / 2));
+  const room = Math.min(DAILY_EVENT_CAP - used.events, SOURCE_DAILY_CAP - used.mine, Math.floor((DAILY_WRITE_CAP - used.writes - BATCH_WRITES) / ROWS_PER_EVENT));
   const rows = batch.rows.slice(0, room);
 
   const visitor = batch.visitor || await hashOf(`${salt}|${ip}|${agent}`);
@@ -309,7 +321,7 @@ export async function recordHit(request, env, now = Date.now()) {
   const statements = [
     ...rows.map(r => insert.bind(ts, day, site, visitor, r.kind, r.name, r.detail, r.device, country, r.ref, r.me, batch.sid, r.player, r.val, r.obj, r.app)),
     db.prepare(`INSERT INTO quota (day, events, writes) VALUES (?, ?, ?)
-      ON CONFLICT(day) DO UPDATE SET events = events + excluded.events, writes = writes + excluded.writes`).bind(day, rows.length, 2 * rows.length + BATCH_WRITES),
+      ON CONFLICT(day) DO UPDATE SET events = events + excluded.events, writes = writes + excluded.writes`).bind(day, rows.length, ROWS_PER_EVENT * rows.length + BATCH_WRITES),
     db.prepare(`INSERT INTO limits (day, source, events) VALUES (?, ?, ?)
       ON CONFLICT(day, source) DO UPDATE SET events = events + excluded.events`).bind(day, source, rows.length),
   ];
