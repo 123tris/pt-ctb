@@ -274,8 +274,9 @@ that once on each browser and site (ptcatch.com and dev.ptcatch.com separately).
 Free-plan limits: D1 allows 100,000 written rows and 5 million read rows a day. One visit writes about 80–100 rows
 (about 25 events at 3 rows each, plus the session and visitor rows), and `usage/store.js` stops at 8,000 events, an
 estimated 45,000 rows written, or 1,500 events from one IP address a day. The Overview reads the anonymous daily totals
-for finished days and raw events only for today (a 30-day Overview reads about 10,000 rows); People reads about 4 rows
-per event in its range, Health and a person's page fewer. A view that would pass 2 million reads in a day isn't run.
+for finished days and raw events only for today (a 30-day Overview reads about 10,000 rows); People reads only the
+session and visitor rows (about 1,400 for 90 days); Health and a person's page read up to 2 rows per event in their
+range. A view that would pass 2 million reads in a day isn't run.
 Each page is kept in Cloudflare's cache for an hour, so opening it again or reloading reads nothing; **Refresh** under
 the title builds it again.
 
@@ -304,6 +305,12 @@ commands with `0004_reads.sql`. It adds two indexes, so each query reads only it
 profiles and maps viewed on days already rolled up. It costs about one written row per event kept and per rollup row
 (about 61,000 in December 2026, of 100,000 a day), so run it early in a UTC day. Skipped, the code
 creates the indexes on its first request, but "Most-viewed profiles and maps" then starts empty for past days.
+
+**Session paths for the People view (`usage/migrations/0005_paths.sql`)**, once, before the release that brings it: the
+same two commands with `0005_paths.sql`. It adds `sessions.pages` (the pages each session opened, in order) and fills it
+in for past sessions from their events, about one written row per session. Run twice, the ALTER fails with "duplicate
+column name", which is harmless. Skipped, the code adds the column on its first request, but the funnels, "which page
+comes next" and what players open then only cover sessions from the release on.
 
 `npm run serve -- --usage` runs the usage Functions locally over SQLite (dashboard at `/stats`, password `local`).
 `CONFIG.analyticsConsent` in `assets/js/config.js` turns on a consent question (`'identity'` or `'all'`); it's off.

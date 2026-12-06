@@ -27,9 +27,9 @@ const DEFAULT_DAYS = 7;
 const RAW_MAX = Math.min(90, RAW_KEEP_DAYS);
 const VIEWS = { overview: 'Overview', people: 'People', health: 'Health' };
 // Rows read per event of the range, so a view's cost is guessed from the quota table before it runs (DAILY_READ_BUDGET
-// in store.js). Measured on a copy of the live data in December 2026 and rounded up: people 3.6, person 1.5 and health
-// 0.5 over the raw events; the overview 3.5 over raw events and 0.34 over rolled-up days.
-const READS_PER_EVENT = 4;
+// in store.js). Measured on a copy of the live data in December 2026 and rounded up: person 1.5, health 0.5 and people
+// 0.03 (it reads the session rows, not the events); the overview 3.5 over raw events and 0.34 over rolled-up days.
+const READS_PER_EVENT = 2;
 const READS_PER_TAIL_EVENT = 4;
 const READS_PER_ROLLED_EVENT = 1;
 const CACHE_SECONDS = 3600;

@@ -49,14 +49,17 @@ test('a visitor id, session and signed-in player are stored with each event, plu
     sid: SID, env: 'prod', visitor: VID, day: '2026-10-25', start: DAY / 1000, last: DAY / 1000, batches: 1, events: 3, views: 2,
     entry: 'home', exit: 'player', ref: 'discord.com', player: 4158549, who: 'osu', returned: 0,
     device: 'desktop', browser: 'Safari', os: 'iOS', country: 'PT', vw: 390, vh: 840, scheme: 'dark', lang: 'pt-PT',
+    pages: 'home\nplayer\tp123',
   });
   // Later in the same session, then a new session the next day: the visitor is now a returning one.
   await reason(db, v2({}, ['view', 'compare/pair', 'page', '', 80, 'p123|p456']), DAY + 60000, { ua });
+  await reason(db, v2({}, ['click', 'compare/pair', 'swap'], ['game', 'guess', 'won']), DAY + 70000, { ua });
   await reason(db, { ...v2({ f: 1 }, ['view', 'home']), s: 'ffffffffffff' }, DAY + 86400000, { ua });
-  assert.deepEqual(one(db, 'SELECT batches, exit, last FROM sessions WHERE sid = ?', SID), { batches: 2, exit: 'compare/pair', last: DAY / 1000 + 60 });
+  assert.deepEqual(one(db, 'SELECT batches, exit, last, pages FROM sessions WHERE sid = ?', SID),
+    { batches: 3, exit: 'compare/pair', last: DAY / 1000 + 70, pages: 'home\nplayer\tp123\ncompare/pair\tp123|p456\ngame:guess' });
   assert.equal(one(db, 'SELECT returned FROM sessions WHERE sid = ?', 'ffffffffffff').returned, 1);
   const v = one(db, 'SELECT days, sessions, events, player, who, name FROM visitors');
-  assert.deepEqual(v, { days: 2, sessions: 2, events: 5, player: 4158549, who: 'osu', name: 'Tristan' });
+  assert.deepEqual(v, { days: 2, sessions: 2, events: 7, player: 4158549, who: 'osu', name: 'Tristan' });
   const everything = JSON.stringify([all(db, 'SELECT * FROM events'), all(db, 'SELECT * FROM sessions'), all(db, 'SELECT * FROM visitors')]);
   assert.ok(!everything.includes('1.2.3.4') && !everything.includes('iPhone OS'), 'no IP or user agent anywhere');
 });
@@ -212,7 +215,7 @@ test('"Export as JSON" downloads the data behind the overview, people and health
 
   // It runs the people and health reports over the raw events too, so it's refused sooner than the overview, which
   // reads that already rolled-up day from the rollup.
-  db.sqlite.prepare('INSERT INTO quota (day, events) VALUES (?, ?)').run('2026-10-24', Math.ceil(DAILY_READ_BUDGET / 8));
+  db.sqlite.prepare('INSERT INTO quota (day, events) VALUES (?, ?)').run('2026-10-24', Math.ceil(DAILY_READ_BUDGET / 4));
   assert.equal((await stats(get('/stats?days=7'), env, now, { names })).status, 200);
   assert.equal((await stats(get('/stats?export=json&days=7'), env, now, { names })).status, 429);
   assert.equal((await stats(new Request('https://ptcatch.com/stats?export=json'), env, now)).status, 401);

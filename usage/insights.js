@@ -3,7 +3,8 @@
 //           and end, which page follows which, and who comes back
 //   health  errors, how long pages and data take, and the screens and browsers people use
 //   person  one player (all their browsers) or one visitor: sessions, pages, features, latest events
-// All read the raw events and sessions (usage/store.js), so they only cover the last RAW_KEEP_DAYS.
+// They read the raw events and sessions (usage/store.js; people only the session and visitor rows), so they only
+// cover the last RAW_KEEP_DAYS.
 
 import { ensureSchema, dayOf } from './store.js';
 import { esc, num, pct, ms, duration, when, quantile, meter, table, td, topBy } from './render.js';
@@ -46,45 +47,71 @@ const weekOf = day => {
   return dayOf(t - ((new Date(t).getUTCDay() + 6) % 7) * 86400000);
 };
 
+/**
+ * Who uses the site, from the session and visitor rows alone: each session row carries its pages in order
+ * (store.js, pathOf), so this reads about one row per session rather than every event of the range.
+ */
 export async function peopleReport(db, site, days, now = Date.now()) {
   await ensureSchema(db);
   const { from, to } = rangeOf(days, now);
-  const base = 'FROM events WHERE env = ?1 AND day >= ?2';
-  const q = sql => db.prepare(sql).bind(site, from);
   const results = await db.batch([
-    q(`SELECT player, COUNT(*) AS events, SUM(kind = 'view') AS views, COUNT(DISTINCT day) AS days, COUNT(DISTINCT sid) AS sessions, MAX(ts) AS last
-      ${base} AND player IS NOT NULL GROUP BY player ORDER BY days DESC, views DESC LIMIT 100`),
-    q(`SELECT player, name, COUNT(*) AS n ${base} AND kind = 'view' AND player IS NOT NULL GROUP BY player, name`),
-    q(`SELECT player, obj, COUNT(*) AS n ${base} AND kind = 'view' AND obj != '' AND player IS NOT NULL GROUP BY player, obj`),
-    // How each player was given: from their sessions (a browser can switch "me"), names from the visitor rows.
-    db.prepare(`SELECT player, who, '' AS name FROM sessions WHERE env = ?1 AND day >= ?2 AND player IS NOT NULL GROUP BY player, who
-      UNION ALL SELECT player, who, name FROM visitors WHERE env = ?1 AND player IS NOT NULL`).bind(site, from),
-    q(`SELECT visitor, COUNT(*) AS events, SUM(kind = 'view') AS views, COUNT(DISTINCT day) AS days, COUNT(DISTINCT sid) AS sessions, MAX(ts) AS last
-      ${base} AND player IS NULL AND sid != '' AND visitor NOT IN (SELECT visitor FROM visitors WHERE player IS NOT NULL)
-      GROUP BY visitor ORDER BY days DESC, views DESC LIMIT 25`),
-    // Each session's pages in order, plus finished games as pseudo-pages, for funnels and "which page comes next".
-    q(`SELECT sid, CASE WHEN kind = 'game' THEN 'game:' || name ELSE name END AS name ${base} AND kind IN ('view', 'game') AND sid != '' ORDER BY sid, ts, rowid LIMIT 30000`),
-    db.prepare(`SELECT visitor, day, returned, entry, exit, views, last - start AS secs, player IS NOT NULL AS known
-      FROM sessions WHERE env = ?1 AND day >= ?2 LIMIT 30000`).bind(site, from),
-    db.prepare('SELECT visitor, first_day FROM visitors WHERE env = ?1 AND first_day >= ?2').bind(site, from),
+    db.prepare(`SELECT sid, visitor, day, returned, entry, exit, events, views, start, last, player, who, pages
+      FROM sessions WHERE env = ?1 AND day >= ?2 ORDER BY start LIMIT 30000`).bind(site, from),
+    db.prepare('SELECT visitor, first_day, player, who, name FROM visitors WHERE env = ?1').bind(site),
   ]);
-  const [players, playerPages, playerObjs, identities, anonymous, steps, sessions, firsts] = results.map(r => r.results);
+  const [rows, visitors] = results.map(r => r.results);
+
+  // How each player was given: from their sessions (a browser can switch "me"), names from the visitor rows.
   const best = new Map();
-  for (const v of identities) {
+  for (const v of [...rows, ...visitors].filter(x => x.player !== null)) {
     const was = best.get(v.player);
     best.set(v.player, { who: !was || RANK[v.who] > RANK[was.who] ? v.who : was.who, name: v.name || was?.name || '' });
   }
+
+  // Each session's pages in order, plus finished games as pseudo-pages, for funnels and "which page comes next".
   const sequences = new Map();
-  for (const s of steps) {
-    if (!sequences.has(s.sid)) sequences.set(s.sid, []);
-    const list = sequences.get(s.sid);
-    if (list.at(-1) !== s.name) list.push(s.name);
+  const pageRows = [], objRows = [];
+  for (const s of rows) {
+    const list = [];
+    for (const line of s.pages ? s.pages.split('\n') : []) {
+      const [name, obj] = line.split('\t');
+      if (list.at(-1) !== name) list.push(name);
+      if (s.player === null || name.startsWith('game:')) continue;
+      pageRows.push({ player: s.player, name });
+      if (obj) objRows.push({ player: s.player, obj });
+    }
+    if (list.length) sequences.set(s.sid, list);
   }
+  const counts = (list, key) => {
+    const out = new Map();
+    for (const r of list) {
+      const k = `${r.player}|${r[key]}`;
+      out.set(k, { player: r.player, [key]: r[key], n: (out.get(k)?.n ?? 0) + 1 });
+    }
+    return [...out.values()];
+  };
+
+  // Totals per player and per anonymous visitor (one whose browser never gave a player).
+  const totals = (list, key) => {
+    const out = new Map();
+    for (const s of list) {
+      const t = out.get(s[key]) ?? { [key]: s[key], events: 0, views: 0, days: new Set(), sessions: 0, last: 0 };
+      t.events += s.events; t.views += s.views; t.days.add(s.day); t.sessions++; t.last = Math.max(t.last, s.last);
+      out.set(s[key], t);
+    }
+    return [...out.values()].map(t => ({ ...t, days: t.days.size })).sort((a, b) => b.days - a.days || b.views - a.views);
+  };
+  const named = new Set(visitors.filter(v => v.player !== null).map(v => v.visitor));
+
   return {
     rowsRead: rowsRead(results), site, days, from, to,
-    players, anonymous, sessions, firsts, sequences, identities: best,
+    players: totals(rows.filter(s => s.player !== null), 'player').slice(0, 100),
+    anonymous: totals(rows.filter(s => s.player === null && !named.has(s.visitor)), 'visitor').slice(0, 25),
+    sessions: rows.map(s => ({ visitor: s.visitor, day: s.day, returned: s.returned, entry: s.entry, exit: s.exit, views: s.views, secs: s.last - s.start, known: s.player === null ? 0 : 1 })),
+    firsts: visitors.filter(v => v.first_day >= from).map(v => ({ visitor: v.visitor, first_day: v.first_day })),
+    sequences, identities: best,
     names: [...best].filter(([, v]) => v.name).map(([id, v]) => [id, v.name]),
-    playerPages: topBy(playerPages, 'player'), playerObjs: topBy(playerObjs, 'player'),
+    playerPages: topBy(counts(pageRows, 'name'), 'player'), playerObjs: topBy(counts(objRows, 'obj'), 'player'),
   };
 }
 

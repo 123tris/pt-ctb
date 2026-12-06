@@ -13,7 +13,8 @@
 //
 // Tables:
 //   events    one row per event: page views, clicks, timings, errors… (kinds below), with visitor, session, player
-//   sessions  one row per session: start/end, entry/exit page, referrer, device, browser, OS, screen, scheme, language
+//   sessions  one row per session: start/end, entry/exit page, the pages opened in order, referrer, device, browser,
+//             OS, screen, scheme, language
 //   visitors  one row per visitor id: first/last seen, active days, sessions, player and name (if given)
 //   rollup    anonymous daily counts (no ids at all), kept longer than the raw rows; the overview reads these for
 //             every finished day
@@ -87,11 +88,20 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS limits (day TEXT NOT NULL, source TEXT NOT NULL, events INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, source)) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS forget (visitor TEXT PRIMARY KEY, day TEXT NOT NULL)',
 ];
-// Columns added after the first version (usage/migrations/0002_people.sql and 0003_app.sql add the same ones).
+// Columns added after the first version (usage/migrations/0002_people.sql, 0003_app.sql and 0005_paths.sql add the
+// same ones).
 const COLUMNS = {
   events: [['sid', "TEXT NOT NULL DEFAULT ''"], ['player', 'INTEGER'], ['val', 'INTEGER'], ['obj', "TEXT NOT NULL DEFAULT ''"], ['app', "TEXT NOT NULL DEFAULT ''"]],
   quota: [['writes', 'INTEGER NOT NULL DEFAULT 0']],
+  sessions: [['pages', "TEXT NOT NULL DEFAULT ''"]],
 };
+
+// A session's path (sessions.pages): one line per page view ('name', or 'name<tab>obj' when the page is about a player
+// or map) and per finished game ('game:name'), in order, so the People view needn't read the events. Labels hold no
+// tabs or line breaks (label above). A batch that would take a path past PATH_MAX characters isn't added to it.
+export const PATH_MAX = 4000;
+export const pathOf = rows => rows.filter(r => r.kind === 'view' || r.kind === 'game')
+  .map(r => (r.kind === 'game' ? `game:${r.name}` : r.obj ? `${r.name}\t${r.obj}` : r.name)).join('\n');
 
 async function migrate(db) {
   await db.batch(SCHEMA.map(sql => db.prepare(sql)));
@@ -331,17 +341,19 @@ export async function recordHit(request, env, now = Date.now()) {
     const c = batch.context;
     // A session id only ever belongs to the visitor that started it (the WHERE), so a made-up batch can't rewrite one.
     statements.push(db.prepare(`INSERT INTO sessions (sid, env, visitor, day, start, last, events, views, entry, exit, ref, player, who,
-        returned, device, browser, os, country, vw, vh, scheme, lang)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, EXISTS (SELECT 1 FROM visitors WHERE visitor = ?3), ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+        returned, device, browser, os, country, vw, vh, scheme, lang, pages)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, EXISTS (SELECT 1 FROM visitors WHERE visitor = ?3), ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
       ON CONFLICT(sid) DO UPDATE SET last = excluded.last, batches = batches + 1, events = events + excluded.events,
         views = views + excluded.views, entry = CASE WHEN entry = '' THEN excluded.entry ELSE entry END,
         exit = CASE WHEN excluded.exit = '' THEN exit ELSE excluded.exit END, ref = CASE WHEN ref = '' THEN excluded.ref ELSE ref END,
         player = COALESCE(excluded.player, player), who = CASE WHEN excluded.player IS NULL THEN who ELSE excluded.who END,
         vw = COALESCE(excluded.vw, vw), vh = COALESCE(excluded.vh, vh),
-        scheme = CASE WHEN excluded.scheme = '' THEN scheme ELSE excluded.scheme END, lang = CASE WHEN excluded.lang = '' THEN lang ELSE excluded.lang END
+        scheme = CASE WHEN excluded.scheme = '' THEN scheme ELSE excluded.scheme END, lang = CASE WHEN excluded.lang = '' THEN lang ELSE excluded.lang END,
+        pages = CASE WHEN excluded.pages = '' OR length(pages) + length(excluded.pages) >= ${PATH_MAX} THEN pages
+          WHEN pages = '' THEN excluded.pages ELSE pages || char(10) || excluded.pages END
       WHERE sessions.visitor = excluded.visitor`)
       .bind(batch.sid, site, visitor, day, ts, rows.length, views.length, views[0]?.name ?? '', views.at(-1)?.name ?? '',
-        rows.find(r => r.ref)?.ref ?? '', batch.player, who, rows[0]?.device ?? '', browser, os, country, c.vw, c.vh, c.scheme, c.lang));
+        rows.find(r => r.ref)?.ref ?? '', batch.player, who, rows[0]?.device ?? '', browser, os, country, c.vw, c.vh, c.scheme, c.lang, pathOf(rows).slice(0, PATH_MAX)));
     statements.push(db.prepare(`INSERT INTO visitors (visitor, env, first, last, first_day, last_day, events, player, who, name)
       VALUES (?1, ?2, ?3, ?3, ?4, ?4, ?5, ?6, ?7, ?8)
       ON CONFLICT(visitor) DO UPDATE SET last = excluded.last, days = days + (last_day != excluded.last_day), last_day = excluded.last_day,

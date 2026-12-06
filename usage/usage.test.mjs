@@ -226,7 +226,7 @@ test('the dashboard refuses a range that would read past the daily read budget, 
   assert.ok(reads() > 0, 'the report adds its reads to today');
   // A busy day 60 days ago, long since rolled up: the 90-day people view would read too much, the 7-day one doesn't
   // reach it, and the overview reads the much smaller daily rollup instead.
-  db.sqlite.prepare('INSERT INTO quota (day, events) VALUES (?, ?)').run('2026-08-26', Math.ceil(DAILY_READ_BUDGET / 3));
+  db.sqlite.prepare('INSERT INTO quota (day, events) VALUES (?, ?)').run('2026-08-26', Math.ceil(DAILY_READ_BUDGET * 2 / 3));
   db.sqlite.prepare("INSERT INTO rollup (day, env, kind, name, detail, n, visits) VALUES ('2026-10-24', 'prod', '_day', '', '', 0, 0)").run();
   assert.equal((await stats(get('/stats?days=365', basic('pw')), env, DAY)).status, 200);
   const refused = await stats(get('/stats?view=people&days=90', basic('pw')), env, DAY);
