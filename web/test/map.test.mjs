@@ -112,6 +112,62 @@ test('the biggest board: every play in the bucket’s order, numbered, with its 
   assert.ok(!draw(BIG).includes('<tr class="me">'));
 });
 
+/** The verdict's panel (views/map.ts verdict()): what's inside it. */
+const verdictOf = page => page.match(/<aside class="glazed verdict" aria-label="[^"]+">\s*<div class="frieze" aria-hidden="true"><\/div>\s*<div class="glazed-in">([\s\S]*?)<\/div>\s*<\/aside>/)?.[1] ?? null;
+
+test('the verdict: who holds the #1 with the play that holds it, and where the visitor stands against it', { skip }, () => {
+  const entry = bucketOf(BIG)[BIG];
+  const ctx = ctxFor('en');
+  const [first, second, third] = entry.s;
+  const pp = e => `<span class="pp">${ctx.fmt.pp(e[S.PP + 1])}<small>pp</small></span>`;
+  const points = (a, b) => (a[S.SCORE + 1] === b[S.SCORE + 1] ? null : `<b>${ctx.tn(a[S.SCORE + 1] - b[S.SCORE + 1], '{n} point', '{n} points')}</b>`);
+  // The panel sits beside the map's details, before the board, once.
+  const page = draw(BIG);
+  assert.equal(count(page, /class="glazed verdict"/g), 1);
+  assert.ok(page.indexOf('<div class="map-facts">') < page.indexOf('class="glazed verdict"') && page.indexOf('class="glazed verdict"') < page.indexOf('class="section map-board"'));
+
+  // Signed out: the holder, linked, their play, and how many are on the board.
+  const out = verdictOf(page);
+  assert.match(out, /^<p class="panel-label">The #1 in Portugal<\/p>/);
+  assert.match(out, new RegExp(`<a class="holder" href="/player/${first[0]}"><img class="avatar avatar-lg"[^>]*><span class="verdict-big">[^<]+</span></a>`));
+  assert.ok(out.includes(`${pp(first)} <span class="verdict-when">${ctx.fmt.date(first[S.TIME + 1])}</span>`));
+  assert.ok(out.includes(`<p>${ctx.tn(entry.s.length, '{n} Portuguese player has a score here.', '{n} Portuguese players have a score here.')}</p>`));
+  assert.ok(!out.includes('you-line'));
+
+  // Signed in, further down: who to beat, the place, and the gap in what the board sorts by (classic score here).
+  const chasing = verdictOf(draw(BIG, { me: third[0] }));
+  assert.match(chasing, /^<p class="panel-label">Who to beat<\/p>/);
+  assert.match(chasing, new RegExp(`<a class="holder" href="/player/${first[0]}">`));
+  assert.ok(chasing.includes(points(first, third)
+    ? `<p class="you-line"><b>You’re #3 here</b>, ${points(first, third)} behind.</p>` : '<p class="you-line"><b>You’re #3 here</b>, level with the #1.</p>'));
+  // Signed in without a score on it.
+  assert.ok(verdictOf(draw(BIG, { me: 1 })).includes('<p class="you-line">You haven’t played this one.</p>'));
+  // Signed in as the holder: it's theirs, and who is next.
+  const mine = verdictOf(draw(BIG, { me: first[0] }));
+  assert.match(mine, /^<p class="panel-label">The #1 in Portugal<\/p>\s*<div class="holder"><img class="avatar avatar-lg"[^>]*><p class="verdict-big">You hold the #1 here\.<\/p><\/div>/);
+  assert.ok(mine.includes(pp(first)));
+  assert.match(mine, points(first, second)
+    ? new RegExp(`<p class="you-line">[^<]+ is next, ${points(first, second)} behind you\\.</p>`) : /<p class="you-line">[^<]+ is next, level with you\.<\/p>/);
+  assert.ok(!mine.includes('<a class="holder"'));
+
+  // A loved map's board is by pp, so the gap is too.
+  const loved = bucketOf(LOVED)[LOVED];
+  if (loved.s.length > 1 && Math.round((loved.s[0][S.PP + 1] - loved.s[1][S.PP + 1]) * 100)) {
+    assert.ok(verdictOf(draw(LOVED, { me: loved.s[1][0] })).includes(`<b>You’re #2 here</b>, <b>${ctx.fmt.pp(loved.s[0][S.PP + 1] - loved.s[1][S.PP + 1])}pp</b> behind.`));
+  }
+  // Nobody on the board: nobody yet, signed in or not; a map the data doesn't have, likewise.
+  for (const id of [PRE_ONLY, UNKNOWN]) {
+    for (const me of [null, first[0]]) {
+      assert.match(verdictOf(draw(id, { me })), /^<p class="panel-label">The #1 in Portugal<\/p>\s*<p class="verdict-big">Nobody yet\.<\/p>\s*<p>The first Portuguese score on this map takes it\.<\/p>$/, `${id}`);
+    }
+  }
+  // In Portuguese.
+  const pt = verdictOf(draw(BIG, { lang: 'pt', me: third[0] }));
+  assert.ok(pt.includes(`<p class="panel-label">${PT['Who to beat']}</p>`));
+  assert.ok(pt.includes(`<b>${PT['You’re #{rank} here'].replace('{rank}', '3')}</b>`));
+  assert.ok(verdictOf(draw(BIG, { lang: 'pt' })).includes(PT['{n} Portuguese player has a score here.'][1].replace('{n}', String(entry.s.length))));
+});
+
 test('every map of a few buckets: its board’s players, positions and count, and the right empty state', { skip }, () => {
   const ctx = ctxFor('en');
   let maps = 0;

@@ -18,7 +18,7 @@ import { mapLink, mapText, mapLabel, osuUser, osuMap, type MapMeta } from '../ui
 import { scoreRow, scoreStats, scoreUrl, catChip, catLabel, gradeBadge, SLUG_CAT, type Play, type Cat } from '../ui/scores.ts';
 import { playerBadges, localBadge, era, localEra, signatureMap, type Badge, type BadgeRecords, type Signature } from '../ui/badges.ts';
 import { danName } from '../ui/events.ts';
-import { jersey, danPasses } from '../ui/ladder.ts';
+import { jersey, danPasses, highestDan } from '../ui/ladder.ts';
 import { slotName, tierName, titleName, titleWhen, slotTally, type HillTitle } from '../ui/hill.ts';
 import { goalLabel, type Goal } from '../ui/bounty.ts';
 import { deltaText, duelistClass, experimentalTag, provisionalTag, recordWords, streakWords, type ProfileDuel, type ProfileDuels } from '../ui/duels.ts';
@@ -482,6 +482,32 @@ const badgePeek = (ctx: Ctx, badges: Badge[]): Safe => html`<span class="peek">
   </span>
 </span>`;
 
+/**
+ * The plaque, the page's panel: the player's best place in Portugal, as the number on a house, with the board it's on
+ * and their highest Dan under it. The places are the ones the stats under the head show (osu!'s own country rank for
+ * official pp), so the page says one thing. A player with no place anywhere keeps the Dan numeral alone.
+ */
+function plaque(ctx: Ctx, players: Players, row: number, id: number): Safe | '' {
+  const { t, fmt } = ctx;
+  const best = [
+    { rank: players.rankC[row], slug: 'converts', name: t('Converts'), pp: players.cv[row] },
+    { rank: players.rankU[row], slug: 'loved', name: t('Loved'), pp: players.ul[row] },
+    { rank: isInactiveOnOsu(players, row) ? 0 : players.country[row], slug: 'ranked', name: t('Ranked'), pp: players.pp[row] },
+  ].filter(b => b.rank > 0).sort((a, b) => a.rank - b.rank)[0];
+  if (!best) return jersey(ctx, players, row);
+  const dan = highestDan(players, row);
+  return html`<div class="glazed pro-plaque">
+    <div class="frieze" aria-hidden="true"></div>
+    <div class="glazed-in">
+      <a class="plaque-rank" href="/rankings/${best.slug}?at=${id}" title="${t('See the {board}', { board: t('{board} leaderboard', { board: best.name }) })}">
+        <span class="fig"><small>#</small>${fmt.num(best.rank)}</span>
+        <span class="plaque-where">${t('in Portugal')}<span>${best.name} · ${fmt.pp(best.pp / 100)}pp</span></span>
+      </a>
+      ${dan >= 0 ? html`<a class="plaque-dan" href="/challenges/dan?stage=${dan}">${t('Highest Dan passed: {dan}', { dan: danName(ctx, dan) })}</a>` : ''}
+    </div>
+  </div>`;
+}
+
 function profileHead(ctx: Ctx, data: Data, state: State, badges: Badge[]): Safe {
   const { t, tn, fmt } = ctx;
   const { id, row } = data;
@@ -513,7 +539,7 @@ function profileHead(ctx: Ctx, data: Data, state: State, badges: Badge[]): Safe 
           ${badges.length ? badgePeek(ctx, badges) : ''}
         </div>
       </div>
-      ${jersey(ctx, players, row)}
+      ${plaque(ctx, players, row, id)}
     </header>`;
 }
 

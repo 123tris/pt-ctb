@@ -1,7 +1,8 @@
 // node --test web/test/settings.test.mjs
 // The Settings page (/settings): its route, the view drawn in Node in both languages for each state it shows, and the
 // browser's settings underneath it, in a stand-in browser: the language's "Same as my browser" (client/i18n.ts
-// setLang), the song previews' volume (client/preview.ts) and motion (client/ui.ts, with index.html's first script).
+// setLang), the song previews' volume (client/preview.ts), and the theme and motion (client/ui.ts, with index.html's
+// first scripts).
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,7 +27,7 @@ const PLAYERS = {
   rows: 1, id: [3821475], name: { at: () => 'Tris' }, avatar64: { at: () => '' }, avatar128: { at: () => '' }, colour: [0], colourUntil: [0],
 };
 const DATA = {
-  mapLinks: 'ptcatch', lang: null, browserLang: 'en', volume: 0.5, motion: null, deviceReduced: false, account: null, signInHere: true, block: '',
+  mapLinks: 'ptcatch', lang: null, theme: 'classic', browserLang: 'en', volume: 0.5, motion: null, deviceReduced: false, account: null, signInHere: true, block: '',
 };
 const page = (ctx, data = {}) => String(render(ctx, { ...DATA, ...data }));
 /** A group's markup (the browser's settings, the account), by id. */
@@ -58,7 +59,7 @@ test('the page: this browser’s settings, Map links first, then the osu! accoun
     assert.deepEqual([...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map(m => m[1]), [ctx.t('In this browser'), ctx.t('osu! account')]);
     const browser = group(html, 'browser');
     const ids = [...browser.matchAll(/<(?:fieldset|section) class="setting" id="([\w-]+)"/g)].map(m => m[1]);
-    assert.deepEqual(ids, ['map-links', 'language', 'previews', 'motion', 'counting']);
+    assert.deepEqual(ids, ['map-links', 'language', 'theme', 'previews', 'motion', 'counting']);
     for (const id of ids) {
       const body = setting(html, id);
       assert.equal([...body.matchAll(/<h3[ >]/g)].length, 1, id);
@@ -66,18 +67,18 @@ test('the page: this browser’s settings, Map links first, then the osu! accoun
     }
     // Everything but usage counting (which says what it did itself) has its "Saved.", which screen readers hear
     // through the live region instead.
-    for (const id of ['map-links', 'language', 'previews', 'motion']) {
+    for (const id of ['map-links', 'language', 'theme', 'previews', 'motion']) {
       assert.match(setting(html, id), new RegExp(`<h3 id="${id}-h">[^<]+</h3><span class="saved" aria-hidden="true">${ctx.t('Saved.')}</span>`), id);
     }
     assert.doesNotMatch(setting(html, 'counting'), /class="saved"/);
     assert.match(group(html, 'account'), /^\s*<h2>/);
   }
-  assert.match(page(pt), /<h3 id="map-links-h">Links de mapas<\/h3>[\s\S]*<h3 id="language-h">Idioma<\/h3>[\s\S]*<h3 id="previews-h">Excertos das músicas<\/h3>[\s\S]*<h3 id="motion-h">Movimento<\/h3>[\s\S]*<h3>Contagem de utilização<\/h3>[\s\S]*<h2>Conta do osu!<\/h2>/);
+  assert.match(page(pt), /<h3 id="map-links-h">Links de mapas<\/h3>[\s\S]*<h3 id="language-h">Idioma<\/h3>[\s\S]*<h3 id="theme-h">Tema<\/h3>[\s\S]*<h3 id="previews-h">Excertos das músicas<\/h3>[\s\S]*<h3 id="motion-h">Movimento<\/h3>[\s\S]*<h3>Contagem de utilização<\/h3>[\s\S]*<h2>Conta do osu!<\/h2>/);
 });
 
 test('a choice is a radio group drawn as the toggle buttons: one name, one checked, counted by its English name', () => {
   const html = page(pt, { lang: 'pt', mapLinks: 'osu', motion: 'reduce' });
-  for (const [id, name, track] of [['map-links', 'map-links', ['PT Catch', 'osu!']], ['language', 'language', ['English', 'Português', 'Same as my browser']], ['motion', 'motion', ['Follow my device', 'Reduce']]]) {
+  for (const [id, name, track] of [['map-links', 'map-links', ['PT Catch', 'osu!']], ['language', 'language', ['English', 'Português', 'Same as my browser']], ['theme', 'theme', ['Classic', 'Tile']], ['motion', 'motion', ['Follow my device', 'Reduce']]]) {
     const body = setting(html, id);
     assert.match(html, new RegExp(`<fieldset class="setting" id="${id}"[^>]*>\\s*<legend><h3 id="${id}-h">`), `${id}: a fieldset named by its legend`);
     assert.equal(body.match(/ checked>/g)?.length, 1, `${id}: one checked`);
@@ -108,6 +109,14 @@ test('language: each named in itself, or the browser’s, saying which that is n
   assert.match(html, /value="en" data-track="English"><span class="btn btn-small"><span><span lang="en">English<\/span>/);
   assert.match(html, /value="pt" data-track="Português"><span class="btn btn-small"><span><span lang="pt-PT">Português<\/span>/);
   assert.match(html, /Igual ao meu browser \(<span lang="en">English<\/span>\)/);
+});
+
+test('the theme: Classic unless Tile is picked, with a line on what each is', () => {
+  assert.deepEqual(choices(setting(page(en), 'theme'), 'theme'), ['classic:Classic:on', 'tile:Tile']);
+  assert.deepEqual(choices(setting(page(en, { theme: 'tile' }), 'theme'), 'theme'), ['classic:Classic', 'tile:Tile:on']);
+  assert.deepEqual(choices(setting(page(pt, { theme: 'tile' }), 'theme'), 'theme'), ['classic:Clássico', 'tile:Azulejo:on']);
+  assert.match(setting(page(en), 'theme'), /<p class="small faint">Classic is [^<]+ Tile is [^<]+<\/p>/);
+  assert.match(setting(page(pt), 'theme'), /<p class="small faint">O Clássico é [^<]+ O Azulejo é [^<]+<\/p>/);
 });
 
 test('song previews: the volume on the slider, read out as a share or Off, and a Listen to hear it', () => {
@@ -180,7 +189,7 @@ function browser({ storage = {}, languages = ['en-GB'], reduced = false } = {}) 
     navigator: { languages, language: languages[0] },
     location: { reload: () => { env.reloads++; } },
     window: { dispatchEvent: () => true },
-    document: { documentElement: env.root },
+    document: { documentElement: env.root, querySelector: () => null, querySelectorAll: () => [] },
     matchMedia: query => ({ matches: reduced && query === '(prefers-reduced-motion: reduce)' }),
   };
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
@@ -279,6 +288,33 @@ test('motion: Reduce goes on the page and in reducedMotion(), as index.html puts
   // The device's own setting counts whatever is picked here.
   browser({ reduced: true });
   assert.equal(reducedMotion(), true);
+});
+
+test('the theme: Tile goes on the page and is kept, as index.html puts it there before the first paint', async () => {
+  const env = browser();
+  const { themeSetting, setTheme, showTheme } = await import('../src/client/ui.ts');
+  assert.equal(themeSetting(), 'classic');
+  setTheme('tile');
+  assert.equal(themeSetting(), 'tile');
+  assert.equal(env.root.dataset.theme, 'tile');
+  // index.html's first script reads the same thing setTheme() keeps, and an address can pick a theme for somebody.
+  const index = fs.readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const boot = index.match(/<script>\s*\/\/ Motion picked on \/settings[\s\S]*?<\/script>/)?.[0] ?? '';
+  assert.ok(boot.includes(`localStorage.getItem('ptctb:theme') === '${env.items.get('ptctb:theme')}'`), 'index.html reads what setTheme keeps');
+  assert.match(boot, /get\('theme'\)[\s\S]*asked === 'tile' \|\| asked === 'classic'/);
+  // Classic is nothing on the page and nothing kept: the styles as they stand.
+  setTheme('classic');
+  assert.equal(themeSetting(), 'classic');
+  assert.equal('theme' in env.root.dataset, false);
+  assert.equal(env.items.get('ptctb:theme'), 'null');
+  // Showing a theme doesn't keep it.
+  showTheme('tile');
+  assert.equal(env.root.dataset.theme, 'tile');
+  assert.equal(themeSetting(), 'classic');
+  // The styles: Tile is one more sheet after the site's own, every rule of it under [data-theme='tile'].
+  assert.ok(index.indexOf('href="assets/css/site.css"') < index.indexOf('href="assets/css/tile.css"'), 'tile.css after site.css');
+  const tile = fs.readFileSync(new URL('../../assets/css/tile.css', import.meta.url), 'utf8');
+  assert.match(tile, /^:root\[data-theme='tile'\] \{/m);
 });
 
 test('the styles: a choice’s ✓ and a switch’s pressed look, kept out of what screen readers hear', () => {

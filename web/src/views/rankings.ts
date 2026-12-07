@@ -9,7 +9,7 @@ import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack, YearsPack } from '../gen/packs.ts';
 import { pageHead, tabs, empty, emptyFiltered, resultCount, dataTable, col, chipGroup } from '../ui/page.ts';
-import { playerLink, ppText, officialPp, isInactiveOnOsu, isInactive, isLegend, legendTag, inactiveTag, statusTag, type Players } from '../ui/players.ts';
+import { avatar, nameClass, officialPpCompact, playerLink, ppText, officialPp, isInactiveOnOsu, isInactive, isLegend, legendTag, inactiveTag, rowOf, statusTag, type Players } from '../ui/players.ts';
 
 export type Cat = 'c' | 'u' | 'r';
 /** The boards this view draws, by their address. */
@@ -169,6 +169,52 @@ function boardTable(ctx: Ctx, core: CorePack, state: State, shown: Uint8Array, l
   return dataTable(label, head, boardBody(ctx, core, state, shown, 0, upTo), shown.includes(1) ? '' : 'hidden');
 }
 
+/** A board's pp for a player, as a number: official pp on the Ranked board. */
+const boardPp = (players: Players, cat: Cat, row: number): number => (cat === 'c' ? players.cv : cat === 'u' ? players.ul : players.pp)[row] / 100;
+
+/**
+ * The podium, the page's panel: the board's first three, the leader the biggest. The table under it is the whole
+ * board, these three included, so a filter still finds them. A board of fewer than three has none.
+ */
+function podium(ctx: Ctx, core: CorePack, cat: Cat, board: string): Safe | '' {
+  const players = core.players;
+  const rows = boardRows(core, cat);
+  if (rows.length < 3) return '';
+  return html`<section class="glazed" aria-label="${ctx.t('The top three: {board}', { board })}">
+    <div class="frieze" aria-hidden="true"></div>
+    <div class="podium">${[0, 1, 2].map(i => {
+      const row = rows[i];
+      return html`<a class="pod" href="/player/${players.id[row]}">
+        <span class="pod-rank">${i + 1}<span class="sr-only">.</span></span>
+        ${avatar(ctx, players, row, i ? 'avatar-md' : 'avatar-lg')}
+        <span class="pod-text"><span class="pod-name ${nameClass(ctx, players, row)}">${players.name.at(row)}</span>
+          <span class="pod-pp">${cat === 'r' ? officialPpCompact(ctx, players, row) : ppText(ctx, boardPp(players, cat, row))}</span></span>
+      </a>`;
+    })}</div>
+  </section>`;
+}
+
+/**
+ * Where you stand, signed in and on the board: your place, and how far the players either side of you are. The
+ * question a player opens a leaderboard with, answered before the table.
+ */
+function standing(ctx: Ctx, core: CorePack, cat: Cat, board: string): Safe | '' {
+  const { t, th, fmt } = ctx;
+  const players = core.players;
+  const rows = boardRows(core, cat);
+  const mine = ctx.me === null ? -1 : rowOf(players, ctx.me);
+  const at = mine < 0 ? -1 : rows.indexOf(mine);
+  if (at < 0) return '';
+  const pp = (row: number) => boardPp(players, cat, row);
+  const gap = (n: number) => html`<b>${fmt.pp(Math.abs(n))}pp</b>`;
+  const ahead = at > 0 ? rows[at - 1] : -1, behind = at + 1 < rows.length ? rows[at + 1] : -1;
+  return html`<p class="standing">
+    <span>${th('{place} on {board}, with {pp}pp.', { place: html`<b>${t('You’re #{rank}', { rank: fmt.num(at + 1) })}</b>`, board, pp: fmt.pp(pp(mine)) })}</span>
+    <span>${ahead >= 0 ? th('{gap} behind {name}.', { gap: gap(pp(ahead) - pp(mine)), name: players.name.at(ahead) }) : t('Nobody is ahead of you.')}</span>
+    ${behind >= 0 ? html`<span>${th('{gap} ahead of {name}.', { gap: gap(pp(mine) - pp(behind)), name: players.name.at(behind) })}</span>` : ''}
+  </p>`;
+}
+
 /** The checkbox for inactive players: its label, or '' on a Ranked board where nobody is inactive on osu!. */
 function legendsLabel(ctx: Ctx, core: CorePack, cat: Cat): string {
   return cat !== 'r' ? ctx.t('Show inactive players') : hasInactiveOnOsu(core.players) ? ctx.t('Show players inactive on osu!') : '';
@@ -217,7 +263,9 @@ export function render(ctx: Ctx, core: CorePack, state: State, upTo = Infinity):
   const catLabel = { c: t('Converts'), u: t('Loved & Unranked'), r: t('Ranked') }[cat];
 
   return html`${head(ctx, state.slug)}
-    <p class="muted">${intro}</p>
+    ${podium(ctx, core, cat, names[state.slug].board)}
+    ${standing(ctx, core, cat, catLabel)}
+    <p class="muted board-intro">${intro}</p>
     <div class="toolbar">
       ${state.slug === 'ranked' ? rankedSwitch(ctx, null, null) : ''}
       <input class="input" type="search" id="filter" placeholder="${t('Search players…')}" aria-label="${t('Search this leaderboard')}" value="${state.q}">

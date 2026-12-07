@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Stylesheets: a .css file, or a module whose String.raw`…` template holds the CSS. */
-const STYLES = ['assets/css/site.css', 'assets/css/ambience.css', 'web/src/ui/top10-style.ts'];
+const STYLES = ['assets/css/site.css', 'assets/css/ambience.css', 'assets/css/tile.css', 'web/src/ui/top10-style.ts'];
 /** Folders whose code writes markup or the text the site shows. */
 const MARKUP = ['web/src/views', 'web/src/ui', 'web/src/client', 'web/src/app.ts', 'assets/js/pages', 'assets/js/core', 'assets/js/app.js', 'index.html'];
 
@@ -82,8 +82,8 @@ function* rules(css) {
 const withoutUrls = value => value.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, 'url()');
 const FS_OK = /^(var\(--fs-[\w]+\)|inherit|clamp\(.*\)|max\(var\(--fs-[\w]+\), ?[\d.]+em\)|[\d.]+em)$/;
 const RADIUS_PART = /^(0|[12]px|50%|inherit|var\(--r(?:-sm|-xs)?\))$/;
-const SHADOW_OK = /^(none|var\(--shadow-float\)|(inset )?-?\d+(px)? -?\d+(px)? 0( 0)? var\(--[\w-]+\)|0 0 0 \dpx (var\(--[\w-]+\)|color-mix\(.*\)))$/;
-const FAMILY_OK = /^(var\(--(font|display|mono)\)|inherit|'Unbounded', var\(--display\))$/;
+const SHADOW_OK = /^(none|var\(--shadow-float\)|(inset )?-?\d+(px)? -?\d+(px)? 0( 0)? var\(--[\w-]+\)|(inset )?0 0 0 \dpx (var\(--[\w-]+\)|color-mix\(.*\)))$/;
+const FAMILY_OK = /^(var\(--(font|display|mono|figure)\)|inherit|'Unbounded', var\(--display\))$/;
 
 /** The size in a `font:` shorthand: the token before "/line-height family", or before the family. */
 function shorthandSize(value) {
@@ -97,7 +97,8 @@ function checkStyles(file, out) {
 
   // Colours live in :root (§2).
   for (const { selector, decls, line } of rules(css)) {
-    const inRoot = selector === ':root';
+    // A theme's own tokens are a second :root block (tile.css).
+    const inRoot = selector === ':root' || /^:root\[data-theme='[a-z]+'\]$/.test(selector);
     for (const [prop, raw] of decls) {
       const value = withoutUrls(raw);
       if (!inRoot && !prop.startsWith('--') && /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i.test(value)) add('colour', selector, line, `${prop}: ${raw.slice(0, 60)} — a colour outside :root (§2): give it a token`);
@@ -108,7 +109,7 @@ function checkStyles(file, out) {
         const size = shorthandSize(value);
         if (size && !FS_OK.test(size)) add('font-size', selector, line, `font: ${value} — its size is off the type scale (§3)`);
       }
-      if (prop === 'font-family' && !FAMILY_OK.test(value)) add('font-family', selector, line, `font-family: ${value} — a family outside --font, --display and --mono (§3)`);
+      if (prop === 'font-family' && !FAMILY_OK.test(value)) add('font-family', selector, line, `font-family: ${value} — a family outside --font, --display, --figure and --mono (§3)`);
       if (prop === 'text-transform' && /uppercase/.test(value)) add('uppercase', selector, line, 'text-transform: uppercase — sentence case everywhere (§3)');
       if (prop === 'letter-spacing' && /^\.?\d/.test(value) && parseFloat(value.replace(/^\./, '0.')) > 0) add('letter-spacing', selector, line, `letter-spacing: ${value} — no letter-spaced labels (§3)`);
       if (prop === 'font-style' && /italic/.test(value)) add('italic', selector, line, 'font-style: italic — only the event quip is italic (§3)');

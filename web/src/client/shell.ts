@@ -5,7 +5,7 @@
 export { CONFIG } from './config.ts';
 export { lang, htmlLang, setLang } from './i18n.ts';
 export { store, clientCtx } from './boot.ts';
-export { here, go, setTitle, enhanceTables, openSearch } from './ui.ts';
+export { here, go, setTitle, enhanceTables, openSearch, themeSetting, showTheme, setTheme } from './ui.ts';
 export { startTips, checkOldUi } from './tips.ts';
 export { startTracking, trackView, trackError } from './track.ts';
 export { startFun } from './fun.ts';

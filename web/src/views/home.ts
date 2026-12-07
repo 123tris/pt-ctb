@@ -1,4 +1,4 @@
-// The home page (/), as assets/js/pages/home.js draws it, from two files: the core pack (every player, for the boards,
+// The home page (/), from two files: the core pack (every player, for the boards,
 // the Dan ladder and names) and the engine's home.json, which has just what the page shows of the rest. The old page
 // gathers that from five files: activity, challenges, records, bounties and meta.json, about 59 KB brotli; home.json is
 // about 2 KB.
@@ -7,7 +7,7 @@ import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { DAN_STAGES, M, THRONE_PLAYER } from '../kernel/model.ts';
-import { avatar, isInactiveOnOsu, isLegend, nameClass, officialPpCompact, playerLinkId, rowOf, tipTag, type Players } from '../ui/players.ts';
+import { avatar, isInactiveOnOsu, isLegend, nameClass, officialPpCompact, playerLinkId, playerName, rowOf, tipTag, type Players } from '../ui/players.ts';
 import { cover, mapLabel, mapText, setCover, starsBadge, type MapMeta } from '../ui/maps.ts';
 import { catLabel, type Cat } from '../ui/scores.ts';
 import { eventItem, danName, type ActivityEvent } from '../ui/events.ts';
@@ -74,56 +74,116 @@ function ladderCaption(ctx: Ctx, counts: number[]): Safe | string {
   const climbed = !next ? t('Portugal has climbed to the {stage}.', { stage })
     : next === 'Shin' ? t('Portugal has climbed to the {stage}; Shin is still waiting.', { stage })
     : t('Portugal has climbed to the {stage}; {next} to Shin are still waiting.', { stage, next });
-  return html`<b>${t('The Dan course, since 2018.')}</b> ${climbed}
+  return html`${climbed}
     <span lang="pt-PT" title="${t('Still plenty of soup to eat: lots of growing to do')}">Ainda há muita sopa para comer.</span>`;
 }
 
+/** The share cleared, as the panel's figure says it: one decimal, and never 100 while a map is left. */
+const share = (goal: Goal) => (goal.cleared >= goal.total ? 100 : Math.min(99.9, Math.round((goal.cleared / goal.total) * 1000) / 10));
+
 /**
- * The hero's second band, under the Dan ladder and in its shape: the share of ranked maps cleared as a figure on a thin
- * meter, then a caption with a bold lead-in. Data from before the goal has none (it hides).
+ * The panel's side column. Signed in and on the site: your part, from the core pack (your place on the ranked board,
+ * the ranked maps on your board, the #1s you hold), and the page's one action. Otherwise what the site is, with the
+ * way in.
  */
-function goalBand(ctx: Ctx, goal: Goal | null): Safe | '' {
+function heroSide(ctx: Ctx, { core, home, invite, signIn }: Data, mine: number): Safe {
   const { t, fmt } = ctx;
-  if (!goal?.total) return '';
-  const pct = (goal.cleared / goal.total) * 100;
-  const left = goal.total - goal.cleared;
-  const counts = { cleared: fmt.num(goal.cleared), total: fmt.num(goal.total) };
-  const label = t('{pct}% of ranked osu!catch maps cleared in Portugal: {cleared} of {total}', { pct: fmt.num(pct, 1), ...counts });
-  return html`<div class="hero-goal">
-    <a class="goal-line" href="/challenges/completion" aria-label="${label}">
-      <span class="goal-pct">${fmt.num(pct, 1)}%</span>
-      <span class="goal-bar" aria-hidden="true" style="--done:${pct.toFixed(2)}%"><span></span></span>
-    </a>
-    <p class="hero-caption"><b>${t('Every ranked map, together.')}</b> ${goal.players
-      ? t('{cleared} of {total} ranked osu!catch maps cleared by {players};', { ...counts, players: fmt.plural(goal.players, 'player') })
-      : t('{cleared} of {total} ranked osu!catch maps cleared;', counts)} ${left ? t('{n} to go.', { n: fmt.num(left) }) : t('nothing left.')}
-      <a href="/challenges/completion">${t('See what’s left')}</a></p>
+  const players = core.players;
+  if (mine >= 0) {
+    const firsts = players.firstsC[mine] + players.firstsU[mine] + players.firstsR[mine];
+    return html`<div class="hero-side">
+      <p class="panel-label">${avatar(ctx, players, mine, 'avatar-sm')} ${t('Your part, {name}', { name: players.name.at(mine) })}</p>
+      <dl>
+        ${players.rankR[mine] ? html`<dt>#${fmt.num(players.rankR[mine])}</dt><dd>${t('on the ranked board')}</dd>` : ''}
+        <dt>${fmt.num(players.countR[mine])}</dt><dd>${t('ranked maps on your board')}</dd>
+        <dt>${fmt.num(firsts)}</dt><dd>${t('#1s you hold')}</dd>
+      </dl>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="/challenges/completion">${t('Pick a map to clear')}</a>
+        <a href="/player/${ctx.me}">${t('Your profile')}</a>
+      </div>
+    </div>`;
+  }
+  return html`<div class="hero-side">
+    <p class="panel-label">${t('Portugal’s osu!catch community')}</p>
+    <p class="hero-about">${t('Leaderboards, the Dan course and weekly challenges, from everything the PT-CTB Discord’s bot tracks: {scores} scores by {players} players on {maps} maps.',
+      { scores: fmt.num(home.totals.scores), players: fmt.num(home.totals.players), maps: fmt.num(home.totals.maps) })}</p>
+    <div class="hero-actions">
+      ${invite ? html`<a class="btn btn-primary" href="${invite}" target="_blank" rel="noopener">${t('Join the Discord')}</a>` : ''}
+      <a href="/join">${t('How to join')}</a>
+      ${signIn ? html`<button type="button" class="link-button" data-signin>${t('Sign in with osu!')}</button>`
+        : html`<button type="button" class="link-button" data-find>${t('Find yourself')}</button>`}
+    </div>
   </div>`;
 }
 
-/** "Still to clear", under the map of the week: the easiest maps nobody has passed, and the newest first clear. */
-function goalNext(ctx: Ctx, goal: Goal | null, players: Players): Safe | '' {
+/**
+ * The page's panel, its one loud thing: the share of ranked maps cleared as the heading's figure, your part in it
+ * beside it, and the wall under them, which the entry draws once completion.json is in (the home page's own data has
+ * the totals but not every map). Until then, and without it, the space under the figure holds the goal's meter.
+ * Data from before the goal has none: the page's heading and the way in, as every other page opens.
+ */
+function hero(ctx: Ctx, data: Data, mine: number): Safe {
+  const { t, th, tn, fmt } = ctx;
+  const goal = data.home.completion;
+  if (!goal?.total) {
+    return html`<header class="page-head home-head">
+      <h1>${th('Portugal’s {catch} community', { catch: html`<em>osu!catch</em>` })}</h1>
+      ${heroSide(ctx, data, mine)}
+    </header>`;
+  }
+  const left = goal.total - goal.cleared;
+  const latest = goal.latest;
+  const done = ((goal.cleared / goal.total) * 100).toFixed(2);
+  return html`<section class="glazed home-hero" aria-labelledby="hero-h">
+    <div class="frieze" aria-hidden="true"></div>
+    <div class="glazed-in">
+      <div class="hero-top">
+        <h1 class="hero-h" id="hero-h">
+          <span class="fig">${fmt.num(share(goal), 1)}<small>%</small></span>
+          <span class="hero-line">${t('of ranked osu!catch is cleared in Portugal.')} ${left ? tn(left, '{n} map to go.', '{n} maps to go.') : t('Nothing left.')}</span>
+        </h1>
+        ${heroSide(ctx, data, mine)}
+      </div>
+      <div class="wall" id="home-wall"><a class="goal-bar" href="/challenges/completion" aria-hidden="true" tabindex="-1" style="--done:${done}%"><span></span></a></div>
+      <p class="wall-key">
+        <span><span class="wall-swatch is-on"></span>${t('{n} passed by someone in Portugal', { n: fmt.num(goal.cleared) })}</span>
+        ${left ? html`<span><span class="wall-swatch is-off"></span>${t('{n} nobody has passed yet.', { n: fmt.num(left) })} <a href="/challenges/completion">${t('See what’s left')}</a></span>` : ''}
+        ${latest ? html`<span>${th('Latest: {map}, by {player}, {ago}.', {
+          map: html`<a href="/map/${latest[0]}">${mapLabel(ctx, latest[0], goal.maps?.[latest[0]])}</a>`,
+          player: playerName(data.core.players, latest[1]),
+          ago: latest[2] ? html`<span title="${fmt.date(latest[2])}">${fmt.ago(latest[2])}</span>` : t('some time ago'),
+        })}</span>` : ''}
+      </p>
+    </div>
+  </section>`;
+}
+
+/**
+ * "Still to clear": the easiest ranked maps nobody has passed, each a card you can open. What to do next, straight
+ * under the panel that says how much is left.
+ */
+function goalNext(ctx: Ctx, goal: Goal | null): Safe | '' {
   const { t, fmt } = ctx;
   if (!goal?.next?.length) return '';
   const left = goal.total - goal.cleared;
-  const latest = goal.latest;
-  return html`<section class="goal-next">
+  return html`<section class="section">
     <div class="section-head"><h2>${t('Still to clear')}</h2><a href="/challenges/completion?sort=easy">${t('See all {n}', { n: fmt.num(left) })}</a></div>
-    <p class="muted small">${t('The easiest ranked maps nobody in Portugal has passed yet.')}</p>
-    ${goal.next.map(([id, set, version, stars]) => {
+    <p class="section-note">${t('The easiest ranked maps nobody in Portugal has passed yet.')}</p>
+    <div class="mapcards">${goal.next.map(([id, set, version, stars, rankedDay, plays, length]) => {
       const named = goal.sets?.[set];
       const title = named ? `${named[0]} - ${named[1]}` : t('Map #{id}', { id });
-      return html`<a class="map goal-map" href="/map/${id}">
-        ${setCover(set)}
-        <span class="map-text">
+      return html`<a class="mapcard" href="/map/${id}">
+        ${setCover(set, 'card', 'mapcard-cover')}
+        <span class="mapcard-body">
           <span class="map-title" title="${title}">${title}</span>
-          <span class="map-sub">${starsBadge(ctx, stars)} [${version}]</span>
+          <span class="map-sub">[${version}]</span>
+          <span class="mapcard-meta">${starsBadge(ctx, stars)}${typeof length === 'number' && length ? html`<span>${fmt.duration(length)}</span>` : ''}${typeof rankedDay === 'number' && rankedDay
+            ? html`<span>${t('Ranked {date}', { date: fmt.monthYear(rankedDay * 86400) })}</span>` : ''}${typeof plays === 'number'
+            ? html`<span>${t('{plays} on osu!', { plays: fmt.plural(plays, 'play') })}</span>` : ''}</span>
         </span>
       </a>`;
-    })}
-    ${latest ? html`<div class="week-top"><span class="faint small">${t('Latest clear')}</span> ${playerLinkId(ctx, players, latest[1], 'avatar-sm')}
-      ${latest[2] ? html`<span class="muted small" title="${fmt.date(latest[2])}">${fmt.ago(latest[2])}</span>` : ''}
-      <a class="dim-link" href="/map/${latest[0]}">${mapLabel(ctx, latest[0], goal.maps?.[latest[0]])}</a></div>` : ''}
+    })}</div>
   </section>`;
 }
 
@@ -211,7 +271,12 @@ function inactiveTagPlain(ctx: Ctx, players: Players, row: number): Safe {
 /** December's greeting, in the visitor's month. */
 const isChristmas = (ctx: Ctx) => new Date(ctx.now() * 1000).getMonth() === 11;
 
-export function render(ctx: Ctx, { core, home, invite, signIn }: Data): Safe {
+/**
+ * The page, loudest first: the panel (how much of ranked osu!catch is cleared, and your part), what to clear next, this
+ * week beside what's been happening, the three boards, the Dan course, and the community's own story last.
+ */
+export function render(ctx: Ctx, data: Data): Safe {
+  const { core, home } = data;
   const { t, th, fmt } = ctx;
   const players = core.players;
   const mine = ctx.me === null ? -1 : rowOf(players, ctx.me);
@@ -223,61 +288,53 @@ export function render(ctx: Ctx, { core, home, invite, signIn }: Data): Safe {
   const counts = passCounts(players);
 
   return html`
-    <header class="page-head home-head">
-      <h1>${th('Portugal’s {catch} community', { catch: html`<em>osu!catch</em>` })}</h1>
-      <p>${t('Leaderboards, the Dan course and weekly challenges, from everything the PT-CTB Discord’s bot tracks: {scores} scores by {players} players on {maps} maps.',
-        { scores: fmt.num(home.totals.scores), players: fmt.num(home.totals.players), maps: fmt.num(home.totals.maps) })}</p>
-      <div class="hero-actions">
-        ${invite ? html`<a class="btn btn-primary" href="${invite}" target="_blank" rel="noopener">${t('Join the Discord')}</a>` : ''}
-        <a href="/join">${t('How to join')}</a>
-        ${mine >= 0 ? html`<a href="/player/${ctx.me}">${t('Your profile')}</a>` : signIn ? html`<button type="button" class="link-button" data-signin>${t('Sign in with osu!')}</button>`
-          : html`<button type="button" class="link-button" data-find>${t('Find yourself')}</button>`}
-      </div>
-    </header>
-    <div class="hero-ladder">
-      ${ladderBand(ctx, counts, { mine: mine >= 0 ? highestDan(players, mine) : -1 })}
-      <p class="hero-caption">${ladderCaption(ctx, counts)} <a href="/challenges/dan">${t('Open the Dan course')}</a></p>
-      ${goalBand(ctx, home.completion)}
-    </div>
+    ${hero(ctx, data, mine)}
 
     ${isChristmas(ctx) ? html`<p class="mt-4 notice">${th('{greeting}, you lot. Play less, eat more. 🎅', { greeting: html`<span lang="pt-PT">Feliz Natal</span>` })}</p>` : ''}
 
-    ${boss >= 0 && bossHeld ? html`<a class="throne-strip card-link" href="/records?at=throne">
-      ${avatar(ctx, players, boss, 'avatar-md')}
-      <span><b>${t('{name} still holds {n} #1s.', { name: players.name.at(boss), n: fmt.num(bossHeld) })}</b> <span class="muted">${t('Snipe him. He keeps asking.')}</span></span>
-      <span class="throne-go">${t('Dethrone Tris')}</span>
-    </a>` : ''}
+    ${goalNext(ctx, home.completion)}
+
+    <div class="section home-cols">
+      <section>
+        <div class="section-head"><h2>${t('Map of the week')}</h2><a href="/challenges/week">${t('Challenges')}</a></div>
+        ${week && weekText ? html`<a class="week-card" href="/map/${week.map}">
+          ${cover(weekMeta, 'cover', 'week-cover')}
+          <span class="week-title map-title">${weekText.title}</span>
+          <span class="map-sub">${starsBadge(ctx, weekMeta?.[M.STARS])} ${weekText.sub}</span>
+          <span class="week-count">${t('{plays} this week · {players} in total. Ends {when}.', { plays: fmt.plural(week.plays, 'play'), players: fmt.plural(week.players, 'player'), when: fmt.ago(week.end) })}</span>
+        </a>` : html`<div class="empty">${t('No map of the week yet.')}</div>`}
+        ${weeklySummary(ctx, home.weekly, home.maps, players)}
+        ${hillSummary(ctx, home.hill, players)}
+      </section>
+      <section>
+        <div class="section-head"><h2>${t('Recent activity')}</h2><a href="/activity">${t('See all')}</a></div>
+        <div class="feed feed-open">${home.events.map(e => eventItem(ctx, e, players, home.maps))}</div>
+        ${bountySummary(ctx, home.bounties)}
+      </section>
+    </div>
 
     <section class="section">
       <div class="section-head"><h2>${t('Portugal’s best')}</h2><a href="/rankings">${t('All leaderboards')}</a></div>
-      <div class="grid grid-3">
+      <div class="grid grid-3 home-boards">
         ${miniBoard(ctx, players, 'cv', 'c')}
         ${miniBoard(ctx, players, 'ul', 'u')}
         ${miniBoard(ctx, players, 'pp', 'r')}
       </div>
     </section>
 
-    <section class="section grid grid-2">
-      <div>
-        <div class="section-head"><h2>${t('Map of the week')}</h2><a href="/challenges/week">${t('Challenges')}</a></div>
-        ${week && weekText ? html`<a class="card-flush card card-link" href="/map/${week.map}">
-          ${cover(weekMeta, 'cover', 'week-cover')}
-          <div class="card-body">
-            <div class="text-lg map-title">${weekText.title}</div>
-            <div class="map-sub">${starsBadge(ctx, weekMeta?.[M.STARS])} ${weekText.sub}</div>
-            <p class="m-0 mt-2 small muted">${t('{plays} this week · {players} in total. Ends {when}.', { plays: fmt.plural(week.plays, 'play'), players: fmt.plural(week.players, 'player'), when: fmt.ago(week.end) })}</p>
-          </div>
-        </a>` : html`<div class="empty">${t('No map of the week yet.')}</div>`}
-        ${weeklySummary(ctx, home.weekly, home.maps, players)}
-        ${goalNext(ctx, home.completion, players)}
-      </div>
-      <div>
-        <div class="section-head"><h2>${t('Recent activity')}</h2><a href="/activity">${t('See all')}</a></div>
-        <div class="feed feed-open">${home.events.map(e => eventItem(ctx, e, players, home.maps))}</div>
-        ${hillSummary(ctx, home.hill, players)}
-        ${bountySummary(ctx, home.bounties)}
+    <section class="section">
+      <div class="section-head"><h2>${t('The Dan course')}</h2><a href="/challenges/dan">${t('Open the Dan course')}</a></div>
+      <div class="hero-ladder">
+        ${ladderBand(ctx, counts, { mine: mine >= 0 ? highestDan(players, mine) : -1 })}
+        <p class="hero-caption">${ladderCaption(ctx, counts)}</p>
       </div>
     </section>
+
+    ${boss >= 0 && bossHeld ? html`<a class="throne-strip card-link" href="/records?at=throne">
+      ${avatar(ctx, players, boss, 'avatar-md')}
+      <span><b>${t('{name} still holds {n} #1s.', { name: players.name.at(boss), n: fmt.num(bossHeld) })}</b> <span class="muted">${t('Snipe him. He keeps asking.')}</span></span>
+      <span class="throne-go">${t('Dethrone Tris')}</span>
+    </a>` : ''}
 
     <section class="section">
       <div class="section-head"><h2>${t('Since 2018')}</h2><a href="/team">${t('Team Portugal')}</a></div>

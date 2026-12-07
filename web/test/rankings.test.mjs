@@ -72,6 +72,47 @@ test('the three boards: every player in the board’s order, as players.json ran
   assert.deepEqual(rowsOf(ranked).map(r => r.name), official.map(p => p.name.toLowerCase()));
 });
 
+test('the podium and where you stand: the board’s first three, and the signed-in visitor’s place with the gaps either side', { skip }, () => {
+  const bytes = fs.readFileSync(path.join(dir, 'packs', 'core.ptcb'));
+  const core = readCore(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  const players = JSON.parse(fs.readFileSync(path.join(dir, 'players.json'), 'utf8'));
+  const ctx = ctxFor('en', core.info.generatedAt[0]);
+  const hundredths = v => Math.round((v ?? 0) * 100);
+  const standingOf = page => page.match(/<p class="standing">([\s\S]*?)<\/p>/)?.[1].replace(/\s*\n\s*/g, '') ?? null;
+  for (const [slug, cat, key, board] of [['converts', 'c', 'cv', 'Converts'], ['loved', 'u', 'ul', 'Loved']]) {
+    const ranked = players.filter(p => p.rank[cat]).sort((a, b) => a.rank[cat] - b.rank[cat]);
+    const page = String(render(ctx, core, readState(slug, {})));
+    // The first three, the leader's picture the biggest, each linked to their profile and still in the table under it.
+    const pods = [...page.matchAll(/<a class="pod" href="\/player\/(\d+)">\s*<span class="pod-rank">(\d)<span class="sr-only">\.<\/span><\/span>\s*<img class="avatar (avatar-\w+)"/g)];
+    assert.deepEqual(pods.map(m => [Number(m[1]), Number(m[2]), m[3]]), ranked.slice(0, 3).map((p, i) => [p.id, i + 1, i ? 'avatar-md' : 'avatar-lg']), slug);
+    assert.match(page, new RegExp(`<section class="glazed" aria-label="The top three: ${board}[^"]*">\\s*<div class="frieze" aria-hidden="true"></div>\\s*<div class="podium">`));
+    assert.ok(page.indexOf('<div class="podium">') < page.indexOf('<table'), `${slug}: before the table`);
+    assert.deepEqual(rowsOf(page).slice(0, 3).map(r => r.name), ranked.slice(0, 3).map(p => p.name.toLowerCase()), slug);
+    // Signed out, or signed in off the board: no standing.
+    assert.equal(standingOf(page), null);
+    assert.equal(standingOf(String(render({ ...ctx, me: 1 }, core, readState(slug, {})))), null);
+
+    // Signed in, fifth: the place and the board's pp, then the gap to fourth and the lead over sixth.
+    const gap = (a, b) => `<b>${ctx.fmt.pp(Math.abs(hundredths(a[key]) / 100 - hundredths(b[key]) / 100))}pp</b>`;
+    const [fourth, fifth, sixth] = ranked.slice(3, 6);
+    const mine = standingOf(String(render({ ...ctx, me: fifth.id }, core, readState(slug, {}))));
+    assert.ok(mine.startsWith(`<span><b>You’re #5</b> on ${board}`), `${slug}: ${mine}`);
+    assert.ok(mine.includes(`, with ${ctx.fmt.pp(hundredths(fifth[key]) / 100)}pp.</span><span>${gap(fourth, fifth)} behind `), `${slug}: ${mine}`);
+    assert.ok(mine.includes(`</span><span>${gap(fifth, sixth)} ahead of `), `${slug}: ${mine}`);
+    // The leader has nobody ahead; the last has nobody behind.
+    const top = standingOf(String(render({ ...ctx, me: ranked[0].id }, core, readState(slug, {}))));
+    assert.ok(top.includes(`<span>Nobody is ahead of you.</span><span>${gap(ranked[0], ranked[1])} ahead of `), `${slug}: ${top}`);
+    const last = standingOf(String(render({ ...ctx, me: ranked.at(-1).id }, core, readState(slug, {}))));
+    assert.ok(last.startsWith(`<span><b>You’re #${ctx.fmt.num(ranked.length)}</b>`) && !last.includes(' ahead of '), `${slug}: ${last}`);
+  }
+  // In Portuguese.
+  const pt = ctxFor('pt', core.info.generatedAt[0]);
+  const me = players.find(p => p.rank.c === 5).id;
+  const page = String(render({ ...pt, me }, core, readState('converts', {})));
+  assert.ok(page.includes(`aria-label="${PT['The top three: {board}'].replace('{board}', PT['Converts leaderboard'])}"`));
+  assert.ok(standingOf(page).startsWith(`<span><b>${PT['You’re #{rank}'].replace('{rank}', '5')}</b>`));
+});
+
 test('the filter and the inactive players: rows hidden in the first paint, the count, and the empty state', { skip }, () => {
   const bytes = fs.readFileSync(path.join(dir, 'packs', 'core.ptcb'));
   const core = readCore(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));

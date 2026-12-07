@@ -52,6 +52,27 @@
   --input-border: #806e73;    /* 3.6:1 against the page, so a text field's edge is visible (WCAG 1.4.11) */
   --red-bg: #3e1e1f;
 
+  /* The accent's three other jobs, named apart so a theme can give each its own colour (tile.css does). Here they are
+     all rosa: a link, you (your row, your marker), and a small control that's pressed or chosen. */
+  --link: var(--accent);
+  --you: var(--accent);
+  --you-bg: var(--accent-bg);
+  --on-bg: var(--accent-bg);
+  --on-line: var(--accent-line);
+  --on-ink: var(--accent);
+  --accent-edge: var(--accent);   /* the main button's lower edge: only Tile's buttons have thickness */
+
+  /* The panel (.glazed): a page's one loud thing. Here a card; in Tile, a glazed tile with cobalt ink. */
+  --panel: var(--surface);
+  --panel-line: var(--border);
+  --fig-ink: var(--text);         /* the panel's big figure */
+  --wall-on: var(--accent);       /* the completion wall: a cleared map, its second tone, and a gap */
+  --wall-on-2: var(--accent-hover);
+  --wall-off: var(--border-strong);
+  --pod-1: var(--gold);           /* the podium's numerals: gold, silver, bronze here; all cobalt in Tile */
+  --pod-2: var(--silver);
+  --pod-3: var(--bronze);
+
   --cat-c: #73c5e8;   /* converts: azulejo blue */
   --cat-u: #ff66ab;   /* loved & unranked: osu!'s loved pink */
   --cat-r: #70cd8f;   /* ranked: the flag's green, lifted for a dark page */
@@ -105,6 +126,7 @@
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;           /* text and every number */
   --display: 'Josefin Sans', 'Inter', system-ui, sans-serif;                          /* headings and the brand */
   --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --figure: var(--font);          /* the figures that lead (a rank, a share): the text face here, the display face in Tile */
 
   /* Type scale (16px root): 12 · 13 · 15 · 17 · 20 · 26 · 36 · 48. Nothing smaller, nothing in between. */
   --fs-xs: .75rem;
@@ -130,7 +152,7 @@ body {
   -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
 }
 img { max-width: 100%; }
-a { color: var(--accent); text-decoration: none; }
+a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 h1, h2, h3, h4 { line-height: 1.15; margin: 0 0 .6em; font-weight: 700; }
 h1 { font: 700 clamp(1.875rem, 4vw, 2.5rem)/1.1 var(--display); letter-spacing: -.005em; }
@@ -152,6 +174,8 @@ button, input, select { font: inherit; color: inherit; }
 .brand { display: flex; flex: none; align-items: center; gap: var(--sp-2); color: var(--text); font: 700 var(--fs-xl)/1 var(--display); letter-spacing: .02em; white-space: nowrap; padding-top: 3px; }
 .brand:hover { text-decoration: none; }
 .brand img { display: block; }
+/* Each theme has its own logo (index.html holds both; tile.css swaps them). */
+.brand .logo-tile { display: none; }
 .nav { display: flex; align-items: stretch; gap: 0; margin-left: auto; }
 /* Categories (index.html): the name links to the most-used page; its menu of the rest drops down under the bar on
    hover (after a short pause, so sweeping across the bar doesn't flash every menu) or when a keyboard focus is inside. */
@@ -342,7 +366,7 @@ html[data-motion='reduce'] .nav-toggle span { transition: none; }
   background: none; cursor: pointer;
 }
 .you-btn .avatar { width: 28px; height: 28px; box-shadow: 0 0 0 2px var(--border-strong); transition: box-shadow .12s; }
-.you-btn:hover .avatar, .you-btn[aria-expanded='true'] .avatar { box-shadow: 0 0 0 2px var(--accent); }
+.you-btn:hover .avatar, .you-btn[aria-expanded='true'] .avatar { box-shadow: 0 0 0 2px var(--you); }
 .you-menu {
   position: absolute; top: calc(100% - 2px); right: 0; z-index: 56; width: 240px; padding: var(--sp-2) 0;
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r);
@@ -392,7 +416,7 @@ html[data-motion='reduce'] .nav-toggle span { transition: none; }
   background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap;
   cursor: pointer; transition: border-color .12s, color .12s;
 }
-.you-signin:hover { border-color: var(--accent); color: var(--accent); }
+.you-signin:hover { border-color: var(--link); color: var(--link); }
 .you-signin:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Development builds (tools/build-site.mjs sets <html data-env="dev"> on every branch but main): a gold line along
@@ -415,6 +439,17 @@ main#content { min-height: 100vh; }
 .footer-inner { max-width: var(--page); margin: 0 auto; padding: var(--sp-6) var(--sp-4) var(--sp-8); }
 .footer p { margin: 0 0 var(--sp-1); }
 .footer-dim { color: var(--text-faint); }
+/* The theme switch (index.html, app.ts wireTheme): two words, the current one marked as the language switch marks its. */
+.footer .footer-theme { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-3) 0; }
+.footer-theme[hidden] { display: none; }
+.theme-pick { display: inline-flex; gap: var(--sp-1); }
+.theme-pick button {
+  height: 30px; padding: 0 var(--sp-2); border: 0; border-bottom: 2px solid transparent; background: none;
+  color: var(--text-dim); font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+}
+.theme-pick button:hover { color: var(--text); }
+.theme-pick button[aria-pressed='true'] { color: var(--text); border-bottom-color: var(--accent); }
+@media (pointer: coarse) { .theme-pick button { min-height: 44px; min-width: 44px; } }
 
 .page-head { margin-bottom: var(--sp-8); }
 .page-head p { color: var(--text-dim); max-width: 70ch; margin-top: var(--sp-3); }
@@ -489,8 +524,8 @@ h1[tabindex='-1']:focus { outline: none; }
 .btn-discord { background: var(--discord); border-color: var(--discord); color: var(--discord-ink); }
 .btn-discord:hover { background: var(--discord-hover); border-color: var(--discord-hover); }
 .btn-small { height: 30px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
-.btn-on { border-color: var(--accent-line); background: var(--accent-bg); color: var(--accent); }
-.btn-on:hover { background: var(--accent-bg); border-color: var(--accent); }
+.btn-on { border-color: var(--on-line); background: var(--on-bg); color: var(--on-ink); }
+.btn-on:hover { background: var(--on-bg); border-color: var(--on-ink); }
 .btn[disabled], .btn[aria-disabled='true'] { opacity: .45; cursor: default; }
 .btn[disabled]:hover { background: var(--surface-2); }
 /* Off limits but keeping the focus (the snipe shield while the bot hasn't answered): no hover, and taps go nowhere. */
@@ -524,7 +559,7 @@ input[type='checkbox'] { accent-color: var(--accent); width: 15px; height: 15px;
   font-weight: 500; font-size: var(--fs-sm); cursor: pointer;
 }
 .chip:hover { color: var(--text); border-color: var(--border-strong); text-decoration: none; }
-.chip.active { background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent); }
+.chip.active { background: var(--on-bg); border-color: var(--on-line); color: var(--on-ink); }
 
 /* A min–max slider (the Maps star filter): two range inputs over one track. Only their thumbs are drawn, and they
    ignore the pointer; the whole strip takes presses and drags instead (pages/maps.js), so it is easy to hit. */
@@ -556,7 +591,7 @@ input[type='checkbox'] { accent-color: var(--accent); width: 15px; height: 15px;
 .range input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent); }
 .range-out { min-width: 6.5em; color: var(--text-dim); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .range-out.on { color: var(--text); }
-.range-reset { padding: var(--sp-1) 0; border: 0; background: none; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+.range-reset { padding: var(--sp-1) 0; border: 0; background: none; color: var(--link); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
 .range-reset:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* Phones: the label, readout and reset on one line, the track the full width under them (and a taller strip to hit). */
 @media (max-width: 480px) { .range { --h: 44px; order: 1; flex: 1 1 100%; } }
@@ -583,7 +618,7 @@ h3 .cat { color: var(--text); }
 /* Toggle buttons (Listen, the old client's snipe shield), Settings' choices (radios drawn as these buttons) and switches
    (the snipe shield) show their state: pressed, with a ✓ before a toggle or a choice, and On or Off in a switch's words. */
 .btn[aria-pressed='true'], .choice input:checked + .btn, .btn[role='switch'][aria-checked='true'] {
-  border-color: var(--accent-line); background: var(--accent-bg); color: var(--accent);
+  border-color: var(--on-line); background: var(--on-bg); color: var(--on-ink);
 }
 /* The ✓ is for the eye: "/ ''" keeps it out of the name, which already says pressed or checked (the line before is for
    browsers without that). */
@@ -643,11 +678,11 @@ html[data-motion='reduce'] .preview-btn[aria-busy='true']::before { animation: n
 .player { display: inline-flex; align-items: center; gap: var(--sp-3); color: var(--text); font-weight: 500; min-width: 0; }
 .player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player:has(.avatar-sm) { gap: var(--sp-2); }
-a.player:hover { color: var(--accent); text-decoration: none; }
+a.player:hover { color: var(--link); text-decoration: none; }
 
 .map { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; color: var(--text); }
 a.map:hover { text-decoration: none; }
-a.map:hover .map-title { color: var(--accent); }
+a.map:hover .map-title { color: var(--link); }
 .map-cover { width: 60px; height: 42px; border-radius: var(--r-sm); object-fit: cover; background: var(--surface-3); flex: none; }
 .map-text { min-width: 0; display: grid; gap: 1px; }
 .map-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -666,22 +701,26 @@ a.map:hover .map-title { color: var(--accent); }
 
 /* ---- Tables --------------------------------------------------------------------------------------- */
 
-.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+/* A table is ruled rows on the page's own ground, not a box: its first column starts where the heading above it
+   does and its last ends at the column's edge, so a page of tables reads as one document. Your row and the row a link
+   points at are tinted, so their first and last cells keep a little room inside the tint. */
+.table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
-th, td { padding: var(--sp-2) var(--sp-4); text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-th { font-size: var(--fs-sm); color: var(--text-dim); font-weight: 500; background: var(--bg-2); padding-block: var(--sp-2); }
-tr:last-child td { border-bottom: 0; }
-tbody tr:hover { background: var(--surface-2); }
+th, td { padding: var(--sp-2) var(--sp-3); text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { font-size: var(--fs-sm); color: var(--text-dim); font-weight: 600; padding-block: var(--sp-2); border-bottom-color: var(--border-strong); }
+:is(th, td):first-child { padding-left: 0; }
+:is(th, td):last-child { padding-right: 0; }
+tr:is(.me, .target) > :first-child { padding-left: var(--sp-2); }
+tr:is(.me, .target) > :last-child { padding-right: var(--sp-2); }
+tbody tr:hover { background: var(--surface); }
 td.num, th.num { text-align: right; }
 td.rank { width: 1%; color: var(--text-faint); font-weight: 700; }
 td.wide { white-space: normal; min-width: 260px; max-width: 460px; }
-tr.me, .row.me { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); }
-tr.me:hover, .row.me:hover { background: var(--accent-bg); }
+tr.me, .row.me { background: var(--you-bg); box-shadow: inset 2px 0 0 var(--you); }
+tr.me:hover, .row.me:hover { background: var(--you-bg); }
 /* The row a profile's rank link points at (rankings.js, ?at=): framed, so it still reads beside your own (.me) row. */
 tr.target { outline: 1px solid var(--accent-line); outline-offset: -1px; }
 tr.target:not(.me) { background: var(--surface-2); }
-.table-compact td, .table-compact th { padding: var(--sp-2) var(--sp-3); }
-.card .table-wrap { border-radius: var(--r-sm); }
 @media (max-width: 600px) { th, td { padding: var(--sp-2); } }
 
 /* Data tables are focusable, labelled regions; on phones they keep only rank, player and the key number. */
@@ -715,9 +754,8 @@ tr.target:not(.me) { background: var(--surface-2); }
 .kings-table { table-layout: fixed; }
 .kings-table th:first-child { width: 31%; }
 .kings-table th:last-child { width: 20%; }
-.kings-table tbody th { background: transparent; font-size: var(--fs-md); color: var(--text); }
+.kings-table tbody th { font-size: var(--fs-md); color: var(--text); border-bottom-color: var(--border); }
 .kings-table thead th { white-space: normal; }
-.kings-table tr:last-child th { border-bottom: 0; }
 .king-title { color: var(--gold); white-space: nowrap; }
 .king-tie { display: block; color: var(--text-dim); font-size: var(--fs-sm); font-weight: 400; }
 .king-players { display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -776,8 +814,7 @@ td.hill-king { color: var(--text); font-weight: 700; }
 .hill-kept { table-layout: fixed; }
 .hill-kept .col-slot { width: 5.5rem; }
 @media (max-width: 600px) { .hill-kept .col-slot { width: 4.75rem; } }
-.hill-kept tbody th { background: transparent; color: var(--text); font-weight: 700; }
-.hill-kept tr:last-child th { border-bottom: 0; }
+.hill-kept tbody th { color: var(--text); font-weight: 700; border-bottom-color: var(--border); }
 /* Duels (pages/duels.js, pages/duel.js, core/duels.js): a duel in a list is one row, the two sides with the points
    between them (the winner's name in bold, the loser's dim) and its format and time on the right. An abandoned duel is
    muted and says so in words. A duel's own page leads with the scoreboard: both players either side of the score, the
@@ -805,7 +842,7 @@ td.hill-king { color: var(--text); font-weight: 700; }
 .duel-board-player { display: inline-flex; align-items: center; gap: var(--sp-3); min-width: 0; color: var(--text-dim); font-size: var(--fs-lg); font-weight: 600; }
 .duel-board-side:last-child .duel-board-player { flex-direction: row-reverse; }
 .duel-board-player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.duel-board-player:hover { color: var(--accent); text-decoration: none; }
+.duel-board-player:hover { color: var(--link); text-decoration: none; }
 .duel-board .duel-winner .duel-board-player { color: var(--text); }
 .duel-board-rating { color: var(--text-dim); font-size: var(--fs-sm); white-space: nowrap; }
 .duel-board-rating b { color: var(--text); }
@@ -849,7 +886,7 @@ td.hill-king { color: var(--text); font-weight: 700; }
 .duel-mine-vs b { color: var(--text); }
 .duel-result { min-width: 5.5em; font-weight: 600; color: var(--text-dim); }
 .duel-result-w { color: var(--text); }
-.duel-more > summary { margin-top: var(--sp-2); color: var(--accent); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.duel-more > summary { margin-top: var(--sp-2); color: var(--link); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .duel-more[open] > summary { margin-bottom: var(--sp-1); }
 /* "Experimental" beside Duels' name while they're new (core/duels.js experimentalTag): the legend tag, sized to sit in
    a tab, a heading or a card title. */
@@ -865,14 +902,15 @@ a.badge { min-height: 24px; }
 .trophy-when { color: var(--text-dim); font-weight: 400; }
 .trophies p { margin: 0 0 var(--sp-1); }
 
-/* ---- Lists of rows (score lists, events): one bordered list with dividers ---------------------------- */
+/* ---- Lists of rows (score lists, events): ruled rows on the ground, never a box ----------------------- */
 
-.rows { display: grid; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.rows { display: grid; border-top: 1px solid var(--border); overflow: hidden; }
 .row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: center;
-  padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border);
+  padding: var(--sp-3) 0; border-bottom: 1px solid var(--border);
 }
-.row:last-child { border-bottom: 0; }
+/* Your row is tinted, so it keeps room inside the tint. */
+.row.me { padding-inline: var(--sp-3); }
 /* Rows and feed events off screen aren't laid out or painted until they come near it: on a phone that halved the
    layout of long lists (seconds on Activity). The browser remembers each one's real height once it has been shown;
    until then it reserves a typical one's (the median, measured 2026-10-26), so the scrollbar barely moves as they
@@ -882,16 +920,15 @@ a.badge { min-height: 24px; }
 @media (max-width: 600px) { .row { contain-intrinsic-size: auto 130px; } }
 .row-main { display: grid; gap: var(--sp-1); min-width: 0; }
 .row-main > .map + div { padding-left: 72px; }
-.row:hover { background: var(--surface-2); }
-a.row.card-link { border-radius: 0; border-width: 0 0 1px; }
-a.row.card-link:last-child { border-bottom: 0; }
+/* A row that is one link says so under the pointer; a row of several links doesn't light up as if it were one. */
+a.row:hover { background: var(--surface); text-decoration: none; }
+a.row.card-link { border-radius: 0; border-width: 0 0 1px; background: none; }
+a.row.card-link:hover { background: var(--surface); }
 .row-meta { display: flex; align-items: center; gap: var(--sp-1) var(--sp-3); flex-wrap: wrap; justify-content: flex-end; color: var(--text-dim); font-size: var(--fs-sm); }
 .row-meta .sep { width: 1px; height: 14px; background: var(--border-strong); }
 .row-meta .pp { min-width: 4.6em; text-align: right; font-size: var(--fs-md); }
 .row-meta > .faint:last-child { min-width: 7.5em; text-align: right; }
-.card .rows { border: 0; border-radius: 0; background: none; }
-.card .row { padding-inline: 0; }
-.card .row:hover { background: none; }
+.card .rows { border-top: 0; }
 @media (max-width: 760px) {
   .row { grid-template-columns: minmax(0, 1fr); }
   .row-meta { justify-content: flex-start; gap: var(--sp-1) var(--sp-2); }
@@ -949,7 +986,7 @@ a.row.card-link:last-child { border-bottom: 0; }
 /* A rank that links to its leaderboard (player.js): the figure's own colour with a faint dotted underline, rosa on
    hover. The value line clips (it ellipsises), which would cut a focus ring off, so the ring goes round the tile. */
 .stat-link { color: inherit; text-decoration: underline dotted var(--text-faint); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: color .12s, text-decoration-color .12s; }
-.stat-link:hover { color: var(--accent); text-decoration: underline solid var(--accent); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.stat-link:hover { color: var(--link); text-decoration: underline solid var(--link); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .stat-link:hover .stat-unit { color: inherit; }
 .stat-link:focus-visible { outline: none; }
 .stat:has(.stat-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-xs); }
@@ -966,6 +1003,87 @@ a.row.card-link:last-child { border-bottom: 0; }
 .stat-c .stat-label::before { background: var(--cat-c); }
 .stat-u .stat-label::before { background: var(--cat-u); }
 .stat-r .stat-label::before { background: var(--cat-r); }
+
+/* ---- The panel: a page's one loud thing --------------------------------------------------------- */
+
+/* At most one on a page, and only where the page has one thing to say first: the share of maps cleared, who leads a
+   board, who holds a map, where a player stands. Here it's a card; in Tile (tile.css) it's a glazed tile under a row
+   of tiles, with every colour inside it turned over to ink on glaze. Its figure is the biggest type on the site. */
+.glazed { background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--r); min-width: 0; }
+.frieze { display: none; }
+.glazed-in { padding: var(--sp-8); }
+.fig { display: block; font: 800 clamp(3.5rem, 10vw, 6rem)/.95 var(--figure); letter-spacing: -.035em; color: var(--fig-ink); white-space: nowrap; }
+.fig small { font-size: .42em; margin-left: .04em; color: var(--text-dim); font-weight: 700; letter-spacing: -.02em; }
+.fig-2 { font: 800 var(--fs-3xl)/1 var(--figure); letter-spacing: -.03em; color: var(--fig-ink); }
+.panel-label { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); color: var(--text-dim); font-size: var(--fs-sm); font-weight: 600; }
+@media (max-width: 760px) { .glazed-in { padding: var(--sp-6) var(--sp-4); } }
+
+/* ---- A profile: the plaque ------------------------------------------------------------------------ */
+
+/* The player's best place in Portugal (views/player.ts plaque()), beside their name: the page's panel. */
+.pro-plaque { flex: 0 1 340px; }
+.pro-plaque .glazed-in { display: grid; gap: var(--sp-3); padding: var(--sp-4) var(--sp-6); }
+.plaque-rank { display: flex; align-items: center; gap: var(--sp-4); color: inherit; }
+.plaque-rank:hover { text-decoration: none; }
+.plaque-rank:hover .plaque-where { text-decoration: underline; text-underline-offset: 4px; }
+.pro-plaque .fig { font-size: clamp(3rem, 6vw, 4.5rem); }
+.pro-plaque .fig small { margin: 0 .04em 0 0; }
+.plaque-where { display: grid; gap: 2px; font: 700 var(--fs-lg)/1.2 var(--display); }
+.plaque-where span { font: 500 var(--fs-sm)/1.4 var(--font); color: var(--text-dim); white-space: nowrap; }
+.plaque-dan { padding-top: var(--sp-2); border-top: 1px solid var(--border); color: var(--text-dim); font-size: var(--fs-sm); font-weight: 600; }
+.plaque-dan:hover { color: var(--link); }
+@media (max-width: 760px) { .pro-plaque { flex-basis: 100%; } }
+
+/* ---- A map: its details beside the verdict -------------------------------------------------------- */
+
+/* Under the banner (views/map.ts): the map's details, links and story in the wide column, and the page's panel beside
+   them: who holds the #1 here and where you stand. On a narrow screen the verdict comes first. */
+.map-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: var(--sp-8); align-items: start; margin-top: var(--sp-6); }
+.map-facts { min-width: 0; }
+.map-facts .kv-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 0; }
+.verdict .glazed-in { display: grid; gap: var(--sp-3); padding: var(--sp-6); }
+.verdict p { margin: 0; color: var(--text-dim); }
+.verdict .panel-label { margin: 0; }
+.verdict-big { min-width: 0; font: 800 var(--fs-2xl)/1.1 var(--display); letter-spacing: -.02em; color: var(--fig-ink); overflow-wrap: anywhere; }
+.verdict p.verdict-big { color: var(--fig-ink); }
+.holder { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; color: inherit; }
+a.holder:hover { text-decoration: none; }
+a.holder:hover .verdict-big { text-decoration: underline; text-underline-offset: 4px; }
+.verdict-play { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.verdict-play .pp { color: var(--text); font-weight: 700; }
+.verdict-when { font-size: var(--fs-sm); }
+.verdict .you-line { padding-top: var(--sp-3); border-top: 1px solid var(--border); color: var(--text); }
+@media (max-width: 940px) {
+  .map-top { grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); }
+  .map-facts .kv-strip { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  .verdict { order: -1; }
+}
+
+/* ---- Leaderboards: the podium and where you stand ------------------------------------------------ */
+
+/* The podium (views/rankings.ts): the board's first three in the page's panel, the leader the biggest. */
+.podium { display: grid; grid-template-columns: 1.5fr 1fr 1fr; }
+.pod { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; padding: var(--sp-8); color: var(--text); border-left: 1px solid var(--border); }
+.pod:first-child { border-left: 0; }
+.pod:hover { text-decoration: none; }
+.pod:hover .pod-name { text-decoration: underline; text-underline-offset: 4px; }
+.pod-rank { font: 800 var(--fs-3xl)/.8 var(--figure); letter-spacing: -.04em; color: var(--pod-3); }
+.pod:nth-child(1) .pod-rank { font-size: clamp(3.5rem, 7vw, 6rem); color: var(--pod-1); }
+.pod:nth-child(2) .pod-rank { color: var(--pod-2); }
+.pod-text { display: grid; gap: 2px; min-width: 0; }
+.pod-name { font: 700 var(--fs-lg)/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pod:first-child .pod-name { font-size: var(--fs-2xl); letter-spacing: -.02em; }
+.pod-pp .pp { color: var(--text-dim); font-weight: 600; }
+.pod-pp .pp small { color: inherit; font-size: inherit; margin: 0; }
+/* Where you stand on the board (rankings.ts standing()): your place and the gaps either side, in your own colour. */
+.standing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); margin: var(--sp-4) 0 0; padding: var(--sp-3) var(--sp-4); color: var(--text-dim); background: var(--you-bg); box-shadow: inset 2px 0 0 var(--you); }
+.standing b { color: var(--text); }
+.board-intro { margin-top: var(--sp-8); }
+@media (max-width: 760px) {
+  .podium { grid-template-columns: minmax(0, 1fr); }
+  .pod { padding: var(--sp-4); border-left: 0; border-top: 1px solid var(--border); }
+  .pod:first-child { border-top: 0; }
+}
 
 /* ---- Home --------------------------------------------------------------------------------------- */
 
@@ -992,7 +1110,7 @@ a.row.card-link:last-child { border-bottom: 0; }
 .rung.top .rung-glyph { color: var(--text); }
 .rung.top::after { content: ''; position: absolute; left: 25%; right: 25%; bottom: 0; height: 2px; border-radius: 1px; background: var(--accent); }
 .rung-n { font-size: var(--fs-xs); color: var(--text-faint); transition: color .12s; }
-.rung.mine .rung-n { color: var(--accent); font-weight: 700; }
+.rung.mine .rung-n { color: var(--you); font-weight: 700; }
 .ladder:hover .rung-n { color: var(--text); }
 .hero-caption { max-width: 90ch; margin: var(--sp-3) 0 0; color: var(--text-dim); font-size: var(--fs-sm); text-wrap: pretty; }
 .hero-caption b { color: var(--text); font-weight: 600; }
@@ -1004,7 +1122,7 @@ a.row.card-link:last-child { border-bottom: 0; }
 .goal-line { display: flex; align-items: center; gap: var(--sp-4); color: var(--text); }
 .goal-line:hover { text-decoration: none; }
 .goal-pct { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; transition: color .12s; }
-.goal-line:hover .goal-pct { color: var(--accent); }
+.goal-line:hover .goal-pct { color: var(--link); }
 .goal-line .goal-bar { flex: 1; height: 4px; }
 @media (max-width: 480px) { .goal-pct { font-size: var(--fs-xl); } }
 /* Phones: the numerals on one row, the Hebrew letters under them. */
@@ -1040,7 +1158,7 @@ a.row.card-link:last-child { border-bottom: 0; }
 .link-list a { display: block; padding: var(--sp-3) var(--sp-4) var(--sp-3) 0; border-bottom: 1px solid var(--border); color: var(--text); }
 .link-list a:nth-child(even) { padding-left: var(--sp-4); padding-right: 0; border-left: 1px solid var(--border); }
 .link-list a:hover { text-decoration: none; }
-.link-list a:hover b { color: var(--accent); }
+.link-list a:hover b { color: var(--link); }
 .link-list span { display: block; color: var(--text-dim); font-size: var(--fs-sm); margin-top: 2px; }
 @media (max-width: 480px) {
   .link-list { grid-template-columns: minmax(0, 1fr); }
@@ -1054,14 +1172,14 @@ a.row.card-link:last-child { border-bottom: 0; }
 }
 .mini-board a.line:last-child { border-bottom: 0; }
 .mini-board a.line:hover { text-decoration: none; }
-.mini-board a.line:hover .player span { color: var(--accent); }
+.mini-board a.line:hover .player span { color: var(--link); }
 .mini-board .n { color: var(--text-faint); font-weight: 700; font-size: var(--fs-sm); }
 .card-foot { margin: var(--sp-3) 0 0; padding-top: var(--sp-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
 .card-foot a { color: var(--text-dim); }
-.card-foot a:hover { color: var(--accent); }
+.card-foot a:hover { color: var(--link); }
 
 /* Your row on the home page's top 5s. */
-.mini-board a.line.me { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); padding-inline: var(--sp-2); margin-inline: -8px; }
+.mini-board a.line.me { background: var(--you-bg); box-shadow: inset 2px 0 0 var(--you); padding-inline: var(--sp-2); margin-inline: -8px; }
 
 /* The home page's "This week so far" (core/weekly.js weeklySummary): a few ruled lines under the map of the week. */
 /* "Still to clear" (home.js goalNext) follows it in the same column and the same form: the easiest uncleared maps as
@@ -1076,11 +1194,80 @@ a.row.card-link:last-child { border-bottom: 0; }
 .week-top > .faint { min-width: 7.5em; }
 .week-top .dim-link { flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 
+/* The home page (views/home.ts) opens with the panel: the share of ranked maps cleared as the heading's figure, a
+   side column (your part, or what the site is and the way in), and the wall under both. */
+.hero-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: var(--sp-8) var(--sp-12); align-items: end; }
+.hero-h { margin: 0; font: inherit; letter-spacing: 0; }
+.hero-line { display: block; max-width: 30ch; margin-top: var(--sp-4); font: 600 var(--fs-lg)/1.35 var(--font); color: var(--text-dim); text-wrap: balance; }
+.hero-side { min-width: 0; padding-left: var(--sp-6); border-left: 1px solid var(--border); }
+.hero-side dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--sp-3); align-items: baseline; margin: 0 0 var(--sp-4); }
+.hero-side dt { font: 700 var(--fs-xl)/1.2 var(--figure); color: var(--fig-ink); text-align: right; }
+.hero-side dd { margin: 0; color: var(--text-dim); }
+.hero-about { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); }
+.home-head .hero-side { padding: 0; border: 0; max-width: 70ch; }
+@media (max-width: 760px) {
+  .hero-top { grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); }
+  .hero-side { padding: var(--sp-4) 0 0; border-left: 0; border-top: 1px solid var(--border); }
+}
+
+/* The wall (client/wall.ts): every ranked map as a tile, drawn on a canvas once its data is in. Its space is kept from
+   the start, so nothing moves when it arrives; until then (and for good, with .is-none, when it can't be drawn) the
+   goal's meter stands in. The years along its foot are buttons where a year has maps left. */
+.wall { --wall-h: 220px; margin-top: var(--sp-6); min-height: calc(var(--wall-h) + 26px); }
+.wall.is-none { min-height: 0; }
+.wall canvas { display: block; }
+.wall .goal-bar { display: block; height: 8px; background: var(--wall-off); }
+.wall .goal-bar > span { background: var(--wall-on); }
+.wall-axis { position: relative; height: 20px; margin-top: 6px; color: var(--text-dim); font-size: var(--fs-xs); font-weight: 600; }
+.wall-axis > * { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.wall-axis button { padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.wall-axis button:hover, .wall-axis button[aria-pressed='true'] { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.wall-key { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: var(--sp-3) 0 0; color: var(--text-dim); font-size: var(--fs-sm); }
+.wall-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; background: var(--wall-on); }
+.wall-swatch.is-off { background: var(--wall-off); }
+.wall-tip {
+  position: fixed; z-index: 60; max-width: 300px; padding: 6px var(--sp-2); pointer-events: none;
+  background: var(--bg-2); color: var(--text); border: 1px solid var(--input-border); border-radius: var(--r-sm);
+  box-shadow: var(--shadow-float); font-size: var(--fs-sm);
+}
+.wall-tip b { display: block; }
+@media (max-width: 760px) { .wall { --wall-h: 300px; } }
+
+/* A line under a section's heading that says what the section is. */
+.section-note { max-width: 70ch; margin: calc(var(--sp-1) * -1) 0 var(--sp-4); color: var(--text-dim); font-size: var(--fs-sm); }
+
+/* Maps to open, as cards: the cover across the top, then the title, the difficulty and a line of facts. */
+.mapcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-6); }
+.mapcard { display: block; min-width: 0; overflow: hidden; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); transition: border-color .12s, background-color .12s; }
+.mapcard:hover { border-color: var(--border-strong); background: var(--surface-2); text-decoration: none; }
+.mapcard:hover .map-title { color: var(--link); }
+.mapcard-cover { display: block; width: 100%; height: auto; aspect-ratio: 20 / 7; object-fit: cover; background: var(--surface-3); }
+.mapcard-body { display: grid; gap: 1px; min-width: 0; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.mapcard-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-top: var(--sp-2); color: var(--text-dim); font-size: var(--fs-sm); }
+@media (max-width: 760px) {
+  .mapcards { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+  .mapcard { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; }
+  .mapcard-cover { height: 100%; aspect-ratio: 3 / 2; }
+  .mapcard-body { padding: var(--sp-2) var(--sp-3); }
+}
+
+/* This week beside what's been happening: the wider column is the map of the week, its art leading. */
+.home-cols { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--sp-12); }
+.week-card { display: grid; gap: 2px; color: var(--text); }
+.week-card:hover { text-decoration: none; }
+.week-card:hover .week-title { color: var(--link); }
+.week-card .week-cover { height: auto; margin-bottom: var(--sp-3); border: 0; border-radius: var(--r); }
+.week-title { font: 700 var(--fs-xl)/1.2 var(--display); white-space: normal; }
+.week-count { margin-top: var(--sp-2); color: var(--text-dim); font-size: var(--fs-sm); }
+.home-boards { gap: var(--sp-8); }
+.section .hero-ladder { padding-top: 0; border-top: 0; }
+@media (max-width: 940px) { .home-cols { grid-template-columns: minmax(0, 1fr); } }
+
 /* Home: one main action (the Discord), the rest as plain links. */
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-6); margin-top: var(--sp-4); }
 .hero-actions > a:not(.btn), .hero-actions .link-button { font-weight: 600; color: var(--text); }
-.hero-actions > a:not(.btn):hover, .hero-actions .link-button:hover { color: var(--accent); }
-.link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.hero-actions > a:not(.btn):hover, .hero-actions .link-button:hover { color: var(--link); }
+.link-button { padding: 0; border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
 .link-button:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Home, "Portugal's best": the three boards' names as the titles over each top 5, each linking to its leaderboard. */
@@ -1119,7 +1306,7 @@ a.row.card-link:last-child { border-bottom: 0; }
 .diff span { overflow: hidden; text-overflow: ellipsis; }
 .diff small { color: var(--text-faint); font-size: var(--fs-xs); }
 .diff:hover { color: var(--text); border-color: var(--text-faint); text-decoration: none; }
-.diff[aria-current='page'] { background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent); }
+.diff[aria-current='page'] { background: var(--on-bg); border-color: var(--on-line); color: var(--on-ink); }
 /* No Portuguese scores there yet: quieter (the label says so). */
 .diff-new { color: var(--text-faint); }
 @media (max-width: 600px) {
@@ -1139,9 +1326,9 @@ a.row.card-link:last-child { border-bottom: 0; }
 .jersey:hover { text-decoration: none; }
 .jersey-glyph { font: 700 clamp(5rem, 10vw, 8.5rem)/.85 var(--display); color: transparent; -webkit-text-stroke: 1.5px var(--border-strong); transition: -webkit-text-stroke-color .15s; }
 .jersey-he .jersey-glyph { color: color-mix(in srgb, var(--gold) 30%, var(--bg)); -webkit-text-stroke: 0; }
-.jersey:hover .jersey-glyph { -webkit-text-stroke-color: var(--accent); }
+.jersey:hover .jersey-glyph { -webkit-text-stroke-color: var(--link); }
 .jersey-label { margin-top: var(--sp-2); font-size: var(--fs-xs); font-weight: 600; }
-.jersey:hover .jersey-label { color: var(--accent); }
+.jersey:hover .jersey-label { color: var(--link); }
 .profile-head:has(.jersey) .profile-info { padding-right: 170px; }
 @media (max-width: 600px) {
   .jersey-glyph { font-size: 4.75rem; }
@@ -1158,7 +1345,7 @@ a.row.card-link:last-child { border-bottom: 0; }
 .title-link { color: inherit; border-radius: var(--r-xs); transition: color .12s; }
 /* On touch, padding (which doesn't move an inline link's text) takes a heading link's hit area to at least 44px. */
 @media (pointer: coarse) { .title-link { padding-block: 6px; } }
-.title-link:hover { color: var(--accent); text-decoration: none; }
+.title-link:hover { color: var(--link); text-decoration: none; }
 .profile-head .links { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
 /* A status ("Dan course: 4th Dan", "Week 43"): a coloured word, with no box, since it isn't something to click. */
 .badge { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text-dim); white-space: nowrap; }
@@ -1273,6 +1460,16 @@ a.dan-stage:hover { text-decoration: none; }
 .goal { max-width: 640px; }
 .goal-figure { margin: 0; font: 800 var(--fs-4xl)/1 var(--font); letter-spacing: -.02em; }
 .goal-of { margin: var(--sp-2) 0 var(--sp-4); color: var(--text-dim); font-size: var(--fs-lg); }
+/* The goal as the page's panel (views/completion.ts): the share is its figure, with the count beside it, and under
+   them the wall (client/wall.ts), which completion.mount.ts draws. With the wall drawn (.has-wall) the meter and the
+   year strip's columns step aside: the wall says both. */
+.goal.glazed { max-width: none; }
+.goal-head { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--sp-8); }
+.goal.glazed .goal-figure { font: 800 clamp(3.5rem, 10vw, 6rem)/.95 var(--figure); letter-spacing: -.035em; color: var(--fig-ink); }
+.goal-head .goal-of { max-width: 34ch; margin: 0 0 var(--sp-2); text-wrap: balance; }
+.goal.glazed .goal-bar { margin-top: var(--sp-6); }
+.goal.has-wall :is(.goal-bar, .goal-years-cols, .goal-years-axis), .goal:not(.has-wall) :is(.wall, .goal-wall-key) { display: none; }
+.goal.has-wall .goal-years { margin-top: var(--sp-3); }
 .goal-of b { color: var(--text); font-weight: 700; }
 .goal-bar { height: 6px; border-radius: var(--r-xs); background: var(--surface-3); overflow: hidden; }
 .goal-bar > span { display: block; width: var(--done, 0%); height: 100%; background: var(--accent); }
@@ -1302,16 +1499,12 @@ a.dan-stage:hover { text-decoration: none; }
 
 /* ---- Activity ----------------------------------------------------------------------------------- */
 
-.feed { display: grid; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
-.feed-day {
-  padding: var(--sp-2) var(--sp-4); background: var(--bg-2); border-bottom: 1px solid var(--border); color: var(--text-faint);
-  font-size: var(--fs-sm); font-weight: 500;
-}
-.event { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border); min-width: 0; }
-.event:last-child { border-bottom: 0; }
-/* The home page's feed sits in a column of ruled lists, so it's ruled too, not boxed. */
-.feed-open { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; }
-.feed-open .event { padding-inline: 0; }
+/* A feed is a ruled list on the ground, like every other list: each day opens with its name over a stronger rule. */
+.feed { display: grid; border-top: 1px solid var(--border); }
+.feed:has(> .feed-day:first-child) { border-top: 0; }
+.feed-day { padding: var(--sp-6) 0 var(--sp-2); border-bottom: 1px solid var(--border-strong); color: var(--text-dim); font-size: var(--fs-sm); font-weight: 600; }
+.feed-day:first-child { padding-top: 0; }
+.event { padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); min-width: 0; }
 .feed-more { display: flex; justify-content: center; margin-top: var(--sp-3); }
 .feed-more[hidden] { display: none; }
 .event-head { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--text-faint); margin-bottom: 2px; }
@@ -1320,7 +1513,7 @@ a.dan-stage:hover { text-decoration: none; }
 .event-kind::before { content: ''; width: 6px; height: 6px; border-radius: 1px; background: var(--k); }
 .event .what { font-weight: 400; }
 .event .what a { color: var(--text); }
-.event .what a:hover { color: var(--accent); text-decoration: none; }
+.event .what a:hover { color: var(--link); text-decoration: none; }
 .event .where { color: var(--text-dim); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .event-play { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); font-size: var(--fs-sm); }
 .ev-snipe { --k: var(--text-faint); }
@@ -1359,7 +1552,7 @@ a.dan-stage:hover { text-decoration: none; }
 .history > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); list-style: none; cursor: pointer; margin: -4px -8px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); }
 .history > summary::-webkit-details-marker { display: none; }
 .history > summary > h2.card-h, .history > summary > h3.card-h { margin: 0; }
-.history > summary:hover .history-toggle { color: var(--accent); }
+.history > summary:hover .history-toggle { color: var(--link); }
 .history > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .history-toggle { color: var(--text-dim); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
 .history-toggle::after { content: 'Show \25B8'; }
@@ -1497,9 +1690,8 @@ html[data-motion='reduce'] .game-art .game-art-blur { transition: none; }
 html[data-motion='reduce'] .climb-strip { animation: none; }
 .pager { display: flex; gap: var(--sp-3); align-items: center; justify-content: center; margin-top: var(--sp-4); color: var(--text-dim); font-size: var(--fs-sm); }
 .kbd { font-family: var(--mono); font-size: var(--fs-sm); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--r-sm); padding: 0 var(--sp-1); color: var(--text); white-space: nowrap; }
-.cmd-list { display: grid; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
-.cmd { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border); }
-.cmd:last-child { border-bottom: 0; }
+.cmd-list { display: grid; border-top: 1px solid var(--border); }
+.cmd { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
 .cmd code { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text); padding-top: 2px; }
 @media (max-width: 600px) { .cmd { grid-template-columns: 1fr; gap: 2px; } }
 .result-big { font-size: var(--fs-4xl); font-weight: 800; letter-spacing: -.02em; color: var(--text); line-height: 1.05; }
@@ -1541,7 +1733,7 @@ html[data-motion='reduce'] .climb-strip { animation: none; }
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; margin-top: var(--sp-4);
   padding: var(--sp-3) 0; border-block: 1px solid var(--border);
 }
-.throne-strip .throne-go { color: var(--accent); font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; }
+.throne-strip .throne-go { color: var(--link); font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; }
 @media (max-width: 600px) { .throne-strip { grid-template-columns: auto minmax(0, 1fr); } .throne-strip .throne-go { grid-column: 2; } }
 
 /* In-joke badges on profiles and tags on maps: small toggle buttons that open their story underneath. */
@@ -1551,7 +1743,7 @@ html[data-motion='reduce'] .climb-strip { animation: none; }
   font-size: var(--fs-xs); font-weight: 600; color: var(--text-dim); border: 1px solid var(--border-strong); background: none;
 }
 .fun-chip:hover { color: var(--text); border-color: var(--text-faint); }
-.fun-chip[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent); }
+.fun-chip[aria-pressed='true'] { background: var(--on-bg); border-color: var(--on-line); color: var(--on-ink); }
 .fun-chip[hidden] { display: none; }
 .fun-more { color: var(--text-dim); border-color: var(--border); }
 
@@ -1732,7 +1924,7 @@ html[data-motion='reduce'] :is(.shop-head, .shop-chevron) { transition: none; }
   cursor: pointer; list-style: none;
 }
 .admin-group-head::-webkit-details-marker, .admin-fold > summary::-webkit-details-marker { display: none; }
-.admin-group-head:hover .admin-group-name, .admin-fold > summary:hover { color: var(--accent); }
+.admin-group-head:hover .admin-group-name, .admin-fold > summary:hover { color: var(--link); }
 .admin-group-name { font-weight: 600; color: var(--text); }
 .admin-group-meta { color: var(--text-dim); font-size: var(--fs-sm); }
 .admin-group-edits { color: var(--accent); font-size: var(--fs-sm); font-weight: 600; }
@@ -1849,7 +2041,7 @@ html[data-motion='reduce'] .bacalhau .climb::before { animation: none; }
 td.num .est { display: block; margin: 1px 0 0; font-size: var(--fs-xs); line-height: 1.1; }
 
 .throne-strip.card-link:hover { background: none; border-color: var(--border); }
-.throne-strip.card-link:hover b { color: var(--accent); }
+.throne-strip.card-link:hover b { color: var(--link); }
 
 /* ---- Settings (/settings) --------------------------------------------------------------------------- */
 

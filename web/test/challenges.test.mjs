@@ -433,6 +433,28 @@ test('completion: the share cleared, and the maps left for each sort, star range
   assert.match(String(render(ctx, none, readState(none, { tab: 'completion' }, {}))), /The completion goal arrives with the next data update\./);
 });
 
+test('completion: the goal is the page’s panel, with the meter and a place for the wall and its key', { skip }, () => {
+  if (!has('completion.json')) return;
+  const goal = json('completion.json');
+  const { page } = draw('completion');
+  const panel = between(page, '<section class="goal glazed">', '</section>');
+  assert.match(panel, /^<section class="goal glazed">\s*<div class="frieze" aria-hidden="true"><\/div>\s*<div class="glazed-in">\s*<div class="goal-head">\s*<p class="goal-figure">/);
+  // The meter is what shows until the wall is drawn (completion.mount.ts), and what a reader without scripts keeps.
+  assert.match(panel, new RegExp(`<div class="goal-bar" role="meter" [^>]*aria-valuemax="${goal.total}"\\s+aria-valuenow="${goal.cleared}"`));
+  assert.match(panel, /<div class="wall" id="goal-wall"><\/div>\s*<p class="wall-key goal-wall-key">/);
+  const key = [...between(panel, '<p class="wall-key goal-wall-key">', '</p>').matchAll(/<span class="wall-swatch (is-\w+)"><\/span>([^<]+)</g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(key.map(k => k[0]), goal.left.length ? ['is-on', 'is-off'] : ['is-on']);
+  assert.equal(key[0][1], 'A map somebody in Portugal has passed');
+  // Nothing left: no swatch for maps nobody has passed.
+  const done = draw('completion', {}, { completion: { ...goal, left: [] } }).page;
+  assert.equal([...done.matchAll(/<span class="wall-swatch /g)].length, 1);
+  const pt = draw('completion', {}, { lang: 'pt' }).page;
+  assert.ok(pt.includes(PT['A map somebody in Portugal has passed']));
+  // The styles: with the wall drawn the meter and the year strip's columns step aside, and without it the wall does.
+  const css = fs.readFileSync(new URL('../../assets/css/site.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('.goal.has-wall :is(.goal-bar, .goal-years-cols, .goal-years-axis), .goal:not(.has-wall) :is(.wall, .goal-wall-key) { display: none; }'));
+});
+
 test('completion by year ranked: the strip, its line, and the maps left of one year', { skip }, () => {
   if (!has('completion.json')) return;
   const ctx = ctxFor();
