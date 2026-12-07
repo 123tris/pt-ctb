@@ -1,6 +1,7 @@
 // The Settings page (/settings, linked from the footer, the Help menu and the You menu): two groups. This browser's own
 // settings, Map links first (most visitors come from the bot's !maplinks): where the bot's map links open (the
-// `maplinks` cookie, which only the server sets: maplinks/maplinks.js), the language (client/i18n.ts), the song
+// `maplinks` cookie, which only the server sets: maplinks/maplinks.js), the language (client/i18n.ts), the theme
+// (client/ui.ts, and index.html before the first paint), the song
 // previews' volume (client/preview.ts), motion (client/ui.ts, and index.html before the first paint) and usage counting
 // (the privacy page's switch, views/privacy.ts). Then the osu! account: the sign-in, with the snipe shield
 // (client/you.ts, client/bananas.ts), which the bot keeps.
@@ -26,6 +27,9 @@ export type MapLinks = 'ptcatch' | 'osu';
 /** Motion: 'reduce', or null to follow the device's reduced-motion setting. */
 export type Motion = 'reduce' | null;
 
+/** The site's look: Classic, or Tile (assets/css/tile.css). */
+export type Theme = 'classic' | 'tile';
+
 /** Who's signed in with osu! in this browser (ctx.me), as Settings shows them. */
 export interface Account {
   /** The players (the top bar's, client/players.ts) and the visitor's row in them; -1 when they can't be shown. */
@@ -41,6 +45,7 @@ export interface Data {
   lang: Lang | null;
   /** The browser's language as the site takes it now: what "Same as my browser" shows (client/i18n.ts). */
   browserLang: Lang;
+  theme: Theme;
   /** The song previews' volume, 0 to 1. */
   volume: number;
   motion: Motion;
@@ -105,6 +110,19 @@ function language(ctx: Ctx, picked: Lang | null, browser: Lang): Safe {
       ${choice('language', 'pt', ownName('pt'), current, 'Português')}
       ${choice('language', AUTO_LANG, th('Same as my browser ({lang})', { lang: ownName(browser) }), current, 'Same as my browser')}
     </div>
+  </fieldset>`;
+}
+
+/** The theme: Classic or Tile, each with a line on what it is. It changes at once, so the page itself is the preview. */
+function theme(ctx: Ctx, current: Theme): Safe {
+  const { t } = ctx;
+  return html`<fieldset class="setting" id="theme">
+    <legend>${heading(ctx, 'theme', t('Theme'))}</legend>
+    <div class="choices">
+      ${choice('theme', 'classic', t('Classic'), current, 'Classic')}
+      ${choice('theme', 'tile', t('Tile'), current, 'Tile')}
+    </div>
+    <p class="small faint">${t('Classic is the site’s own warm dark and rosa. Tile is azulejo: cobalt night, tin-white panels and square corners.')}</p>
   </fieldset>`;
 }
 
@@ -180,6 +198,7 @@ export function render(ctx: Ctx, data: Data): Safe {
       <h2>${t('In this browser')}</h2>
       ${mapLinks(ctx, data.mapLinks)}
       ${language(ctx, data.lang, data.browserLang)}
+      ${theme(ctx, data.theme)}
       ${previews(ctx, data.volume)}
       ${motion(ctx, data.motion, data.deviceReduced)}
       <section class="setting" id="counting">${countingSection(ctx, data.block)}</section>

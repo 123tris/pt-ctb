@@ -17,9 +17,20 @@
 // Motion picked on /settings (client/ui.ts setMotion): Reduce goes on before the first paint, and the styles'
 // reduced-motion rules follow it. The CSP lets it run by its hash (tools/build-site.mjs).
 try { if (localStorage.getItem('ptctb:motion') === '"reduce"') document.documentElement.dataset.motion = 'reduce'; } catch {}
+// The theme, likewise (client/ui.ts setTheme): Classic is the styles as they are, Tile is <html data-theme="tile">
+// (assets/css/tile.css). An address can pick one to show somebody, ?theme=tile or ?theme=classic, and it's kept.
+try {
+  const asked = new URLSearchParams(location.search).get('theme');
+  if (asked === 'tile' || asked === 'classic') localStorage.setItem('ptctb:theme', asked === 'tile' ? '"tile"' : 'null');
+  if (localStorage.getItem('ptctb:theme') === '"tile"') {
+    document.documentElement.dataset.theme = 'tile';
+    document.querySelector('meta[name="theme-color"]').content = '#0e1730';
+  }
+} catch {}
 </script>
 <link rel="stylesheet" href="assets/css/site.css">
 <link rel="stylesheet" href="assets/css/ambience.css">
+<link rel="stylesheet" href="assets/css/tile.css">
 <script>
 // A deploy can go live a moment before its code reaches every Cloudflare edge, so a request in that gap gets the old
 // code under the new ?v= address, and both caches keep it as immutable. tools/build-site.mjs writes the version on
@@ -48,7 +59,8 @@ if (!globalThis.ptctbApp) import('./assets/js/moved.js').then(() => import('./as
 <header class="topbar">
   <div class="topbar-inner">
     <a class="brand" href="/" aria-label="PT Catch, home page" data-t-label>
-      <img src="assets/img/logo.svg" alt="" width="32" height="32">
+      <img class="logo-classic" src="assets/img/logo.svg" alt="" width="32" height="32">
+      <img class="logo-tile" src="assets/img/logo-tile.svg" alt="" width="32" height="32" loading="lazy">
       <span>PT Catch</span>
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Open menu" data-t-label>
@@ -108,6 +120,14 @@ if (!globalThis.ptctbApp) import('./assets/js/moved.js').then(() => import('./as
   <div class="footer-inner">
     <p class="footer-links" id="footer-links"><a href="/glossary" data-t>New here? Read the glossary</a></p>
     <p><span data-t-html>Made by the <b>PT Catch</b> community with data from the server's bot.</span> <span id="quip"></span> <span id="freshness"></span></p>
+    <!-- The site's two themes (client/ui.ts setTheme; also on /settings). Shown once the app has wired it. -->
+    <p class="footer-theme" id="footer-theme" hidden>
+      <span id="footer-theme-label" data-t>Theme</span>
+      <span class="theme-pick" role="group" aria-labelledby="footer-theme-label">
+        <button type="button" data-theme-pick="classic" aria-pressed="true" data-t>Classic</button>
+        <button type="button" data-theme-pick="tile" aria-pressed="false" data-t>Tile</button>
+      </span>
+    </p>
     <p class="footer-dim"><span data-t>osu! is a trademark of ppy Pty Ltd. This site is not official. We record how the site is used, to make it better.</span> <a class="dim-link" href="/privacy" data-t>Privacy and opt-out</a> · <a class="dim-link" href="/settings" data-t>Settings</a></p>
   </div>
 </footer>

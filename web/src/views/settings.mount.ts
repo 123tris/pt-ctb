@@ -8,7 +8,7 @@ import type { Ctx } from '../kernel/ctx.ts';
 import { M } from '../kernel/model.ts';
 import type { MapMeta } from '../ui/maps.ts';
 import { store } from '../client/boot.ts';
-import { announce, setMotion } from '../client/ui.ts';
+import { announce, setMotion, setTheme } from '../client/ui.ts';
 import { lang, langShownBy, setLang } from '../client/i18n.ts';
 import { hearVolume, setPreviewVolume } from '../client/preview.ts';
 import { signOut } from '../client/you.ts';
@@ -102,6 +102,12 @@ export function mount(root: HTMLElement, ctx: Ctx, isCurrent: () => boolean): vo
     if (reloads) remember('language', value);
     setLang(value);
     if (!reloads) saved('language');
+  });
+
+  // The theme changes under the reader, who stays where they were: the choice they picked keeps its place in the window.
+  onPick('theme', value => {
+    setTheme(value === 'tile' ? 'tile' : 'classic', root.querySelector('#theme input:checked + .btn'));
+    saved('theme');
   });
 
   onPick('motion', value => {

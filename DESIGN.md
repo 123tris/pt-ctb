@@ -11,15 +11,18 @@ How ptcatch.com looks, reads and behaves, written so changes stay consistent. It
   it, so those fail there. An exception is written in its `ALLOW` list with the reason, never switched off in place.
 - §14 lists where the code still breaks the guide; fix those when you're in the file anyway.
 
-Tokens and classes named here are the real ones, in `assets/css/site.css`, `assets/css/ambience.css` and
-`assets/js/core/ui.js` (`web/src/ui/page.ts` in the new client). A feature may keep its styles beside its code, as
+Tokens and classes named here are the real ones, in `assets/css/site.css`, `assets/css/ambience.css`,
+`assets/css/tile.css` (the Tile theme: §1, Two themes) and `assets/js/core/ui.js` (`web/src/ui/page.ts` in the new
+client). A feature may keep its styles beside its code, as
 the Top 10 does (`web/src/ui/top10-style.ts`), but they are the same system: the same tokens, the same components
 (§9, "Use the piece that exists"), and the same check.
 
 **Already decided by the user.** The guide builds on these and never overrides them:
 - English, with European Portuguese (pt-PT) as the visitor's choice (EN / PT at the end of the nav).
-- Dark, flat and sleek, with small radii.
-- The Rosa accent (`--accent: #ff6b89`), with one job per colour.
+- Two themes the visitor picks between, Classic and Tile (§1, Two themes). Classic is what a first visit shows, and
+  the values this guide quotes are Classic's. Tile changes values, never rules.
+- Dark, flat and sleek, with small radii (Tile's corners are square).
+- The Rosa accent (Classic's `--accent: #ff6b89`), with one job per colour. In Tile rosa is "you" and sun yellow acts.
 - The Dan ladder glyphs are the mark, with faint gold for the named stages.
 - The Unbounded "PT Catch" wordmark. Fonts are self-hosted.
 - Background tiles only in the side margins, with grain and no glows.
@@ -43,7 +46,7 @@ Unity) and its visual rules (*Color Palette*, *Content Organization*, *Interacti
    as a group. Group everything else with space, a hairline and a heading.
 4. **One job per colour.** Keep the palette small and muted, and never let colour be the only signal.
 5. **One loud thing per view.** One hero per page: the rank, the map cover, who's on top. Everything else steps down
-   in size or colour, not into a box.
+   in size or colour, not into a box. A page with one answer to give gives it in its panel (§9, The panel).
 6. **Ours, not a template.** Identity comes from the Dan glyphs, osu! covers and the Discord's real in-jokes, not from
    slogans, gradients or glass. "Authentically Unity" becomes "authentically PT Catch".
 7. **Accessible by default.** Contrast, focus, keyboard access and target size are requirements, not polish.
@@ -61,13 +64,36 @@ the newest feature, written fastest) and was taken out on 2026-11-10. None comes
 | Numbers in the accent (countdowns, ranks, counts) | Figures are `--text`. The accent is for acting and "current" (§2) |
 | A countdown as four boxes | One strip of figures in the stat type, split by hairlines (§9) |
 | Frosted glass, blur, sections that fade up as you scroll, things that lift on hover | Solid surfaces; nothing moves unless you did something (§5, §7) |
-| A landing-page home: a hero headline, a grid of big totals, "how it works" steps, a closing call to action | A front page: a normal page head, then the standings and what's happening (§9, Home page) |
+| A landing-page home: a hero headline, a grid of big totals, "how it works" steps, a closing call to action | A front page: the community's one figure in the panel, then what to play and what's happening (§9, Home page) |
 | Uppercase, letter-spaced small labels | Sentence case, `--fs-sm`, 500, dim: one label style everywhere (§3) |
 | "01 02 03" step numbers, dots on a timeline | 1, 2, 3; years along one rule (§9) |
 | ↗ after links, arrows as decoration | The text names where it goes (§6) |
 | Chips used as links, tabs or tags | Chips filter. Links are links (§9) |
 | A one-off size, radius or breakpoint "just here" | The scale, or a new token for everyone (§3–§5) |
 | The same thing drawn two ways on two pages | The piece that exists (§9) |
+
+### Two themes, one markup
+
+The visitor picks the look: **Classic** (warm dark and rosa, the site as it has been) or **Tile** (azulejo: a cobalt
+night ground, tin-white glazed panels, square corners). The footer and Settings both have the switch; the choice is
+kept in this browser (`ptctb:theme`), and `index.html`'s first script puts it on the page before the first paint.
+`?theme=tile` or `?theme=classic` on any address picks one and keeps it, for showing somebody.
+
+- **Classic is `site.css` as it stands:** the token values in `:root`. **Tile is `<html data-theme="tile">`:**
+  `tile.css` re-points the tokens in `:root[data-theme='tile']`, then adds the few rules a token can't say (the
+  frieze, a button's thickness, the display face's width), every one under `[data-theme='tile']`.
+- **The markup is the same.** A view never asks which theme is on. What draws with the theme's colours itself (the
+  wall's canvas) reads them from the tokens, and draws again when the theme changes.
+- **A new rule goes in `site.css` and reads tokens.** If Tile needs another value there, that is a token; if two jobs
+  that share a colour in Classic part ways in Tile, each gets a role token (§2). Only a rule Tile alone needs goes
+  in `tile.css`.
+- **Every rule in this guide holds in both.** Tile's own three, on top: squares are things and circles are people
+  (panels, covers and controls are square; avatars stay round); one glazed panel per page; one job per colour (sun
+  yellow acts, rosa is you, azul is a link, cobalt on tin-white is the community's record, fruit colours name the
+  three boards).
+- **Changing the theme doesn't move the reader.** The two set type in different faces, so the page's height changes:
+  the control that was pressed keeps its place in the window (`setTheme()` in `client/ui.ts`).
+- Tile's faces (Anybody, Schibsted Grotesk) are downloaded only by a page in that theme.
 
 ---
 
@@ -77,7 +103,9 @@ the newest feature, written fastest) and was taken out on 2026-11-10. None comes
 
 Foundations styles everything through named variables that read role, then part, then state
 (`--unity-colors-button-text-hover`). We keep short names but use the same order (`--accent-hover`, `--accent-bg`).
-**No hex or rgb values outside `:root`.** If a colour has a job, it gets a token.
+**No hex or rgb values outside the two token blocks:** `:root` in `site.css` (Classic) and
+`:root[data-theme='tile']` in `tile.css`. If a colour has a job, it gets a token. The values in the tables below are
+Classic's; Tile's are beside their tokens in `tile.css`, each with its contrast where it carries text.
 
 ### Layers
 
@@ -85,9 +113,9 @@ Depth comes from layers, dark to light, not from shadows.
 
 | Token | Job |
 |---|---|
-| `--bg-2` #1b1617 | Recessed: table headers, feed day bars, text fields |
+| `--bg-2` #1b1617 | Recessed: text fields, the footer |
 | `--bg` #1f191b | The page |
-| `--surface` #282022 | Objects: tables, row lists, banners, menus, game options |
+| `--surface` #282022 | Objects: Classic's panel, a card you can open, banners, menus, game options |
 | `--surface-2` #32282b | Hover on objects and rows, secondary buttons, popovers |
 | `--surface-3` #3e3336 | Button hover, image placeholders, tracks |
 | `--scrim` | Behind the one drawer (§9, Notices) |
@@ -117,6 +145,27 @@ Depth comes from layers, dark to light, not from shadows.
 | `--silver`, `--bronze` | #2 and #3 where podiums matter | Anything else |
 | `--red`, `--red-bg` | **Wrong or missed:** misses, wrong answers, errors, always next to text | "Hot" or "new", decoration |
 | `--cat-c` / `--cat-u` / `--cat-r` | **Map category**, as the 7px square before the word (`.cat`) | Text colour, fills, other meanings |
+
+### Roles a theme can re-point
+
+In Classic several jobs share rosa. They have their own tokens, so a theme can give each its own colour without a
+rule changing. Use the role, not the colour behind it.
+
+| Token | The role | Classic | Tile |
+|---|---|---|---|
+| `--link` | A link | the accent | azul |
+| `--you`, `--you-bg` | You: your row, your marker, the line about you in a panel | the accent | rosa |
+| `--on-bg`, `--on-line`, `--on-ink` | A small control that's pressed or chosen | the accent's tint | glaze, as a tile set in the wall |
+| `--accent-edge` | The main button's lower edge | the accent (no edge shows) | a darker yellow: Tile's buttons have thickness |
+| `--panel`, `--panel-line` | The page's panel (§9) | `--surface`, `--border` | tin-white glaze |
+| `--fig-ink`, `--figure` | The panel's figure: its ink and its face | `--text`, the text face | cobalt, the display face |
+| `--wall-on`, `--wall-on-2`, `--wall-off` | The completion wall: a cleared map, its second tone, a gap | rosa on `--border-strong` | cobalt on bare clay |
+| `--pod-1`, `--pod-2`, `--pod-3` | The podium's numerals | gold, silver, bronze | all cobalt |
+
+**On glaze the marks get darker, not different.** Tile's panel is light, so inside `.glazed` the text, line, link
+and mark tokens are re-pointed to values that read on it (`--ink`, `--biscuit`, `--cobalt`, `--gold-glaze`,
+`--red-glaze` and their neighbours: 4.8:1 or more). A grade, a miss or a board's square means the same there as on
+the ground. A mark colour that's new to a panel needs its glaze value.
 
 **osu!'s data colours** stay as they are because players already know them, but keep them small and give them no
 other job:
@@ -154,8 +203,10 @@ ours is 15px), but the same restraint applies.
 | Josefin Sans (`--display`) | H1, H2, Dan glyphs, years, step numbers |
 | Unbounded 800 | `.brand` only. The file is subset to "PT Catch"; re-make it if the name changes |
 | `--mono` | Bot commands and `.kbd` |
+| `--figure` | The figure that leads a panel (`.fig`): the text face in Classic, the display face in Tile |
 
-No fourth family, and no body text or slogans in the display face.
+No fourth family, and no body text or slogans in the display face. Tile has its own two, in the same roles:
+Schibsted Grotesk for `--font` and Anybody (a variable width, set wide for headings and figures) for `--display`.
 
 ### Scale
 
@@ -241,11 +292,12 @@ signal interactivity).*
 
 ### Radii
 
-Never above 5px, and no pills: nothing is fully rounded but a person's avatar.
+Never above 5px, and no pills: nothing is fully rounded but a person's avatar. Tile sets all three radii to 0:
+squares are things, circles are people.
 
 | Radius | Use for |
 |---|---|
-| `--r` 5px | Objects and controls: `.btn`, `.input`, `.table-wrap`, `.rows`, `.banner`, menus |
+| `--r` 5px | Objects and controls: `.btn`, `.input`, `.glazed`, `.mapcard`, `.banner`, menus |
 | `--r-sm` 3px | Small controls: `.chip`, `.fun-chip`, small toggles (thank, endorse), `.diff`, `.map-cover`, `.kbd` |
 | `--r-xs` 2px | Marks inside text: `.mod`, `.pos`, `.stars`, tags (`.legend-tag`), meters |
 | 50% | People (avatars) only. Maps are rectangles |
@@ -253,8 +305,10 @@ Never above 5px, and no pills: nothing is fully rounded but a person's avatar.
 
 ### Containers
 
-- **A full box** (fill, 1px border, radius) is for one object: a table, a row list, a banner, a game option, a Dan
-  stage or a menu.
+- **A full box** (fill, 1px border, radius) is for one object you open or act on whole: the page's panel, a map
+  card, a banner, a game option, a Dan stage or a menu.
+- **Lists are ruled, not boxed.** A table, a row list, the activity feed and the command list are rows on the page's
+  ground, split by `--border` hairlines, with a `--border-strong` rule under a table's header and under a feed's day.
 - **Everything else is open:** a `--border` hairline above it or between its items.
 - **No coloured `border-left` callouts**, and no tinted or accent-bordered panels for notes, warnings or "done"
   messages: a note that must stand out sits between two hairlines (§9, Notices). The 2px inset accent edge on `.me`
@@ -454,7 +508,8 @@ draws it; a new class may add layout, never a second look for the same thing.
 ### Tables and score rows
 
 - **Tables** (`.table-wrap`):
-  - Headers are labels (§3: `--fs-sm`, 500, dim, sentence case) on `--bg-2`; numbers right-aligned.
+  - Headers are labels (§3: `--fs-sm`, dim, sentence case) over a `--border-strong` rule; numbers right-aligned.
+  - No box around it: its rows are ruled on the page's ground (§5).
   - Rows get a `--surface-2` hover.
   - Under 600px, `.col-opt` columns fold into `.cell-sub`.
 - **Score rows** (`scoreRow()`):
@@ -477,6 +532,34 @@ draws it; a new class may add layout, never a second look for the same thing.
 - A value that links to its leaderboard uses `.stat-link`.
 - At most one strip of four to six tiles per page, with the hero first.
 
+### The panel (`.glazed`)
+
+The page's one loud thing (§1), on the pages that have one answer to give. It is the only large filled surface on a
+page: a card in Classic, a tin-white glazed tile under a cobalt frieze in Tile.
+
+| Page | Its panel says | Drawn by |
+|---|---|---|
+| Home | The share of ranked osu!catch cleared in Portugal, your part beside it, and the wall | `hero()`, `views/home.ts` |
+| Leaderboards (Converts, Loved, Ranked) | The board's first three (`.podium`) | `podium()`, `views/rankings.ts` |
+| A map | Who holds the #1, with the play that holds it, and where you stand against it (`.verdict`) | `verdict()`, `views/map.ts` |
+| A profile | The player's best place in Portugal and its board, with their highest Dan (`.pro-plaque`) | `plaque()`, `views/player.ts` |
+| Completion | The share cleared, the count, and the wall | `views/completion.ts` |
+
+- **Markup:** `.glazed` holds `.frieze` (Tile's band of tile: hidden in Classic, `aria-hidden` always) and
+  `.glazed-in`. The figure that leads is `.fig`; a small label over a block is `.panel-label`.
+- **One per page, and not on every page.** A list page (Players, Maps, Activity, Records, Commands) has none: its page
+  head and its list are enough. A second thing that wants a panel is a section.
+- **It answers the visitor first.** Signed in, it says where you stand: your place and the gap to the player ahead,
+  your part of the goal, "You hold the #1 here." Signed out, it says what the community's record is. The line about
+  you (`.standing`, `.you-line`) is on `--you-bg` with the edge that marks "you" everywhere, and it isn't drawn for
+  anyone else.
+- **A gap is said in what the list is sorted by** (pp, or classic score on a ranked map's board), and two plays with
+  nothing between them are "level", never "0 behind".
+- **It repeats nothing it replaces, and hides nothing.** The podium's three are still rows of the table under it, so
+  a filter finds them; the map's #1 is still row one of its board.
+- **Nothing decorates it:** no icon, no slogan. One action at most (Home's "Pick a map to clear").
+- Inside it Tile's colours are re-pointed for glaze (§2, Roles a theme can re-point); the rules don't change.
+
 ### Community goals and progress
 
 A goal the whole community works toward (the Dan course, the completion goal) is shown as **one band**: a mark of how
@@ -486,39 +569,48 @@ far Portugal has got, then a one-line caption.
 - **The caption** (`.hero-caption`) starts with a bold lead-in naming the goal, gives the count in plain words, and ends
   with one link ("See what's left", "Open the Dan course").
 - **Meters only for known totals** (§10), never a percentage without its "x of y" in text beside it.
-- **The goal's own page** has the big result (`.goal-figure`, `--fs-4xl`). Anywhere else the figure stays at stat-tile
-  size, so it never competes with that page's hero.
+- **Completion's own page and Home** have the big result, as their panel's figure. Anywhere else the figure stays
+  at stat-tile size, so it never competes with that page's hero.
+- **The wall** (`wall()` in `client/wall.ts`) is the completion goal drawn whole: every ranked map as a small tile, in
+  the order they were ranked and banded by year, a cleared map in `--wall-on` and a gap in `--wall-off`. A gap names
+  its map when pointed at and opens it on a click; on Completion a year on its axis is a button that filters the
+  list under it. It's a canvas, so it says the same in words (`role="img"`: the count, then each year's share), the
+  key under it names both colours, and the page works without it: until it's drawn, and without scripts, the
+  goal's meter stands in its place.
 - **A nudge** ("what to play next for it") is an open list of at most three map lines under a sentence-case heading,
   with a link to the full list. No box, no button.
 
 ### Home page
 
-The home page is the community's front page, not a landing page. It opens like every other page and goes straight
-to the data: who we are in one line, how far we've got, who's on top, what to play, what's happening.
-1. **Page head** (`.home-head`): the H1 at the size every page's H1 has, one sentence that carries the totals in
-   words ("… 144,258 scores by 252 players on 59,490 maps"), then the actions: the Discord as the one primary
-   button, "How to join" and "Find yourself" (or "Your profile") as plain links.
-2. **The two community goals** as full-width bands (`.hero-ladder`): the Dan ladder (how far up), the site's own
-   mark and the first big thing on the page, then the completion goal (how far across, `goalBand()`). They are the
-   only progress marks on the page.
-3. **Throne line:** Tris's #1s, a ruled row.
+The home page is the community's front page, not a landing page. It goes straight to the data: how far we've got
+and your part in it, what to play next, what's happening, who's on top.
+1. **The panel** (`hero()`): the share of ranked osu!catch cleared in Portugal as the H1's figure, with the count left
+   in its line. Beside it, signed in, your part (your place on the ranked board, the ranked maps on your board, the
+   #1s you hold) and the page's one button, "Pick a map to clear"; signed out, what the site is in one sentence that
+   carries the totals in words, with the Discord as the one button and "How to join" and "Find yourself" as plain
+   links. Under both, the wall and its key, with the latest first clear.
+2. **Still to clear** (`goalNext()`): the three easiest ranked maps nobody has passed, each a card that opens the map.
+   What to do about the figure, straight under it.
+3. **Two columns:** what to play on the left (map of the week, "This week so far", King of the hill's month); what's
+   happening on the right (recent activity as a ruled list, then the open bounties), from meta.json's `hill` and
+   bounties.json, never hill.json.
 4. **Portugal's best:** the three top 5s. Each board's name is the link to its leaderboard.
-5. **Two columns:** what to play on the left (map of the week, "This week so far", then "Still to clear": the three
-   easiest uncleared ranked maps and the latest first clear, `goalNext()`); what's happening on the right (recent
-   activity as a ruled list, `.feed-open`, then King of the hill's month and the open bounties, in the shape of "This
-   week so far", from meta.json's `hill` and bounties.json, never hill.json).
+5. **The Dan course:** the ladder, full width (`.hero-ladder`), then the throne line (Tris's #1s, a ruled row).
 6. **Since 2018** (the years along one rule, no dots), and nothing after it.
 
 What it must not grow back, because each is what a generated landing page has:
-- **A hero:** an oversized headline beside a grid of big totals. Totals nobody came to look up go in the sentence;
+- **A headline hero:** a slogan beside a grid of big totals. The panel's figure is the one number the community is
+  working on, and it changes when somebody passes a map; totals nobody came to look up go in the sentence, and
   Records has them as figures.
 - **"How it works" steps** or any section that sells the site. How to join is its own page, one link away.
 - **A second button**, a slogan, or a closing call to action. The footer's Discord button is enough.
 - **The same link twice in one section** ("All leaderboards" and three "Full leaderboard"s).
 
-Completion appears twice and never more: the figure in the hero, and the nudge beside the map of the week. Neither
-loads `completion.json` (about 90 KB compressed); both read `meta.json`'s `completion` (`homeGoal()` in
-`tools/lib/completion.mjs`). Each part hides on its own when the data doesn't have it yet.
+Completion appears twice and never more: the panel, and "Still to clear" under it. The first paint needs neither
+`completion.json` (about 90 KB compressed): both read the home data's `completion` (`homeGoal()` in
+`tools/lib/completion.mjs`), and the panel shows the goal's meter. The entry then fetches `completion.json` and draws
+the wall where the meter was, in space kept for it. Each part hides on its own when the data doesn't have it yet;
+data from before the goal gets the plain page head (`.home-head`) instead of the panel.
 
 ### Cards and objects
 
@@ -596,7 +688,7 @@ Prefer status as words in the line under a name (`.profile-line`): Foundations d
 
 ### Settings (`/settings`)
 - **Two groups**, each under its H2: "In this browser" (Map links first, as most visitors come from the bot's
-  `!maplinks`, then the language, song previews, motion and usage counting), and "osu! account" (the sign-in, and the
+  `!maplinks`, then the language, the theme, song previews, motion and usage counting), and "osu! account" (the sign-in, and the
   snipe shield, which the bot keeps). The group's name is the scope note; there's no intro under the H1.
 - **A setting** is its h3, its control and at most one short note. It takes effect at once, with no Save, and says so:
   "Saved." beside the h3 for 3 seconds (it fades out, except under reduced motion), and once through `announce()`
@@ -606,6 +698,8 @@ Prefer status as words in the line under a name (`.profile-line`): Foundations d
   pick. Not in Language: a language that changes the one shown reloads the page, so there the arrows only move, and
   Space, Enter or a click picks; back from the reload, the focus is on it. A choice that follows something else says
   what that is now: "Same as my browser (English)", "Follow my device (reduced)".
+- **The theme** changes under the reader at once, so the page is its own preview, and the choice that was pressed
+  keeps its place in the window (§1, Two themes). The footer has the same switch on every page.
 - **A number** is the star filter's slider with one thumb (`.range-one`), read out beside it ("Off" at 0). The song
   previews' volume has Listen beside it, the map of the week's clip, which follows the thumb as it moves.
 - **Map links switch in place**: a POST to `/maplinks/<choice>` sets the cookie and answers 204. The page never writes
@@ -732,7 +826,10 @@ wrong".
 
 **Do:**
 - [ ] Run `node tools/design-check.mjs` (and `npm test`, which runs it).
-- [ ] Use existing tokens and helpers. A new colour, size or space becomes a token in `:root`.
+- [ ] Use existing tokens and helpers. A new colour, size or space becomes a token in `:root`, with its Tile value
+      in `tile.css` when Tile's differs.
+- [ ] Write the rule in `site.css`, reading tokens. Only what Tile alone needs goes in `tile.css`, under
+      `[data-theme='tile']`.
 - [ ] Build from the pieces in §9's "Use the piece that exists" before writing a class.
 - [ ] Give each view one hero; everything else steps down in size or colour.
 - [ ] Box only objects you can pick up whole; group with space and hairlines.
@@ -746,18 +843,19 @@ wrong".
 - [ ] Make empty states say what's empty, with at most one action.
 - [ ] Write errors as problem, cause, fix.
 - [ ] Put a reduced-motion rule next to every animation, with its `html[data-motion='reduce']` twin.
-- [ ] Check at 375px and 1440px, in English and Portuguese.
+- [ ] Check at 375px and 1440px, in English and Portuguese, in Classic and in Tile (`?theme=tile`).
 
 **Don't:**
 - [ ] Hex values in components, or `style=""` in page JS (it may only carry a value from the data).
 - [ ] Uppercase or letter-spaced labels, table headers included, or slogans under an H1.
 - [ ] New boxes, card grids, `border-left` stripes, tinted panels or coloured borders to make something stand out.
+- [ ] A second panel on a page, a panel on a list page, or a box around a table, a row list or a feed.
 - [ ] Glows, coloured shadows, gradients, shimmer, pulses, glass or blur, anywhere.
 - [ ] Anything that fades or slides in on scroll, or lifts on hover.
 - [ ] Pills: fully round tags, status chips or toggles.
 - [ ] Emoji before a heading, button, tab or status, or as a counter (🍌 aside).
 - [ ] Numbers in the accent; countdowns as boxes; "01" step numbers; dots on timelines.
-- [ ] A hero, a grid of vanity totals or "how it works" steps on the home page.
+- [ ] A slogan headline, a grid of vanity totals or "how it works" steps on the home page.
 - [ ] Chips as links or tags; a chip row above the H1.
 - [ ] A second look for something §9 already has, or a size, radius or breakpoint off the scale.
 - [ ] Colour as the only signal, or a second job for a colour.
@@ -802,6 +900,15 @@ The consistency pass (2026-11-10) took out what still read as generated, and mad
 - glyph and loader sizes sit on the scale; the Top 10's breakpoints are the site's;
 - `tools/design-check.mjs` checks all of this in `npm test`.
 
+The two themes (2026-12-08) made the look a choice, and gave five pages a panel:
+- every colour, radius and family a rule reads is a token, so Tile is one token block and the few rules a token can't
+  say (`assets/css/tile.css`); the jobs the themes colour differently have role tokens (§2);
+- Home, the leaderboards, a map, a profile and Completion open with their panel (§9, The panel), each answering the
+  signed-in visitor first; the completion goal is drawn as the wall, on Home and on its own page;
+- tables, row lists, the activity feed and the command list lost their boxes: ruled rows on the ground (§5);
+- the home page has one loud thing again, and it is data: the share cleared, not a slogan (§9, Home page);
+- `tools/design-check.mjs` takes hex values in either theme's token block, and nowhere else.
+
 Still open. Line numbers drift, so search for the selector.
 
 1. **Some meaning is still only in `title` or `aria-label`.** The quieter `.diff-new` (no Portuguese scores yet) says
@@ -815,6 +922,11 @@ Still open. Line numbers drift, so search for the selector.
    bordered card in a grid of cards. A post and a result row could be rows of one `.rows` list.
 5. **The Top 10's styles live in `web/src/ui/top10-style.ts`**, not `site.css`. The check reads both; they can move
    as they are.
+
+6. **Tile hasn't been seen on the Top 10's ballots and results**, which need the Top 10 API to draw. Their styles
+   read tokens only, so they should follow; look when a ballot is open.
+7. **The Players directory is a grid of cards** in both themes. A ruled list, as the leaderboards are, would match
+   the rest.
 
 Done since: the blocks once appended to `site.css` (search, "you", sign-in, the a11y fixes, goal, peek) sit in their
 sections, with a Challenges section and a Utilities section last; rank links on stat tiles have a 45px-tall hit area and

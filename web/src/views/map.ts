@@ -1,6 +1,6 @@
-// A map's page (/map/:id), the same page as assets/js/pages/map.js drew: the banner (the map's chips, the set's
-// difficulties, any open bounty's dare and the map's tags), its story, its details, and the Portuguese leaderboard, with
-// the plays from before the map was ranked as a second view when there are any. The map and its board come from its
+// A map's page (/map/:id): the banner (the map's chips, the set's difficulties, any open bounty's dare and the map's
+// tags), then its details and story beside the page's panel, the verdict (who holds the #1 here and where you stand),
+// and the Portuguese leaderboard, with the plays from before the map was ranked as a second view when there are any. The map and its board come from its
 // bucket (maps/<id % 128>.json), the players from the core pack, the rest from the JSON the old page reads.
 //
 // render() is pure. The browser half (the leaderboard's two views, the difficulty list's scroll) is map.mount.ts.
@@ -10,7 +10,7 @@ import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { S, M, CAT, STATUS, DAN_MAPS } from '../kernel/model.ts';
 import { funChips } from '../ui/page.ts';
-import { playerLinkId, ppText, type Players } from '../ui/players.ts';
+import { avatar, playerLinkId, playerName, ppText, rowOf, type Players } from '../ui/players.ts';
 import { mapText, bannerArt, starsBadge, starColor, osuMap, osuGame, previewButton, type MapMeta } from '../ui/maps.ts';
 import { scoreStats, scoreWhen, posBadge, catChip, type Cat, type Play } from '../ui/scores.ts';
 import { danName } from '../ui/events.ts';
@@ -151,6 +151,48 @@ function linksOffer(ctx: Ctx, id: number): Safe {
   </div>`;
 }
 
+/**
+ * The verdict, the page's panel: who holds the #1 in Portugal here, with the play that holds it, and where you stand
+ * against it (your place and how far behind, or who is next when the #1 is yours). The gap is in what the board is
+ * sorted by: pp (`byPp`, a loved map's) or classic score; two plays with none between them are level.
+ */
+function verdict(ctx: Ctx, board: readonly Play[], players: Players, byPp: boolean): Safe {
+  const { t, th, tn, fmt } = ctx;
+  const gap = (a: Play, b: Play) => html`<b>${byPp ? t('{pp}pp', { pp: fmt.pp(a[S.PP + 1] - b[S.PP + 1]) }) : tn(a[S.SCORE + 1] - b[S.SCORE + 1], '{n} point', '{n} points')}</b>`;
+  const level = (a: Play, b: Play) => (byPp ? Math.round((a[S.PP + 1] - b[S.PP + 1]) * 100) : a[S.SCORE + 1] - b[S.SCORE + 1]) === 0;
+  const place = (at: number) => html`<b>${t('You’re #{rank} here', { rank: fmt.num(at + 1) })}</b>`;
+  const body = (): Safe => {
+    if (!board.length) {
+      return html`<p class="panel-label">${t('The #1 in Portugal')}</p>
+        <p class="verdict-big">${t('Nobody yet.')}</p>
+        <p>${t('The first Portuguese score on this map takes it.')}</p>`;
+    }
+    const [uid, ...s] = board[0];
+    const row = rowOf(players, uid);
+    const play = html`<p class="verdict-play"><span class="score-line">${scoreStats(ctx, s)}</span> ${ppText(ctx, s[S.PP])} <span class="verdict-when">${fmt.date(s[S.TIME])}</span></p>`;
+    const mineAt = ctx.me === null ? -1 : board.findIndex(e => e[0] === ctx.me);
+    if (mineAt === 0) {
+      return html`<p class="panel-label">${t('The #1 in Portugal')}</p>
+        <div class="holder">${row >= 0 ? avatar(ctx, players, row, 'avatar-lg') : ''}<p class="verdict-big">${t('You hold the #1 here.')}</p></div>
+        ${play}
+        <p class="you-line">${!board[1] ? t('Nobody else in Portugal has a score on it.')
+          : level(board[0], board[1]) ? t('{name} is next, level with you.', { name: playerName(players, board[1][0]) })
+          : th('{name} is next, {gap} behind you.', { name: playerName(players, board[1][0]), gap: gap(board[0], board[1]) })}</p>`;
+    }
+    return html`<p class="panel-label">${ctx.me === null ? t('The #1 in Portugal') : t('Who to beat')}</p>
+      <a class="holder" href="/player/${uid}">${row >= 0 ? avatar(ctx, players, row, 'avatar-lg') : ''}<span class="verdict-big">${playerName(players, uid)}</span></a>
+      ${play}
+      ${ctx.me === null ? html`<p>${tn(board.length, '{n} Portuguese player has a score here.', '{n} Portuguese players have a score here.')}</p>`
+        : html`<p class="you-line">${mineAt < 0 ? t('You haven’t played this one.')
+          : level(board[0], board[mineAt]) ? th('{place}, level with the #1.', { place: place(mineAt) })
+          : th('{place}, {gap} behind.', { place: place(mineAt), gap: gap(board[0], board[mineAt]) })}</p>`}`;
+  };
+  return html`<aside class="glazed verdict" aria-label="${t('The #1 in Portugal')}">
+    <div class="frieze" aria-hidden="true"></div>
+    <div class="glazed-in">${body()}</div>
+  </aside>`;
+}
+
 export function render(ctx: Ctx, data: Data): Safe {
   const { t, tn, fmt } = ctx;
   const { id, entry, meta, diffs } = data;
@@ -194,12 +236,8 @@ export function render(ctx: Ctx, data: Data): Safe {
 
     ${data.offerLinks ? linksOffer(ctx, id) : ''}
 
-    ${lore ? html`<div class="lore-card">
-      <span class="eyebrow">${lore.title}</span>
-      <p>${lore.text(board.length, board.reduce((max, e) => Math.max(max, e[S.PP + 1]), 0))}</p>
-      ${board.length ? html`<p class="m-0 small muted">${tn(fcs, 'FC watch: {n} of {total} has a full combo on this diff.', 'FC watch: {n} of {total} have a full combo on this diff.', { total: fmt.plural(board.length, 'Portuguese player') })}</p>` : ''}
-    </div>` : ''}
-
+    <div class="map-top">
+    <div class="map-facts">
     ${meta ? html`<dl class="kv kv-strip">
       <div><dt>${t('Status')}</dt><dd>${STATUS_LABEL[meta[M.STATUS]] ?? '—'}${dated ? html`<span class="status-date">${dated[0] === STATUS_LABEL[meta[M.STATUS]] ? ' ' : html`<span class="sep-dot"> · </span>${dated[0]} `}<time datetime="${new Date(dated[1] * 1000).toISOString()}">${fmt.date(dated[1])}</time></span>` : ''}</dd></div>
       <div><dt>${t('Length')}</dt><dd>${fmt.duration(meta[M.LENGTH])}</dd></div>
@@ -214,6 +252,15 @@ export function render(ctx: Ctx, data: Data): Safe {
       ${previewButton(ctx, meta?.[M.SET])}
       <a class="btn btn-small" href="${osuGame(id)}" title="${t('Opens this difficulty in the osu! game (on stable, downloading it through osu!direct needs supporter)')}">${t('Open in osu!')}</a>
       ${meta?.[M.MAX_COMBO] ? html`<a class="btn btn-small" href="/calculator?map=${id}">${t('Calculate pp')}</a>` : ''}
+    </div>
+
+    ${lore ? html`<div class="lore-card">
+      <span class="eyebrow">${lore.title}</span>
+      <p>${lore.text(board.length, board.reduce((max, e) => Math.max(max, e[S.PP + 1]), 0))}</p>
+      ${board.length ? html`<p class="m-0 small muted">${tn(fcs, 'FC watch: {n} of {total} has a full combo on this diff.', 'FC watch: {n} of {total} have a full combo on this diff.', { total: fmt.plural(board.length, 'Portuguese player') })}</p>` : ''}
+    </div>` : ''}
+    </div>
+    ${verdict(ctx, board, players, entry?.c === CAT.LOVED && !entry.banned)}
     </div>
 
     <section class="section map-board">

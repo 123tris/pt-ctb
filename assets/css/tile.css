@@ -1,0 +1,274 @@
+/* The Tile theme: the site in azulejo. Picked on /settings or in the footer (client/ui.ts setTheme), and put on
+   <html data-theme="tile"> before the first paint (index.html). Without it the site is Classic, which is site.css as
+   it stands; nothing here applies.
+
+   The idea is fruit on tile. Azulejo gives the still parts (square, cobalt, tin-white); the game gives the moving
+   parts (round, bright). Three rules carry it:
+   1. Squares are things, circles are people. Panels, covers and controls have square corners; avatars stay round.
+   2. One glazed panel per page (site.css .glazed): tin-white with cobalt ink, the page's one loud thing. Everything
+      else sits on the night ground and steps down by size, never by another box.
+   3. One job per colour. Sun yellow acts (the main button, the current tab, focus). Rosa is you. Azul is a link.
+      Cobalt on tin-white is the community's own record. Fruit colours name the three boards.
+
+   The theme is its tokens first: site.css reads every colour, radius and family from a token, so the block below
+   restyles every page. The rules after it are the few things a token can't say. */
+
+/* Google's own woff2 files (variable weight; Anybody's width axis too) under the SIL Open Font License, see
+   assets/fonts/OFL-*.txt. Only a page in this theme downloads them. */
+@font-face {
+  font-family: 'Anybody'; font-style: normal; font-weight: 100 900; font-stretch: 50% 150%; font-display: swap;
+  src: url(../fonts/anybody-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 400 900; font-display: swap;
+  src: url(../fonts/schibsted-grotesk-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 400 900; font-display: swap;
+  src: url(../fonts/schibsted-grotesk-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root[data-theme='tile'] {
+  /* The ground: a night-time cobalt, a real colour and not a grey. */
+  --bg: #0e1730;
+  --bg-2: #0a1126;            /* recessed: fields, the footer */
+  --surface: #162140;         /* quiet objects, a row under the pointer */
+  --surface-2: #1e2c52;       /* raised: secondary buttons, menus */
+  --surface-3: #2a3b69;
+  --border: #24335a;          /* hairlines */
+  --border-strong: #3a4d80;
+  --input-border: #5870b0;    /* edges of controls: 3:1 or more against every ground they sit on */
+  --text: #f5efe0;            /* tin glaze */
+  --text-dim: #b7c0da;
+  --text-faint: #96a2c4;      /* 6.3:1 on --surface, 5.4:1 on --surface-2 */
+
+  /* Sun yellow acts: the main button, the current tab, focus, a meter's fill. */
+  --accent: #ffc93d;
+  --accent-hover: #ffd564;
+  --accent-ink: #2a1d00;
+  --accent-bg: #3a3214;
+  --accent-line: #7d6520;
+  --accent-edge: #c9930a;     /* the main button's thickness */
+  --red: #ff8a7a;
+  --red-bg: #40202b;
+
+  --link: #8fb0ff;            /* azul */
+  --you: #ff7493;             /* rosa */
+  --you-bg: #2b2042;
+  /* Pressed or chosen: a small control turns to glaze, as a tile set in the wall. */
+  --on-bg: #f5efe0;
+  --on-line: #f5efe0;
+  --on-ink: #14244f;
+
+  /* The three boards, as fruit. */
+  --cat-c: #ffa04d;           /* converts: laranja */
+  --cat-u: #b99cff;           /* loved and unranked: uva */
+  --cat-r: #9bd66b;           /* ranked: pera */
+
+  /* The tile itself: tin glaze and cobalt, for the glazed panel and the plaques. */
+  --glaze: #f5efe0;
+  --glaze-2: #ece4d0;         /* a row under the pointer, on glaze */
+  --biscuit: #e2d8c1;         /* a rule on glaze */
+  --biscuit-2: #c9bc9d;       /* the edge of a control on glaze */
+  --clay: #d98a64;            /* bare clay where a tile is missing: a gap in the wall */
+  --cobalt: #1d3f9c;          /* ink on glaze: figures, links */
+  --cobalt-2: #2f58c8;        /* the second tone in a tile pattern */
+  --cobalt-deep: #122a6b;
+  --ink: #14244f;             /* running text on glaze */
+  --ink-dim: #4a5a86;         /* secondary text on glaze: 6.0:1 */
+  --you-glaze: #b3204a;       /* rosa, dark enough for text on glaze */
+  --you-glaze-bg: #f6d9dc;
+  /* The game's marks (grades, misses, the boards' fruit), dark enough for text on glaze: 4.8:1 or more. */
+  --gold-glaze: #8a6200;
+  --silver-glaze: #5a6678;
+  --red-glaze: #b3261e;
+  --green-glaze: #2a7230;
+  --blue-glaze: #1f63b5;
+  --orange-glaze: #a8501a;
+  --grape-glaze: #6a3fd0;
+
+  --panel: var(--glaze);
+  --panel-line: var(--glaze);
+  --fig-ink: var(--cobalt);
+  --wall-on: var(--cobalt);
+  --wall-on-2: var(--cobalt-2);
+  --wall-off: var(--clay);
+  --pod-1: var(--cobalt);
+  --pod-2: var(--cobalt);
+  --pod-3: var(--cobalt);
+
+  --r: 0px;
+  --r-sm: 0px;
+  --r-xs: 0px;
+  --shadow-float: 0 16px 40px rgba(3, 6, 16, .6);
+  --scrim: rgba(3, 6, 16, .65);
+
+  --font: 'Schibsted Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --display: 'Anybody', 'Schibsted Grotesk', system-ui, sans-serif;
+  --figure: var(--display);   /* the figures that lead: a rank, a pp total, a share */
+
+  /* The frieze: a row of tiles. The glazed panel's top edge, and the footer's. */
+  --frieze: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cg fill='none' stroke='%231d3f9c' stroke-width='1.5'%3E%3Cpath d='M0 8A8 8 0 0 0 8 0M16 0A8 8 0 0 0 24 8M24 16A8 8 0 0 0 16 24M8 24A8 8 0 0 0 0 16M12 5l7 7-7 7-7-7z'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='2.2' fill='%231d3f9c'/%3E%3C/svg%3E");
+  --frieze-night: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cg fill='none' stroke='%233a4d80' stroke-width='1.5'%3E%3Cpath d='M0 8A8 8 0 0 0 8 0M16 0A8 8 0 0 0 24 8M24 16A8 8 0 0 0 16 24M8 24A8 8 0 0 0 0 16M12 5l7 7-7 7-7-7z'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='2.2' fill='%233a4d80'/%3E%3C/svg%3E");
+}
+
+/* ---- The page ------------------------------------------------------------------------------------------------- */
+
+/* The tiles in the margins and the film grain are Classic's atmosphere (ambience.css). Here the tile is the panel. */
+[data-theme='tile'] body::before, [data-theme='tile'] body::after { content: none; }
+/* Schibsted Grotesk's tabular figures set commas and points a full figure wide ("1 , 440"), so here numbers are
+   proportional everywhere: the feature is switched off at the root, whatever asks for tabular figures further in. */
+[data-theme='tile'] body { line-height: 1.5; font-feature-settings: 'tnum' 0; }
+[data-theme='tile'] .glazed .link-button { text-decoration: underline; text-underline-offset: 3px; }
+[data-theme='tile'] :is(b, strong) { font-weight: 650; }
+
+/* Type: Anybody, wide and heavy, says the headings and the figures; Schibsted Grotesk says everything else. */
+[data-theme='tile'] h1 { font-weight: 800; font-size: clamp(2rem, 4.6vw, 3.5rem); line-height: 1; font-stretch: 108%; letter-spacing: -.02em; }
+[data-theme='tile'] h2 { font-weight: 750; line-height: 1.15; font-stretch: 105%; letter-spacing: -.01em; }
+[data-theme='tile'] .brand .logo-classic { display: none; }
+[data-theme='tile'] .brand .logo-tile { display: block; }
+[data-theme='tile'] .brand { font: 850 var(--fs-xl)/1 var(--display); font-stretch: 122%; letter-spacing: -.02em; padding-top: 0; }
+[data-theme='tile'] :is(.stat-value, .row-meta .pp, td .pp, .mini-board .pp, .goal-pct, .duel-points, .king-count, .since-year, .lead-fig) { font-family: var(--figure); font-stretch: 104%; }
+[data-theme='tile'] :is(.row-meta .pp, td .pp, .mini-board .pp) small { font-family: var(--font); font-stretch: 100%; }
+
+/* The footer ends the page as the panel begins it: a row of tiles, on a darker ground. */
+[data-theme='tile'] .footer { border-top: 0; background: var(--bg-2); }
+[data-theme='tile'] .footer::before { content: ''; display: block; height: 24px; background: var(--frieze-night) 0 0 / 24px 24px repeat-x; border-block: 1px solid var(--border); }
+
+/* ---- The top bar ---------------------------------------------------------------------------------------------- */
+
+[data-theme='tile'] .nav-top { font-weight: 600; }
+[data-theme='tile'] .nav-top.active { border-bottom-width: 3px; }
+[data-theme='tile'] .nav-menu, [data-theme='tile'] .search-pop, [data-theme='tile'] .you-menu { background: var(--surface-2); border-color: var(--input-border); }
+[data-theme='tile'] .nav-menu a:hover, [data-theme='tile'] .you-menu a:hover, [data-theme='tile'] .you-forget:hover,
+[data-theme='tile'] .search-results [aria-selected='true'], [data-theme='tile'] .search-all a:hover { background: var(--surface-3); }
+[data-theme='tile'] .you-btn .avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--you); }
+
+/* ---- Controls: a tile you can press ---------------------------------------------------------------------------- */
+
+/* A button has thickness, a darker edge along its foot, and goes down when pressed. The sun one is the page's action. */
+[data-theme='tile'] .btn {
+  border: 0; background: var(--surface-2); font-weight: 650;
+  box-shadow: inset 0 -3px 0 var(--input-border); transition: transform .08s, box-shadow .08s, background-color .12s;
+}
+[data-theme='tile'] .btn:hover { background: var(--surface-3); }
+[data-theme='tile'] .btn:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 var(--input-border); }
+[data-theme='tile'] .btn-primary { background: var(--accent); box-shadow: inset 0 -3px 0 var(--accent-edge); }
+[data-theme='tile'] .btn-primary:hover { background: var(--accent-hover); }
+[data-theme='tile'] .btn-primary:active { box-shadow: inset 0 -1px 0 var(--accent-edge); }
+[data-theme='tile'] .btn-discord { background: var(--discord); box-shadow: inset 0 -3px 0 var(--surface-3); }
+[data-theme='tile'] .btn-discord:hover { background: var(--discord-hover); }
+[data-theme='tile'] :is(.btn[aria-pressed='true'], .choice input:checked + .btn, .btn[role='switch'][aria-checked='true'], .btn-on) {
+  background: var(--on-bg); color: var(--on-ink); box-shadow: inset 0 -3px 0 var(--biscuit-2);
+}
+[data-theme='tile'] .btn[disabled]:hover { background: var(--surface-2); }
+@media (prefers-reduced-motion: reduce) { [data-theme='tile'] .btn { transition: none; } [data-theme='tile'] .btn:active { transform: none; } }
+html[data-motion='reduce'][data-theme='tile'] .btn { transition: none; }
+html[data-motion='reduce'][data-theme='tile'] .btn:active { transform: none; }
+
+[data-theme='tile'] .you-signin { border-color: var(--input-border); }
+[data-theme='tile'] :is(.chip, .diff, .fun-chip) { background: none; border-color: var(--input-border); font-weight: 600; }
+[data-theme='tile'] :is(.chip, .diff, .fun-chip):hover { background: var(--surface); border-color: var(--input-border); }
+[data-theme='tile'] :is(.chip.active, .diff[aria-current='page'], .fun-chip[aria-pressed='true']) { background: var(--on-bg); border-color: var(--on-line); color: var(--on-ink); }
+[data-theme='tile'] .tabs a { border-bottom-width: 3px; padding-bottom: calc(var(--sp-3) - 3px); font-weight: 650; }
+[data-theme='tile'] .lang button { font-weight: 700; }
+
+/* ---- Marks ---------------------------------------------------------------------------------------------------- */
+
+/* A place is a house-number plaque: the first three are glazed, with a cobalt line inside the edge. */
+[data-theme='tile'] .pos { font-family: var(--figure); font-weight: 800; background: none; color: var(--text-faint); }
+[data-theme='tile'] :is(.pos-1, .pos-2, .pos-3) { background: var(--glaze); color: var(--cobalt); box-shadow: inset 0 0 0 2px var(--glaze), inset 0 0 0 3px var(--cobalt); }
+[data-theme='tile'] .row-meta .pos { background: none; box-shadow: none; font-family: var(--font); color: var(--text-faint); }
+[data-theme='tile'] .row-meta .pos-1 { color: var(--gold); }
+[data-theme='tile'] tr.me, [data-theme='tile'] .row.me, [data-theme='tile'] .mini-board a.line.me { box-shadow: inset 3px 0 0 var(--you); }
+
+/* ---- The glazed panel -------------------------------------------------------------------------------------------- */
+
+/* Inside it the tokens turn over: ink for text, biscuit for rules, cobalt for links and figures. Whatever sits in the
+   panel reads its colours from them, so it needs no rules of its own. */
+[data-theme='tile'] .glazed {
+  --text: var(--ink); --text-dim: var(--ink-dim); --text-faint: var(--ink-dim);
+  --border: var(--biscuit); --border-strong: var(--biscuit-2); --input-border: var(--biscuit-2);
+  --surface: var(--glaze-2); --surface-2: var(--glaze-2); --surface-3: var(--biscuit);
+  --link: var(--cobalt); --you: var(--you-glaze); --you-bg: var(--you-glaze-bg);
+  --gold: var(--gold-glaze); --silver: var(--silver-glaze); --bronze: var(--orange-glaze); --red: var(--red-glaze);
+  --grade-a: var(--green-glaze); --grade-b: var(--blue-glaze); --grade-c: var(--orange-glaze);
+  --cat-c: var(--orange-glaze); --cat-u: var(--grape-glaze); --cat-r: var(--green-glaze);
+  border: 0; color: var(--ink);
+}
+[data-theme='tile'] .frieze { display: block; height: 24px; background: var(--frieze) 0 0 / 24px 24px repeat-x; border-bottom: 2px solid var(--cobalt); }
+[data-theme='tile'] .glazed a:not(.btn) { text-decoration: underline; text-underline-offset: 3px; }
+[data-theme='tile'] .glazed a:is(.player, .pod, .holder, .map, .title-link):not(.btn) { text-decoration: none; }
+[data-theme='tile'] .glazed :focus-visible { outline-color: var(--cobalt); }
+[data-theme='tile'] .glazed .btn { background: var(--cobalt); color: var(--glaze); box-shadow: inset 0 -3px 0 var(--cobalt-deep); }
+[data-theme='tile'] .glazed .btn:hover { background: var(--cobalt-2); }
+[data-theme='tile'] .glazed .btn:active { box-shadow: inset 0 -1px 0 var(--cobalt-deep); }
+[data-theme='tile'] .glazed .btn-primary { background: var(--accent); color: var(--accent-ink); box-shadow: inset 0 -3px 0 var(--accent-edge); }
+[data-theme='tile'] .glazed .btn-primary:hover { background: var(--accent-hover); }
+/* A bought name colour is made for the night ground; on glaze the name is ink. */
+[data-theme='tile'] .glazed .name-colour { color: inherit; }
+[data-theme='tile'] .glazed :is(.pos-1, .pos-2, .pos-3) { background: var(--cobalt); color: var(--glaze); box-shadow: none; }
+[data-theme='tile'] .fig { font-weight: 850; font-size: clamp(4rem, 13vw, 8.25rem); line-height: .82; font-stretch: 118%; letter-spacing: -.045em; }
+[data-theme='tile'] .fig small { color: inherit; font-weight: inherit; }
+
+/* ---- The home page ------------------------------------------------------------------------------------------------ */
+
+[data-theme='tile'] .hero-line { font: 700 var(--fs-xl)/1.25 var(--display); font-stretch: 102%; letter-spacing: -.01em; color: var(--ink); }
+[data-theme='tile'] .hero-side { border-left: 2px solid var(--cobalt); }
+[data-theme='tile'] .hero-side dt { font-weight: 800; }
+[data-theme='tile'] .hero-side dd, [data-theme='tile'] .hero-about { color: var(--ink); }
+[data-theme='tile'] .home-head .hero-side { border: 0; }
+@media (max-width: 760px) { [data-theme='tile'] .hero-side { border-left: 0; border-top: 2px solid var(--cobalt); } }
+/* A map to clear is its cover and its name on the ground, not a box. */
+[data-theme='tile'] .mapcard { overflow: visible; background: none; border: 0; }
+[data-theme='tile'] .mapcard-cover { transition: filter .12s; }
+[data-theme='tile'] .mapcard:hover .mapcard-cover, [data-theme='tile'] .week-card:hover .week-cover { filter: brightness(1.15); }
+[data-theme='tile'] .mapcard-body { padding: var(--sp-3) 0 0; }
+[data-theme='tile'] .week-title { font-weight: 750; font-stretch: 104%; }
+@media (max-width: 760px) { [data-theme='tile'] .mapcard-body { padding: 0 0 0 var(--sp-3); } }
+/* The Dan ladder is a row of tiles: a stage somebody has passed is glazed, the rest are the wall still bare. */
+[data-theme='tile'] .ladder-rungs { gap: var(--sp-1); }
+[data-theme='tile'] .rung { padding: 0 0 var(--sp-2); }
+[data-theme='tile'] .rung:nth-child(12) { border-left: 0; }
+[data-theme='tile'] .rung-glyph {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 1; font-weight: 800; font-size: clamp(.75rem, 2.1vw, 1.75rem);
+  color: var(--input-border); -webkit-text-stroke: 0; box-shadow: inset 0 0 0 1px var(--border);
+}
+[data-theme='tile'] .rung-he:not(.lit) .rung-glyph { color: var(--input-border); }
+[data-theme='tile'] .rung.lit .rung-glyph { background: var(--glaze); color: var(--cobalt); box-shadow: inset 0 0 0 2px var(--glaze), inset 0 0 0 3px var(--cobalt); }
+[data-theme='tile'] .rung.top::after { background: var(--accent); height: 3px; left: 0; right: 0; }
+[data-theme='tile'] .since-year { font-weight: 800; }
+@media (max-width: 600px) { [data-theme='tile'] .rung-glyph { font-size: clamp(.875rem, 4.6vw, 1.5rem); } }
+
+/* ---- Leaderboards -------------------------------------------------------------------------------------------------- */
+
+[data-theme='tile'] .pod-rank { font-weight: 850; font-stretch: 115%; }
+[data-theme='tile'] .pod-name { font-weight: 750; }
+[data-theme='tile'] .standing { box-shadow: inset 3px 0 0 var(--you); }
+
+/* ---- A map ------------------------------------------------------------------------------------------------------- */
+
+/* The banner is the cover and, under it, the title on the ground: no box around the two. */
+[data-theme='tile'] .banner { overflow: visible; background: none; border: 0; }
+[data-theme='tile'] .banner-art { border: 0; }
+[data-theme='tile'] .banner-body { padding: var(--sp-6) 0 var(--sp-4); }
+[data-theme='tile'] .banner h1 { font-size: clamp(1.75rem, 3.4vw, 2.5rem); line-height: 1.05; }
+/* On a phone the difficulties are one row to swipe, out to the page's edges (the banner has no padding of its own here). */
+@media (max-width: 600px) { [data-theme='tile'] .diffs { margin-inline: calc(var(--sp-4) * -1); padding-inline: var(--sp-4); } }
+[data-theme='tile'] .verdict-big { font-weight: 850; font-stretch: 106%; }
+[data-theme='tile'] .verdict .avatar { box-shadow: 0 0 0 3px var(--cobalt); }
+
+/* ---- A profile ----------------------------------------------------------------------------------------------------- */
+
+[data-theme='tile'] .pro-plaque .fig { font-size: clamp(3.25rem, 7vw, 5rem); line-height: .85; }
+[data-theme='tile'] .plaque-where { font-weight: 750; color: var(--ink); }
+[data-theme='tile'] .glazed a:is(.plaque-rank, .plaque-dan) { text-decoration: none; }
+[data-theme='tile'] .profile-head .avatar { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--border-strong); }
+
+/* ---- Completion ---------------------------------------------------------------------------------------------------- */
+
+[data-theme='tile'] .goal.glazed .goal-figure { font-weight: 850; font-size: clamp(4rem, 13vw, 8.25rem); line-height: .82; font-stretch: 118%; letter-spacing: -.045em; }
+[data-theme='tile'] .goal-head .goal-of { color: var(--ink); font: 700 var(--fs-xl)/1.25 var(--display); font-stretch: 102%; }

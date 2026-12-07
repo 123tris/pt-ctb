@@ -8,6 +8,7 @@ import { ANY_STARS, formatStars, type StarRange } from '../ui/star-range.ts';
 import { announce, scrollBehavior, writeQuery } from '../client/ui.ts';
 import { paginate } from '../client/dom.ts';
 import { bindStarSlider } from '../client/star-slider.ts';
+import { wall, type WallOptions } from '../client/wall.ts';
 import { PAGE, countText, everyYear, leftRows, noneLeft, visible, yearText, type Completion, type Sort, type State, type Year } from './completion.ts';
 
 /**
@@ -64,11 +65,23 @@ function bindYearStrip(panel: HTMLElement, ctx: Ctx, years: readonly Year[] | un
   return { mark };
 }
 
+/**
+ * The wall in the goal's panel: every ranked map as a tile, which takes the place of the meter and of the year strip's
+ * columns (the strip's line of words stays). Returns it, or null when there's nowhere or nothing to draw.
+ */
+function goalWall(panel: HTMLElement, ctx: Ctx, goal: Completion, options: WallOptions = {}): ReturnType<typeof wall> | null {
+  const host = panel.querySelector<HTMLElement>('#goal-wall');
+  if (!host || !goal.total) return null;
+  host.closest('.goal')?.classList.add('has-wall');
+  return wall(host, ctx, goal, options);
+}
+
 export function mount(panel: HTMLElement, ctx: Ctx, goal: Completion | null, start: State): void {
   if (!goal) return;
   const years = everyYear(goal.years);
   if (!goal.left.length) {
     bindYearStrip(panel, ctx, years);
+    goalWall(panel, ctx, goal);
     return;
   }
   const sort = panel.querySelector<HTMLSelectElement>('#left-sort')!;
@@ -101,15 +114,16 @@ export function mount(panel: HTMLElement, ctx: Ctx, goal: Completion | null, sta
     year = next;
     if (yearSelect) yearSelect.value = year === null ? '' : String(year);
     strip.mark(year);
+    tiles?.set({ chosen: year });
     refilter();
   };
-  const strip = bindYearStrip(panel, ctx, years, {
-    chosen: () => year,
-    choose: next => {
-      setYear(next);
-      if (next !== null) panel.querySelector('#left-head')!.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
-    },
-  });
+  // A year picked on the strip or on the wall also brings the list into view.
+  const choose = (next: number | null) => {
+    setYear(next);
+    if (next !== null) panel.querySelector('#left-head')!.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+  };
+  const strip = bindYearStrip(panel, ctx, years, { chosen: () => year, choose });
+  const tiles = goalWall(panel, ctx, goal, { chosen: year, onYear: choose });
   yearSelect?.addEventListener('change', () => setYear(yearSelect.value ? Number(yearSelect.value) : null));
   list.addEventListener('click', e => {
     if (!(e.target as Element).closest('[data-clear]')) return;

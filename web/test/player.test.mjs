@@ -196,6 +196,26 @@ test('around the lists: the head’s stats, badges, signature map and trophies',
   assert.doesNotMatch(draw(16829812), /card trophies/);
 });
 
+test('the plaque: the best place in Portugal, linked to its board, with the highest Dan under it', { skip }, () => {
+  const players = json('players.json');
+  const plaqueOf = page => page.match(/<div class="glazed pro-plaque">\s*<div class="frieze" aria-hidden="true"><\/div>\s*<div class="glazed-in">([\s\S]*?)<\/div>\s*<\/div>\s*<\/header>/)?.[1] ?? null;
+  const boards = { converts: 'Converts', loved: 'Loved', ranked: 'Ranked' };
+  for (const id of IDS) {
+    const p = players.find(x => x.id === id);
+    // The places the stats under the head show: the two community boards, and osu!'s own country rank.
+    const best = [[p.rank.c ?? 0, 'converts'], [p.rank.u ?? 0, 'loved'], [p.inactive ? 0 : p.country ?? 0, 'ranked']].filter(b => b[0] > 0).sort((a, b) => a[0] - b[0])[0];
+    const page = draw(id);
+    const plaque = plaqueOf(page);
+    if (!best) { assert.equal(plaque, null, `${id}: no place, no plaque`); continue; }
+    assert.match(plaque, new RegExp(`<a class="plaque-rank" href="/rankings/${best[1]}\\?at=${id}" title="[^"]+">\\s*<span class="fig"><small>#</small>${num(best[0])}</span>\\s*<span class="plaque-where">in Portugal<span>${boards[best[1]]} · [\\d.,]+pp</span></span>`), `${id}`);
+    assert.equal(plaque.includes('class="plaque-dan" href="/challenges/dan?stage='), p.dan.length > 0, `${id}: the highest Dan`);
+    // It's the head's last piece, and the Dan numeral it replaces is gone.
+    assert.ok(!page.includes('class="jersey'), `${id}`);
+  }
+  const pt = plaqueOf(draw(MANY, { lang: 'pt' }));
+  assert.ok(pt.includes(`<span class="plaque-where">${PT['in Portugal']}<span>`));
+});
+
 test('duels: the rating, the place and the record, the latest duels, and who they’ve played most', { skip }, () => {
   const c = coreOf();
   const ids = Array.from({ length: c.players.rows }, (_, i) => c.players.id[i]).filter(id => fs.existsSync(path.join(dir, `players/${id}-head.json`)));
