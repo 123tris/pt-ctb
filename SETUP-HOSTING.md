@@ -413,6 +413,7 @@ season's dates are in `top10/season.js` (2026: voting 1–31 December, the revea
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0002_admin.sql
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0003_top10.sql
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0004_challenges.sql
+     npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0005_regions.sql
      ```
    - **Settings → Bindings, Preview:** D1 database, variable name `ECONOMY`, database `ptctb-economy-dev`.
    - **Settings → Variables and Secrets, Preview:**
@@ -496,6 +497,36 @@ until the end of June 2027.
 **Locally,** `npm run serve -- --local-data --economy` runs these endpoints too, switched on
 (`CHALLENGE_BANANAS=0` in the shell turns them off). There's no bot locally: accept a challenge by hand through
 `/api/economy/inbox` and `/api/economy/ack` with the key `local`, as for any other request.
+
+## 8. Players' regions: the table, and starting regions from osu!world
+
+Where in Portugal each player is from (Settings, profiles, the leaderboards' region filter, the regions board on
+Records). One table in the same `ptctb-economy` database (`regions/`, `functions/api/regions/*`). Needs what Bananas
+need (§5: the `ECONOMY` binding and `OSU_CLIENT_SECRET`); without them the site simply shows no regions. The bot has
+no part in it.
+
+1. **The table**, once (the code also makes it on its first request if you skip it):
+   ```
+   npx wrangler d1 execute ptctb-economy --remote --file=economy/migrations/0005_regions.sql
+   ```
+2. **Starting regions from osu!world**, whenever you like, and again later to pick up new players:
+   ```
+   node tools/regions-seed.mjs
+   node tools/regions-seed.mjs --out seed.sql
+   npx wrangler d1 execute ptctb-economy --remote --file=seed.sql
+   ```
+   - The first command only reads osu!world and prints what it found: players per region, and how many of them are on
+     this site.
+   - The second writes the import as SQL; the third runs it.
+   - Only osu!world's Algarve (Faro), Açores and Madeira become a region here: its other four regions each span
+     several districts (`OSUWORLD_REGIONS` in `regions/osuworld.js`).
+   - Running it again is safe. It never changes a region a player picked or cleared on Settings, and a player who
+     moved on osu!world moves here only while their region is still the imported one.
+   - osu!world's API is undocumented. If it changes, the command stops with an error and writes nothing.
+3. **Check:** `curl -s https://ptcatch.com/api/regions` answers `{"regions":{…},"imported":[…]}`.
+
+**Locally,** `npm run serve -- --local-data --economy` runs these endpoints too, and
+`node tools/regions-seed.mjs --local` imports into its database.
 
 ## Day to day
 

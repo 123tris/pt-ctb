@@ -6,6 +6,7 @@ import { page, type PageArgs } from '../client/page.ts';
 import { store, clientCtx } from '../client/boot.ts';
 import { prefs } from '../client/ui.ts';
 import { signInHere } from '../client/bananas.ts';
+import { knownRegions } from '../client/regions.ts';
 import { NotFound } from '../kernel/store.ts';
 import { readCore } from '../gen/packs.ts';
 import { CORE } from '../routes.ts';
@@ -42,7 +43,8 @@ async function load(args: PageArgs, chartOpen: boolean): Promise<Data> {
   const row = rowOf(c.players, id);
   // A player file for someone the players list doesn't have: as good as not there.
   if (row < 0) throw new NotFound(fullName);
-  return { id, core: c, row, file: f, records: r, bounties: b, economy: e, history: h };
+  // The regions the visit has read already; the mount reads them otherwise, so the profile never waits for them.
+  return { id, core: c, row, file: f, records: r, bounties: b, economy: e, history: h, regions: knownRegions() };
 }
 
 const draw = page<Data & { visitor: ReturnType<typeof visitor> }>({

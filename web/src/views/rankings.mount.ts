@@ -1,18 +1,29 @@
 // The leaderboards' browser half (rankings.ts draws them): the rest of the board's rows after the first paint, and the
-// filter box and the inactive-players checkbox, applied to the rows by their order on the board and kept in the address.
+// filter box, the inactive-players checkbox and the region, applied to the rows by their order on the board and kept in
+// the address.
+//
+// Players' regions come from the site's own endpoint (client/regions.ts), after the board unless the visit has read
+// them already: the region filter goes into its slot when they arrive. A region cuts the board down to its players and
+// numbers them among themselves, so picking one rewrites the rank cells in place.
 
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
-import { BOARD_CAT, FIRST_ROWS, boardBody, boardRows, visible, filterNote, type State } from './rankings.ts';
-import { announce, writeQuery } from '../client/ui.ts';
+import type { Regions } from '../ui/regions.ts';
+import { BOARD_CAT, FIRST_ROWS, boardBody, boardRegionFilter, boardRows, visible, filterNote, rankText, regionCut, tabHref, title, type State, type Tab } from './rankings.ts';
+import { announce, setTitle, writeQuery } from '../client/ui.ts';
 import { addInFrames } from '../client/dom.ts';
+import { loadRegions } from '../client/regions.ts';
 import { wireRankedSwitch } from './ranked-years.mount.ts';
 
-/** `drawn`: how many of the board's rows render() drew; the rest are added here, a batch per frame. */
-export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State, drawn = Infinity): void {
+/**
+ * `drawn`: how many of the board's rows render() drew; the rest are added here, a batch per frame. `given`: the
+ * regions render() drew with (null: none yet).
+ */
+export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State, drawn = Infinity, given: Regions | null = null, isCurrent: () => boolean = () => true): void {
   const board = root.querySelector('#board')!;
   const filter = root.querySelector<HTMLInputElement>('#filter')!;
   const legends = root.querySelector<HTMLInputElement>('#legends');
+  const slot = root.querySelector<HTMLElement>('#region-slot');
   const count = root.querySelector('#count')!;
   const emptyEl = root.querySelector('#board-empty')!;
   const wrap = board.querySelector('.table-wrap');
@@ -22,21 +33,42 @@ export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State,
   const legendsOn = () => legends?.checked ?? true;
   if (state.slug === 'ranked') wireRankedSwitch(root, ctx);
 
-  const saveQuery = () => writeQuery({ q: filter.value.trim(), legends: legends && !legends.checked ? '0' : '' });
+  let regions = given;
+  let region = state.region;
+  let cut = regionCut(core, cat, region, regions);
+  const shownNow = () => visible(ctx, core, cat, filter.value, legendsOn(), cut);
+
+  const saveQuery = () => writeQuery({ q: filter.value.trim(), legends: legends && !legends.checked ? '0' : '', region });
   const apply = ({ speak = false } = {}) => {
-    const shown = visible(ctx, core, cat, filter.value, legendsOn());
+    const shown = shownNow();
     const rows = board.querySelectorAll('tbody tr');
     let n = 0;
     for (let i = 0; i < shown.length; i++) {
       rows[i]?.classList.toggle('hidden', !shown[i]);
       n += shown[i];
     }
-    const note = filterNote(ctx, total, n, filter.value);
+    const note = filterNote(ctx, total, n, filter.value, cut);
     count.textContent = note.count;
     // A filter that matches nobody says so (with the way back) instead of leaving a table of headers.
     wrap?.classList.toggle('hidden', total > 0 && !n);
     emptyEl.innerHTML = String(note.empty);
     if (speak) announce(note.count);
+  };
+
+  /** The board cut down to `code` ('' for all of it): the rows' places, the tabs' addresses and the page's title. */
+  const showRegion = (code: string, { speak = false } = {}) => {
+    region = code;
+    cut = regionCut(core, cat, region, regions);
+    board.querySelectorAll('tbody tr').forEach((tr, i) => {
+      const cell = tr.querySelector('.rank');
+      if (cell) cell.textContent = String(rankText(core, cat, i, cut));
+    });
+    root.querySelectorAll<HTMLAnchorElement>('.tabs a').forEach(a => {
+      const tab = a.pathname.split('/')[2] as Tab;
+      a.href = tabHref(tab, cut ? region : '');
+    });
+    setTitle(title(ctx, state.slug, cut ? region : ''));
+    apply({ speak });
   };
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -52,11 +84,17 @@ export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State,
     apply({ speak: true });
     saveQuery();
   });
+  slot?.addEventListener('change', e => {
+    showRegion((e.target as HTMLSelectElement).value, { speak: true });
+    saveQuery();
+  });
   emptyEl.addEventListener('click', e => {
     if (!(e.target as Element).closest('[data-clear]')) return;
     filter.value = '';
     if (legends) legends.checked = true;
-    apply({ speak: true });
+    const select = slot?.querySelector('select');
+    if (select) select.value = '';
+    showRegion('', { speak: true });
     saveQuery();
     filter.focus();
   });
@@ -64,9 +102,19 @@ export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State,
   // ?at=<player id> (a profile's rank links here): bring that player's row into view.
   board.querySelector('tr.target:not(.hidden)')?.scrollIntoView({ block: 'center' });
 
-  // The rest of the board, filtered as the boxes are when each batch goes in.
+  // The rest of the board, filtered and numbered as the boxes are when each batch goes in.
   if (tbody && drawn < total) {
-    addInFrames(tbody, drawn, total, FIRST_ROWS,
-      (from, to) => boardBody(ctx, core, state, visible(ctx, core, cat, filter.value, legendsOn()), from, to).join(''));
+    addInFrames(tbody, drawn, total, FIRST_ROWS, (from, to) => boardBody(ctx, core, state, shownNow(), from, to, cut).join(''));
   }
+
+  // The players' regions, once the site has said them, when that's news to what was drawn: the filter, and the board
+  // cut down to the address's region if it waited for them.
+  loadRegions().then(next => {
+    if (!isCurrent() || !slot || next === regions) return;
+    regions = next;
+    const picking = slot.contains(document.activeElement);
+    slot.innerHTML = String(boardRegionFilter(ctx, core, cat, region, regions));
+    if (picking) slot.querySelector('select')?.focus();
+    if (region) showRegion(region);
+  });
 }

@@ -515,6 +515,9 @@ h1[tabindex='-1']:focus { outline: none; }
 .toolbar { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--sp-4); }
 .toolbar .input { max-width: 320px; }
 .toolbar .select { width: auto; }
+/* A place in a row that something is put into later (a filter that waits for its data): no box of its own, so it
+   takes no gap while it's empty. */
+.slot { display: contents; }
 input[type='checkbox'] { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
 
 .chips { display: flex; gap: var(--sp-1); flex-wrap: wrap; }

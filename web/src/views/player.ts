@@ -24,6 +24,7 @@ import { goalLabel, type Goal } from '../ui/bounty.ts';
 import { deltaText, duelistClass, experimentalTag, provisionalTag, recordWords, streakWords, type ProfileDuel, type ProfileDuels } from '../ui/duels.ts';
 import { RULES, bananas, ledgerList, signInButton, shieldButton, shieldNote, type Wallet, type LedgerRow } from '../ui/bananas.ts';
 import { lineChart } from '../ui/charts.ts';
+import { regionLink, type Regions } from '../ui/regions.ts';
 
 export type Query = Record<string, string | undefined>;
 
@@ -83,6 +84,11 @@ export interface Data {
   economy: Economy | null;
   /** history.json, or null while the chart is shut: it's loaded when it's opened. */
   history: History | null;
+  /**
+   * Everyone's regions as the visit has read them, or null (not read yet, or the site keeps none): player.mount.ts
+   * draws the profile's line again once they're read.
+   */
+  regions?: Regions | null;
 }
 
 export interface State {
@@ -482,24 +488,24 @@ const badgePeek = (ctx: Ctx, badges: Badge[]): Safe => html`<span class="peek">
   </span>
 </span>`;
 
-function profileHead(ctx: Ctx, data: Data, state: State, badges: Badge[]): Safe {
+/**
+ * The line under a profile's name: the Dan role, the player's region (a link to its leaderboard; on your own profile
+ * without one, the way to pick it), their #1s, when they last played, their era and bought title.
+ */
+export function profileLine(ctx: Ctx, data: Data, state: State): Safe {
   const { t, tn, fmt } = ctx;
   const { id, row } = data;
   const players = data.core.players;
-  const name = players.name.at(row);
   const wallet = data.economy?.players?.[id] ?? null;
   const extras = data.file.extras;
   const playerEra = localEra(ctx, extras ? extras.era : era(ctx, data.file));
   const role = danRole(players.danScore[row]);
+  const region = data.regions?.get(id) ?? '';
   const firsts = players.firstsC[row] + players.firstsU[row] + players.firstsR[row];
   const last = players.last[row];
-  const onOsu = t('{name} on osu!', { name });
-  return html`<header class="profile-head">
-      <a class="avatar-link" href="${osuUser(id)}" target="_blank" rel="noopener" aria-label="${onOsu}" title="${onOsu}">${avatar(ctx, players, row, 'avatar-lg')}</a>
-      <div class="profile-info">
-        <h1><a class="title-link ${nameClass(ctx, players, row)}" href="${osuUser(id)}" target="_blank" rel="noopener" title="${onOsu}">${name}</a>${isLegend(ctx, players, row) ? legendTag(ctx) : ''}</h1>
-        <p class="profile-line">${[
+  return html`<p class="profile-line">${[
           role && html`<span class="profile-role">${role}</span>`,
+          region ? regionLink(ctx, region) : data.regions && id === ctx.me && html`<a href="/settings#region">${t('Add your region')}</a>`,
           firsts && tn(firsts, '{n} #1 in Portugal', '{n} #1s in Portugal'),
           last && t('last played {ago}', { ago: fmt.ago(last) }),
           playerEra && t('era: {era}', { era: playerEra }),
@@ -507,7 +513,20 @@ function profileHead(ctx: Ctx, data: Data, state: State, badges: Badge[]): Safe 
           // Bananas waiting in the pouch and nobody signed in here: if it's theirs, the way to collect them, up top.
           wallet && !wallet.s && wallet.p > 0 && !ctx.me && state.signInHere
             && html`<button class="link-button" type="button" data-signin>${t('Is this you? Sign in to collect {n}', { n: bananas(ctx, wallet.p) })}</button>`,
-        ].filter(Boolean).map((part, i) => html`${i ? html`<span class="sep-dot" aria-hidden="true"> · </span>` : ''}${part}`)}</p>
+        ].filter(Boolean).map((part, i) => html`${i ? html`<span class="sep-dot" aria-hidden="true"> · </span>` : ''}${part}`)}</p>`;
+}
+
+function profileHead(ctx: Ctx, data: Data, state: State, badges: Badge[]): Safe {
+  const { t } = ctx;
+  const { id, row } = data;
+  const players = data.core.players;
+  const name = players.name.at(row);
+  const onOsu = t('{name} on osu!', { name });
+  return html`<header class="profile-head">
+      <a class="avatar-link" href="${osuUser(id)}" target="_blank" rel="noopener" aria-label="${onOsu}" title="${onOsu}">${avatar(ctx, players, row, 'avatar-lg')}</a>
+      <div class="profile-info">
+        <h1><a class="title-link ${nameClass(ctx, players, row)}" href="${osuUser(id)}" target="_blank" rel="noopener" title="${onOsu}">${name}</a>${isLegend(ctx, players, row) ? legendTag(ctx) : ''}</h1>
+        ${profileLine(ctx, data, state)}
         <div class="links">
           <a class="btn btn-small btn-icon" href="/compare/${id}" aria-label="${t('Compare {name} with another player', { name })}" title="${t('Compare with another player')}">${COMPARE_ICON}</a>
           ${badges.length ? badgePeek(ctx, badges) : ''}

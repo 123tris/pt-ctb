@@ -2,7 +2,8 @@
 // "Saved." beside its heading for a moment and through the live region. Map links ask the server, which keeps the
 // choice as a cookie (POST /maplinks/<choice>: maplinks/maplinks.js), and the page stays as it is; should that fail,
 // the address does it the long way round (GET /maplinks/<choice>, which comes back to /settings#map-links). A language
-// that changes the one shown reloads the page in it, back on the language with the focus there.
+// that changes the one shown reloads the page in it, back on the language with the focus there. The player's region
+// asks the site's own endpoint (client/regions.ts), and goes back to what it was when that refuses.
 
 import type { Ctx } from '../kernel/ctx.ts';
 import { M } from '../kernel/model.ts';
@@ -13,6 +14,7 @@ import { lang, langShownBy, setLang } from '../client/i18n.ts';
 import { hearVolume, setPreviewVolume } from '../client/preview.ts';
 import { signOut } from '../client/you.ts';
 import { myRequests, wireShield } from '../client/bananas.ts';
+import { saveRegion } from '../client/regions.ts';
 import { choiceOf } from '../../../maplinks/maplinks.js';
 import { wireCounting } from './privacy.mount.ts';
 import { countingSection, percent } from './settings.ts';
@@ -146,6 +148,33 @@ export function mount(root: HTMLElement, ctx: Ctx, isCurrent: () => boolean): vo
     const target = account?.querySelector<HTMLElement>('[data-signin]') ?? account?.querySelector<HTMLElement>('h2');
     if (target && !target.matches('button')) target.tabIndex = -1;
     target?.focus();
+  }
+
+  // The region: kept as it's picked, one ask at a time so the last pick is the one kept. A refusal puts the picker back
+  // on what the site has and says why under it.
+  const region = root.querySelector<HTMLSelectElement>('#region-pick');
+  const regionError = root.querySelector<HTMLElement>('#region-error');
+  let keeping = Promise.resolve();
+  region?.addEventListener('change', () => {
+    const picked = region.value;
+    keeping = keeping.then(async () => {
+      if (!ctx.me || picked === region.dataset.was) return;
+      const kept = await saveRegion(ctx.me, picked);
+      if (!isCurrent()) return;
+      if (regionError) { regionError.textContent = kept.message; regionError.hidden = kept.ok; }
+      if (kept.ok) {
+        region.dataset.was = picked;
+        // Theirs now, whatever it started as.
+        root.querySelector('#region-from')?.remove();
+        saved('region');
+      } else if (region.value === picked) region.value = region.dataset.was ?? '';
+    }).catch(() => {});
+  });
+  // A link to the picker (a profile's "Add your region"): the focus on it, and the # dropped as for map links.
+  if (location.hash === '#region' && region) {
+    history.replaceState(history.state, '', location.pathname + location.search);
+    region.scrollIntoView({ block: 'center' });
+    region.focus({ preventScroll: true });
   }
 
   // The snipe shield, as the profile has it: off limits while a change waits for the bot, read from the player's

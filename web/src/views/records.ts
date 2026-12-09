@@ -1,12 +1,14 @@
 // The Records page (/records), as assets/js/pages/records.js draws it: the biggest marks across every score the bot
-// keeps. From records.json and economy.json (when Bananas is on), with players from the core pack.
+// keeps. From records.json and economy.json (when Bananas is on), with players from the core pack, and the regions'
+// board from the players' regions (the site's own endpoint: client/regions.ts), where the site keeps them.
 
 import { html, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { M, S } from '../kernel/model.ts';
-import { stat } from '../ui/page.ts';
-import { avatar, nameClass, playerLinkId, ppText, rowOf, type Players } from '../ui/players.ts';
+import { stat, dataTable, col, empty } from '../ui/page.ts';
+import { avatar, nameClass, playerLink, playerLinkId, ppText, rowOf, type Players } from '../ui/players.ts';
+import { REGION_CODES, regionHref, regionName, type Regions } from '../ui/regions.ts';
 import { mapLink, type MapMeta } from '../ui/maps.ts';
 import { catChip, catLabel, posBadge, scoreStats, type Cat, type Play } from '../ui/scores.ts';
 import { barChart } from '../ui/charts.ts';
@@ -44,6 +46,8 @@ export interface Data {
   core: CorePack;
   records: Records;
   economy: Economy | null;
+  /** Each player's region, or null where the site keeps none: then there's no regions board. */
+  regions?: Regions | null;
 }
 
 const CATS: Cat[] = ['c', 'u', 'r'];
@@ -128,7 +132,55 @@ function economySection(ctx: Ctx, eco: Economy, players: Players): Safe | '' {
   </section>`;
 }
 
-export function render(ctx: Ctx, { core, records: r, economy: eco }: Data): Safe {
+/** A region on the board: how many of the site's players are from it, their official pp together, and its best. */
+export interface RegionRow {
+  code: string;
+  players: number;
+  /** Official pp, in hundredths as the pack has it. */
+  pp: number;
+  /** The row in players of the one with the most official pp. */
+  best: number;
+}
+
+/** The regions someone on the site is from, the one with the most official pp first (ties: the list's order). */
+export function regionRows(players: Players, regions: Regions): RegionRow[] {
+  const rows = new Map<string, RegionRow>();
+  for (let row = 0; row < players.rows; row++) {
+    const code = regions.get(players.id[row]);
+    if (!code) continue;
+    const r = rows.get(code);
+    if (!r) rows.set(code, { code, players: 1, pp: players.pp[row], best: row });
+    else {
+      r.players++;
+      r.pp += players.pp[row];
+      if (players.pp[row] > players.pp[r.best]) r.best = row;
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.pp - a.pp || REGION_CODES.indexOf(a.code) - REGION_CODES.indexOf(b.code));
+}
+
+/**
+ * The regions' board: each region's players, their official pp together and its best player, the region's name going
+ * to its leaderboard. Before anyone has a region, the way to pick one.
+ */
+function regionsSection(ctx: Ctx, players: Players, regions: Regions): Safe {
+  const { t, th, fmt } = ctx;
+  const rows = regionRows(players, regions);
+  const label = t('Regions by official pp');
+  return html`<section class="section" id="regions">
+      <h2>${t('Regions')}</h2>
+      <p class="muted">${th('Where Portugal’s players are from: the district or autonomous region each one picked. Pick yours in {settings}.', { settings: html`<a href="/settings#region">${t('Settings')}</a>` })}</p>
+      ${rows.length ? dataTable(label, [col('#'), col(t('Region')), col(t('Players'), 'num'), col(t('Official pp'), 'num'), col(t('Best player'))], rows.map((r, i) => html`<tr>
+        <td class="rank">${i + 1}</td>
+        <td><a href="${regionHref(r.code, 'ranked')}">${regionName(ctx, r.code)}</a></td>
+        <td class="num">${fmt.num(r.players)}</td>
+        <td class="num">${ppText(ctx, r.pp / 100)}</td>
+        <td class="cell-player">${playerLink(ctx, players, r.best)}</td>
+      </tr>`)) : empty(t('Nobody has picked a region yet.'))}
+    </section>`;
+}
+
+export function render(ctx: Ctx, { core, records: r, economy: eco, regions }: Data): Safe {
   const { t, tn, fmt } = ctx;
   const players = core.players;
   const maps = r.maps;
@@ -142,7 +194,8 @@ export function render(ctx: Ctx, { core, records: r, economy: eco }: Data): Safe
   }
   mostFirsts.sort((a, b) => b[1] - a[1] || a[0] - b[0]).splice(5);
   const jumps = ([['legendary', t('Legendary plays')], r.oneMiss && ['choke', 'Choke d’Or'],
-    r.wysi?.length && ['wysi', 'WYSI'], ['first10k', t('First 10k')], ['collectors', t('Collectors')], eco && ['economy', t('Economy')], ['when', t('When we play')]]
+    r.wysi?.length && ['wysi', 'WYSI'], ['first10k', t('First 10k')], ['collectors', t('Collectors')], regions && ['regions', t('Regions')],
+    eco && ['economy', t('Economy')], ['when', t('When we play')]]
     .filter(Boolean)) as [string, string][];
 
   return html`
@@ -212,6 +265,8 @@ export function render(ctx: Ctx, { core, records: r, economy: eco }: Data): Safe
         ${leaders(ctx, t('Most full combos'), r.mostFC, players)}
       </div>
     </section>
+
+    ${regions ? regionsSection(ctx, players, regions) : ''}
 
     ${eco ? economySection(ctx, eco, players) : ''}
 
