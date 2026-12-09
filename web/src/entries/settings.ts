@@ -1,12 +1,13 @@
 // /settings for the app's router: this browser's settings (views/settings.ts), all of them the browser's to say, so
 // read here. Nothing to fetch for a visitor who isn't signed in; signed in, the players the top bar loads for them
-// anyway (client/players.ts: their name and avatar) and economy.json (their wallet, for the snipe shield). The new
-// client's only: there's no old page, and nothing here needs packs.
+// anyway (client/players.ts: their name and avatar), economy.json (their wallet, for the snipe shield) and the players'
+// regions (client/regions.ts, for their own). The new client's only: there's no old page, and nothing here needs packs.
 
 import { page } from '../client/page.ts';
 import { store } from '../client/boot.ts';
 import { shellPlayers } from '../client/players.ts';
 import { signInHere } from '../client/bananas.ts';
+import { isImported, loadRegions } from '../client/regions.ts';
 import { trackingBlock } from '../client/track.ts';
 import { browserLanguage, savedLang } from '../client/i18n.ts';
 import { motionSetting } from '../client/ui.ts';
@@ -24,10 +25,13 @@ const wallets = (): Promise<{ players?: Record<string, Wallet> } | null> => stor
 /** The signed-in visitor (`me`) as Settings shows them, or null when nobody is signed in. */
 async function account(me: number | null): Promise<Account | null> {
   if (!me) return null;
-  const [players, economy] = await Promise.all([shellPlayers(), wallets()]);
+  const [players, economy, regions] = await Promise.all([shellPlayers(), wallets(), loadRegions()]);
   const wallet = economy?.players?.[me];
   // The shield is the wallet's once it's signed in, as the profile shows it (views/player.ts bananaSection()).
-  return { players, row: players ? rowOf(players, me) : -1, shield: wallet?.s ? Boolean(wallet.sh) : null };
+  return {
+    players, row: players ? rowOf(players, me) : -1, shield: wallet?.s ? Boolean(wallet.sh) : null,
+    region: regions ? regions.get(me) ?? '' : null, regionImported: isImported(me),
+  };
 }
 
 export default page<Data>({

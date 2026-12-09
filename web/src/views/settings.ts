@@ -2,8 +2,8 @@
 // settings, Map links first (most visitors come from the bot's !maplinks): where the bot's map links open (the
 // `maplinks` cookie, which only the server sets: maplinks/maplinks.js), the language (client/i18n.ts), the song
 // previews' volume (client/preview.ts), motion (client/ui.ts, and index.html before the first paint) and usage counting
-// (the privacy page's switch, views/privacy.ts). Then the osu! account: the sign-in, with the snipe shield
-// (client/you.ts, client/bananas.ts), which the bot keeps.
+// (the privacy page's switch, views/privacy.ts). Then the osu! account: the sign-in, with the player's region, which
+// the site keeps (client/regions.ts), and the snipe shield (client/you.ts, client/bananas.ts), which the bot keeps.
 //
 // Each setting is its heading, its control and at most one note; a choice is a radio group drawn as the toggle buttons
 // (DESIGN.md §9), the checked one pressed. Beside each heading, "Saved." shows for a moment after a change
@@ -18,6 +18,7 @@ import { LANGS, AUTO_LANG, type Lang } from '../kernel/i18n.ts';
 import { pageHead } from '../ui/page.ts';
 import { playerLink, type Players } from '../ui/players.ts';
 import { signInButton, shieldButton, shieldNote } from '../ui/bananas.ts';
+import { regionOptions } from '../ui/regions.ts';
 import { browserSection, type Block } from './privacy.ts';
 
 /** Where the bot's map links open: the map's page here, or osu!'s (maplinks/maplinks.js CHOICES). */
@@ -33,6 +34,10 @@ export interface Account {
   row: number;
   /** Their snipe shield, on or off, once their wallet is signed in (economy.json); null without one. */
   shield: boolean | null;
+  /** Their region's code, '' when they picked none; null where the site keeps no regions (regions/api.js). */
+  region: string | null;
+  /** Their region is the starting one from their osu!world profile, which they haven't picked here themself. */
+  regionImported?: boolean;
 }
 
 export interface Data {
@@ -150,8 +155,25 @@ export const countingSection = (ctx: Ctx, block: Block, said = ''): Safe =>
   browserSection(ctx, block, said, { heading: ctx.t('Usage counting'), level: 3, more: html`<a href="/privacy">${ctx.t('What’s recorded')}</a>`, small: true });
 
 /**
- * The osu! account: who you are and Sign out, plus the snipe shield once your wallet is signed in; signed out, the
- * sign-in button where it works, else where it does.
+ * The player's region: one of the list, or none. A change is kept at once (settings.mount.ts), and what went wrong
+ * with one shows under the picker. One that came from osu!world says so, until the player picks here.
+ */
+function region(ctx: Ctx, current: string, imported: boolean): Safe {
+  const { t, th } = ctx;
+  return html`<section class="setting" id="region">
+      ${heading(ctx, 'region', t('Region'))}
+      <div><select class="select" id="region-pick" aria-labelledby="region-h" aria-describedby="region-note" data-was="${current}">
+        ${regionOptions(ctx, current, t('Not set'))}
+      </select></div>
+      <p class="small faint" id="region-note">${t('Where in Portugal you’re from. It shows on your profile, where anyone can see it, and puts you on your region’s leaderboard.')}${current && imported
+        ? html` <span id="region-from">${th('This one comes from your {site} profile: change it here if it’s wrong.', { site: html`<a href="https://osuworld.octo.moe/" target="_blank" rel="noopener">osu!world</a>` })}</span>` : ''}</p>
+      <p class="shop-error" id="region-error" role="alert" hidden></p>
+    </section>`;
+}
+
+/**
+ * The osu! account: who you are and Sign out, your region where the site keeps them, plus the snipe shield once your
+ * wallet is signed in; signed out, the sign-in button where it works, else where it does.
  */
 function account(ctx: Ctx, who: Account | null, signInHere: boolean): Safe {
   const { t } = ctx;
@@ -167,6 +189,7 @@ function account(ctx: Ctx, who: Account | null, signInHere: boolean): Safe {
       ${who.players && who.row >= 0 ? playerLink(ctx, who.players, who.row, 'avatar-md') : html`<span class="muted">${t('Signed in with osu! in this browser.')}</span>`}
       <button class="btn btn-small" type="button" data-signout>${t('Sign out')}</button>
     </div>
+    ${who.region === null ? '' : region(ctx, who.region, Boolean(who.regionImported))}
     ${who.shield === null ? '' : html`<div class="btn-row">${shieldButton(ctx, who.shield)}</div>
     ${shieldNote(ctx)}`}
   </section>`;

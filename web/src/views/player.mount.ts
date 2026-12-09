@@ -10,13 +10,14 @@ import type { PageArgs } from '../client/page.ts';
 import { announce, writeQuery, prefs } from '../client/ui.ts';
 import { chartHover } from '../client/chart-hover.ts';
 import { sendRequest, myRequests, closeOnEscape, wireShield } from '../client/bananas.ts';
+import { loadRegions } from '../client/regions.ts';
 import { requestList, pendingSpend, type WalletRequest } from '../ui/requests.ts';
 import { rowOf } from '../ui/players.ts';
 import { RULES, bananas } from '../ui/bananas.ts';
 import type { Play } from '../ui/scores.ts';
 import {
   countsOf, pickTab, listOf, listTabs, listBody, needsAll, shownPlays, playLabel, playsCount, playRows, noMatch, pageOf,
-  historyPoints, historyRanges, historyLines, historyChart, historyRows, historyChips, tipConfirm, title,
+  historyPoints, historyRanges, historyLines, historyChart, historyRows, historyChips, tipConfirm, title, profileLine,
   type Data, type State, type PlayerFile, type ListTab, type SortKey, type Query, type History, type HistoryPoint, type HistoryRange,
 } from './player.ts';
 
@@ -48,6 +49,13 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, state: State, isC
   wireBananas(root, ctx, data, state, isCurrent);
   wireHistory(root, ctx, data);
   wirePeek(root);
+  // The player's region, once the site has said who's from where (client/regions.ts): the line under the name is drawn
+  // again when that's news to what was drawn.
+  loadRegions().then(regions => {
+    const line = root.querySelector('.profile-line');
+    if (!isCurrent() || !line || regions === (data.regions ?? null)) return;
+    line.outerHTML = String(profileLine(ctx, { ...data, regions }, state));
+  });
 }
 
 /**

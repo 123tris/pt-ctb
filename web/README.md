@@ -35,6 +35,12 @@ Ported:
   `challenges/api.js`), read only on those pages. The creator's form previews the standings in the browser from the
   maps' buckets, with the endpoints' own scoring (`challenges/score.js`), and what posting costs against the wallet
   in economy.json. The old client has no such pages.
+- players' regions (`ui/regions.ts`, `client/regions.ts`): the picker on Settings, the region on a profile and on the
+  players list's cards, the region filter on the Converts, Loved and Ranked leaderboards and the players list
+  (`?region=`), and the regions board on Records. They come from the site's endpoint (`/api/regions`,
+  `regions/api.js`), not from a pack, so no page waits for them: the entry passes what this visit already read
+  (`knownRegions()`), and the mount asks (`loadRegions()`) and fills them in. Only an address that needs them to draw
+  at all (`?region=`, Settings, Records) waits, for at most 4 seconds. The old client has none of this.
 - a duel's page (`/duel/:id`), from its file (`duels/<n>.json`) and the core pack.
 - the admin panel (`/admin`): the players from the core pack (names, the player picker), the rest from the JSON the
   old page reads (admin.json, hill.json, bounties.json) and the admin's own requests from the site's endpoints. Signed

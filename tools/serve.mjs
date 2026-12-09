@@ -22,6 +22,7 @@
 // key is "local"):
 //   curl -H "Authorization: Bearer local" localhost:8080/api/economy/inbox
 //   curl -H "Authorization: Bearer local" -d '{"cursor":"<cursor>","results":[{"requestId":"<id>","status":"accepted"}]}' localhost:8080/api/economy/ack
+// And players' regions (/api/regions, regions/api.js): sign in as a player and pick one on Settings.
 //
 // Review aids, for requests to localhost only (tools/local-review.js, never deployed): a "Design: after / before"
 // button sits in the corner. "Before" sets a cookie, and then the site is served as it was where this branch last took
@@ -57,9 +58,9 @@ const economy = process.argv.includes('--economy') ? await economyFunctions() : 
  * which player to be instead of asking osu! (localhost only; it makes a real session token with the local secret).
  */
 async function economyFunctions() {
-  const [{ sqliteD1 }, api, { makeSession }, { makeProof }, { recordSignin }, top10, challenges] = await Promise.all([
+  const [{ sqliteD1 }, api, { makeSession }, { makeProof }, { recordSignin }, top10, challenges, regions] = await Promise.all([
     import('./lib/d1-sqlite.mjs'), import('../economy/api.js'), import('../signin/session.js'), import('../signin/proof.js'), import('../economy/store.js'),
-    import('../top10/api.js'), import('../challenges/api.js'),
+    import('../top10/api.js'), import('../challenges/api.js'), import('../regions/api.js'),
   ]);
   const file = path.join(os.tmpdir(), 'ptctb-economy-local.sqlite');
   console.log(`Bananas Functions over ${file}: DAILY_SEED, ECONOMY_INBOX_KEY and the session secret are all "local".`);
@@ -81,6 +82,7 @@ async function economyFunctions() {
     'GET /api/top10/results': top10.results, 'GET /api/top10/admin/queue': top10.adminQueue,
     'POST /api/top10/admin/action': top10.adminAction, 'POST /api/top10/admin/finalize': top10.adminFinalize,
     'GET /api/challenges': challenges.list, 'POST /api/challenges': challenges.create, 'POST /api/challenges/settle': challenges.settleSome,
+    'GET /api/regions': regions.list, 'PUT /api/regions/mine': regions.setMine,
   };
   /** The routes with an :id in them (functions/api/top10/plays/[id]/…). */
   const routeFor = (method, pathname) => {

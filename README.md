@@ -41,9 +41,9 @@ and is imported by both the exporter and the pages, so the two can't drift apart
 | Route | What |
 |---|---|
 | `/` | Home: top 5s, map of the week, latest activity, how to join |
-| `/rankings/{converts,loved,ranked,mods,plays}` | Leaderboards, osupepe-style mod rankings, and the country's top plays (by source and mod) |
+| `/rankings/{converts,loved,ranked,mods,plays}` | Leaderboards, osupepe-style mod rankings, and the country's top plays (by source and mod). Converts, Loved and Ranked take `?region={code}`: one region's players, ranked among themselves |
 | `/rankings/ranked/{year}` | The Ranked tab by year ranked: pp from plays on the maps ranked (or approved) that year alone, catch maps and converts alike, each map's best-pp play weighted as osu! does (no bonus pp). From the years pack (`engine/…/Export/Build.Years.cs`) |
-| `/players`, `/player/{id}/{tab}` | Player list (the header search's "all results", not in the nav) and profiles (scores, Dan, pp history) |
+| `/players`, `/player/{id}/{tab}` | Player list (the header search's "all results", not in the nav; `?region={code}` for one region's players) and profiles (scores, Dan, pp history, the player's region) |
 | `/maps`, `/map/{id}` | Map search and per-map Portuguese leaderboards |
 | `/activity`, `/activity?view=plays` | Snipes, top plays, Dan passes, overtakes; recent plays |
 | `/challenges/{week,dan,targets}` | This week (map of the week); the Dan course (`?stage={n}`; old `/dan` links redirect here); snipe targets (vulnerable #1s, bounties, one-player maps, unclaimed) |
@@ -53,11 +53,11 @@ and is imported by both the exporter and the pages, so the two can't drift apart
 | `/games/{guess,higher-lower}` | Guess the map from its cover; higher or lower |
 | `/calculator` | Catch pp calculator and "what if" pp gain |
 | `/compare/{a}/{b}` | Head to head |
-| `/records` | Records and community stats |
+| `/records` | Records and community stats, with the regions board (players, official pp and best player per region) |
 | `/rankings/kings` | King of each whole-star range (10★ and above combined), with separate catch and convert boards; tied totals share the title. `?stars=6&src=converts` is one range's full board: everyone with a #1 there, ties sharing a rank |
 | `/recap/{id}/{year}` | A player's year in review |
 | `/commands`, `/verify` | Bot commands (with where the bot's map links open in this browser), how `/verify` works |
-| `/settings` | This browser's settings: where the bot's map links open, the language, song preview volume, motion, the osu! sign-in (with the snipe shield) and usage counting |
+| `/settings` | This browser's settings: where the bot's map links open, the language, song preview volume, motion, the osu! sign-in (with your region and the snipe shield) and usage counting |
 | `/b/{map id}`, `/maplinks/{osu,ptcatch}` | Not pages: the map links the bot posts, and the switch for where they open (below) |
 
 Filters, sort and page are kept in the address's query (e.g. `/maps?q=freedom&cat=r&page=2`), so Back and shared links
@@ -114,3 +114,13 @@ menu) and what Bananas 🍌, the community's play money, runs on:
 `functions/api/{daily,wallet,economy}/` (code in `economy/`) run the paying daily game and queue spending requests in
 D1 for the bot, which is the bank and pulls them every 15 minutes. The setup steps (Pages project, domains, branches, R2 data, osu! apps, secrets) are in
 [SETUP-HOSTING.md](SETUP-HOSTING.md).
+
+**Regions.** A signed-in player can say where in Portugal they're from on Settings: one of the 18 districts, Açores
+or Madeira (`regions/regions.js` is the whole list; edit it there). It shows on their profile, filters the Converts,
+Loved and Ranked leaderboards and the players list, and feeds the regions board on Records. The site keeps it, in the
+Bananas database (`regions/`, `functions/api/regions/`: `GET /api/regions` is everyone's, `PUT /api/regions/mine` sets
+yours), so the export and the bot know nothing about it, and pages never wait for it: they draw without regions and
+add them when the answer comes. Starting regions come from [osu!world](https://osuworld.octo.moe/), where players
+place themselves (`tools/regions-seed.mjs`, `regions/osuworld.js`). osu!world splits Portugal into 7 larger regions,
+and only three of them are a district or an autonomous region (Algarve is Faro; Açores; Madeira), so only those
+players start with one. An import never changes a region its player picked or cleared here.
