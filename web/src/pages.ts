@@ -44,6 +44,8 @@ export const PAGE_MODULES: Readonly<Record<string, { entry: string; old?: string
   // loader for them, and says there's no such page there: the github.io copy it runs on has no endpoints anyway).
   'settings': { entry: 'settings' },
   'top10/:view?/:id?/:year?': { entry: 'top10' },
+  // A community challenge's page and the form that makes one (/challenge/new), from the site's endpoints: no old page.
+  'challenge/:id': { entry: 'challenge' },
 };
 
 // Every address routes.js knows has its modules here, and nothing else: a page added there and not here would match

@@ -2,12 +2,13 @@
 // JSON the old page reads, when it reads it: challenges.json and bounties.json (both small, and cached) on every tab
 // for the figures and chips, meta.json's month, duels and goal in brief, and each tab's own file only on that tab:
 // dan.json, hill.json and duels.json (once the bot has started King of the hill and duels), completion.json, and
-// economy.json for the Bounties' Bananas.
+// economy.json for the Bounties' Bananas. The Community tab's list is the site's endpoints' (client/challenges.ts).
 
 import { page } from '../client/page.ts';
 import { store } from '../client/boot.ts';
 import { NotFound } from '../kernel/store.ts';
 import { signInHere } from '../client/bananas.ts';
+import { challengesApi } from '../client/challenges.ts';
 import { readCore } from '../gen/packs.ts';
 import type { Manifest } from '../kernel/store.ts';
 import { CORE } from '../routes.ts';
@@ -23,12 +24,17 @@ import type { DuelsFile } from '../ui/duels.ts';
 const optional = <T>(file: Promise<T>) => file.catch(e => (e instanceof NotFound ? null : Promise.reject(e)));
 /** A JSON file meta.json lists only once the bot has started its feature: null before. */
 const ifListed = <T>(name: string) => store.hasJson(name).then(has => (has ? store.json<T>(name) : null));
+/** The community challenges' list, or why it couldn't be read: a copy without the endpoints ('off'), or anything else. */
+const communityList = async (): Promise<NonNullable<Data['community']>> => {
+  const res = await challengesApi('/api/challenges');
+  return res.ok ? { list: res.body, trouble: null } : { list: null, trouble: res.status === 503 ? 'off' : 'down' };
+};
 
 export default page<Data>({
   old: 'challenges',
   load: async (_, { params }) => {
     const asked = askedTab(params.tab);
-    const [core, challenges, board, site, dan, completion, hill, duels, economy] = await Promise.all([
+    const [core, challenges, board, site, dan, completion, hill, duels, economy, community] = await Promise.all([
       store.pack(CORE, readCore),
       store.json<Challenges>('challenges.json'),
       optional(store.json<Board>('bounties.json')),
@@ -38,8 +44,9 @@ export default page<Data>({
       asked === 'hill' ? ifListed<Hill>('hill.json') : null,
       asked === 'duels' ? ifListed<DuelsFile>('duels.json') : null,
       asked === 'bounties' ? ifListed<Economy>('economy.json').catch(() => null) : null,
+      asked === 'community' ? communityList() : null,
     ]);
-    return { core, challenges, board, site, dan, completion, hill, duels, economy, signInHere: Boolean(signInHere()) };
+    return { core, challenges, board, site, dan, completion, hill, duels, economy, community, signInHere: Boolean(signInHere()) };
   },
   title: (ctx, data, { params, query }) => title(ctx, readState(data, params, query)),
   render: (ctx, data, { params, query }) => render(ctx, data, readState(data, params, query)),

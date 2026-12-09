@@ -28,6 +28,7 @@ const CHALLENGES = {
   dan: ['Dan course · Challenges', 'Portugal’s osu!catch Dan course: stages of maps to pass in order, each harder than the last.'],
   targets: ['Snipe targets · Challenges', '#1s that are begging to be sniped, maps with a single Portuguese player, and maps nobody in Portugal has played yet.'],
   bounties: ['Bounties · Challenges', 'Prizes Portugal’s osu!catch community puts up for hard maps: full combo one, pass it first or take its #1.'],
+  community: ['Community challenges', 'Challenges Portugal’s osu!catch players set for each other: a list of maps, points for your grade on each, and prizes for the first to reach the target.'],
   completion: ['Challenges', 'The completion goal, map of the week, king of the hill, the Dan course, snipe targets and bounties for Portugal’s osu!catch players.'],
 };
 
@@ -119,6 +120,12 @@ export function describe(pathname) {
     return pair(BOARDS[params.board] ?? BOARDS.converts);
   }
   if (section === 'challenges') return pair(CHALLENGES[params.tab] ?? CHALLENGES.completion);
+  // A community challenge's own page, or the form that makes one. The challenge itself is the endpoints' to say
+  // (challenges/api.js), not the data's, so the preview names what the page is, not which challenge.
+  if (section === 'challenge') {
+    if (params.id === 'new') return pair(['Create a challenge', 'Make a challenge for Portugal’s osu!catch players: pick the maps, set the points for each grade and the target, and put up a prize.']);
+    return isId(params.id) && Number(params.id) > 0 ? pair(['Community challenge', 'A challenge set by a Portuguese osu!catch player: points for your grade on each of its maps, and prizes for the first to reach the target.']) : null;
+  }
   if (section === 'games') return pair(GAMES[params.game ?? ''] ?? GAMES['']);
   if (section === 'player') {
     return { ...pair(['Player', 'A Portuguese osu!catch player’s profile: ranks, pp, best plays and #1s.']), ...(isId(params.id) && { kind: 'player', id: Number(params.id) }) };

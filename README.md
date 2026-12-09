@@ -48,6 +48,7 @@ and is imported by both the exporter and the pages, so the two can't drift apart
 | `/activity`, `/activity?view=plays` | Snipes, top plays, Dan passes, overtakes; recent plays |
 | `/challenges/{week,dan,targets}` | This week (map of the week); the Dan course (`?stage={n}`; old `/dan` links redirect here); snipe targets (vulnerable #1s, bounties, one-player maps, unclaimed) |
 | `/challenges/duels`, `/duel/{id}` | Duels: rated 1v1s played in osu! lobbies (the ladder, duels being played, the latest results), and each duel round by round, the link the bot posts with a result. Only once the bot writes `Duels/` |
+| `/challenges/community`, `/challenge/{id}`, `/challenge/new` | Community challenges: point races players make for each other (a list of maps, points for your grade on each, prizes for the first to reach the target: bananas the bot holds, or something the creator hands over, like osu! supporter). Posting one costs 2,000 bananas; the site's own (`challenges/house.js`) are free and paid by the house. The list, each challenge's standings, and the creator's form. From the site's endpoints (`challenges/`), not the export |
 | `/glossary` | pp, converts, grades, mods and the community's words, for newcomers |
 | `/games/{guess,higher-lower}` | Guess the map from its cover; higher or lower |
 | `/calculator` | Catch pp calculator and "what if" pp gain |

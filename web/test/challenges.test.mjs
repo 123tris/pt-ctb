@@ -80,6 +80,7 @@ test('every tab is drawn by the new client, with challenges.json, bounties.json 
   assert.deepEqual(firstData('/challenges/bounties'), { packs: ['packs/core.ptcb'], json: [...base, 'economy.json'] });
   assert.deepEqual(firstData('/challenges/completion', '?sort=hard'), { packs: ['packs/core.ptcb'], json: [...base, 'completion.json'] });
   assert.deepEqual(firstData('/challenges/constructor'), { packs: ['packs/core.ptcb'], json: [...base, 'completion.json'] }, 'an unknown tab shows Completion');
+  assert.deepEqual(firstData('/challenges/community'), { packs: ['packs/core.ptcb'], json: base });
   assert.deepEqual(firstData('/dan'), { packs: ['packs/core.ptcb'], json: [...base, 'dan.json'] }, 'the Dan tab’s old address');
   assert.equal(firstData('/challenges/dan/3'), null);
 });
@@ -91,7 +92,7 @@ test('the tab strip: each tab and its figure, King of the hill only with hill.js
     const { page, ctx, state } = draw('week', {}, { lang });
     const strip = between(page, '<nav class="tabs"', '</nav>');
     const tabs = [...strip.matchAll(/<a href="\/challenges\/(\w+)"/g)].map(m => m[1]);
-    assert.deepEqual(tabs, ['week', ...(meta.files['hill.json'] ? ['hill'] : []), ...(meta.files['duels.json'] ? ['duels'] : []), 'dan', 'targets', 'bounties', 'completion']);
+    assert.deepEqual(tabs, ['week', ...(meta.files['hill.json'] ? ['hill'] : []), ...(meta.files['duels.json'] ? ['duels'] : []), 'dan', 'targets', 'bounties', 'community', 'completion']);
     assert.match(strip, /<a href="\/challenges\/week" class="active" aria-current="page">/);
     const figure = slug => strip.match(new RegExp(`href="/challenges/${slug}"[^>]*>[^<]*(?:<span class="count"><span class="sr-only">, </span>([^<]*)</span>)?</a>`))?.[1];
     assert.equal(figure('targets'), ctx.fmt.num(challenges.beatable.length));

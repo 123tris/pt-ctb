@@ -157,7 +157,7 @@ export async function adminRequests(request, env, now = nowSec()) {
 // ---- The bot's inbox ------------------------------------------------------------------------------------------------
 
 /** True when the request carries "Authorization: Bearer <ECONOMY_INBOX_KEY>", compared in constant time. */
-async function isBot(request, env) {
+export async function isBot(request, env) {
   const key = env.ECONOMY_INBOX_KEY;
   const [, given] = (request.headers.get('Authorization') ?? '').match(/^Bearer\s+(\S+)$/) ?? [];
   if (!key || !given) return false;

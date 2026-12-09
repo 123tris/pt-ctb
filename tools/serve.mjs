@@ -16,6 +16,12 @@
 // kept in a temp folder (served at /local-replays/) and no osu! API (a score is checked against the data). The season
 // is the built-in one unless TOP10_SEASON is set in the shell (top10/season.js), e.g. one that's open now:
 //   TOP10_SEASON='{"year":2026,"opens":"2026-11-01T00:00:00Z","closes":"2026-11-30T23:59:59Z","reveal":"2026-12-02T12:00:00Z","thanksUntil":"2026-12-31T23:59:59Z"}'
+// And the community challenges' (/api/challenges/*, challenges/api.js), switched on (CHALLENGE_BANANAS=0 in the shell
+// turns them off, as on a site whose bot doesn't take them yet), so the house challenges (challenges/house.js) are
+// there. There's no bot here: a new challenge waits until its fee and stake are acked by hand, as the bot would (the
+// key is "local"):
+//   curl -H "Authorization: Bearer local" localhost:8080/api/economy/inbox
+//   curl -H "Authorization: Bearer local" -d '{"cursor":"<cursor>","results":[{"requestId":"<id>","status":"accepted"}]}' localhost:8080/api/economy/ack
 //
 // Review aids, for requests to localhost only (tools/local-review.js, never deployed): a "Design: after / before"
 // button sits in the corner. "Before" sets a cookie, and then the site is served as it was where this branch last took
@@ -51,9 +57,9 @@ const economy = process.argv.includes('--economy') ? await economyFunctions() : 
  * which player to be instead of asking osu! (localhost only; it makes a real session token with the local secret).
  */
 async function economyFunctions() {
-  const [{ sqliteD1 }, api, { makeSession }, { makeProof }, { recordSignin }, top10] = await Promise.all([
+  const [{ sqliteD1 }, api, { makeSession }, { makeProof }, { recordSignin }, top10, challenges] = await Promise.all([
     import('./lib/d1-sqlite.mjs'), import('../economy/api.js'), import('../signin/session.js'), import('../signin/proof.js'), import('../economy/store.js'),
-    import('../top10/api.js'),
+    import('../top10/api.js'), import('../challenges/api.js'),
   ]);
   const file = path.join(os.tmpdir(), 'ptctb-economy-local.sqlite');
   console.log(`Bananas Functions over ${file}: DAILY_SEED, ECONOMY_INBOX_KEY and the session secret are all "local".`);
@@ -61,6 +67,7 @@ async function economyFunctions() {
     ECONOMY: sqliteD1(file), OSU_CLIENT_SECRET: 'local', DAILY_SEED: 'local', ECONOMY_INBOX_KEY: 'local',
     REPLAYS: folderBucket(replaysDir), ...(process.env.TOP10_SEASON ? { TOP10_SEASON: process.env.TOP10_SEASON } : {}),
     ...(process.env.ADMIN_OSU_IDS ? { ADMIN_OSU_IDS: process.env.ADMIN_OSU_IDS } : {}),
+    CHALLENGE_BANANAS: process.env.CHALLENGE_BANANAS ?? '1',
   };
   const routes = {
     'GET /api/daily': api.daily, 'POST /api/daily/guess': api.dailyGuess, 'GET /api/daily/cover': api.dailyCover,
@@ -73,6 +80,7 @@ async function economyFunctions() {
     'GET /api/top10/plays': top10.plays, 'POST /api/top10/plays': top10.addPlay, 'POST /api/top10/thanks': top10.thank,
     'GET /api/top10/results': top10.results, 'GET /api/top10/admin/queue': top10.adminQueue,
     'POST /api/top10/admin/action': top10.adminAction, 'POST /api/top10/admin/finalize': top10.adminFinalize,
+    'GET /api/challenges': challenges.list, 'POST /api/challenges': challenges.create, 'POST /api/challenges/settle': challenges.settleSome,
   };
   /** The routes with an :id in them (functions/api/top10/plays/[id]/…). */
   const routeFor = (method, pathname) => {
@@ -81,6 +89,10 @@ async function economyFunctions() {
     if (play && method === 'DELETE' && !play[2]) return (request, e) => top10.deletePlay(request, e, play[1]);
     if (play && method === 'PATCH' && !play[2]) return (request, e) => top10.editPlay(request, e, play[1]);
     if (play && method === 'POST' && play[2]) return (request, e) => top10.endorse(request, e, play[1]);
+    // functions/api/challenges/[id]/…
+    const challenge = /^\/api\/challenges\/(\d+)(\/cancel)?$/.exec(pathname);
+    if (challenge && method === 'GET' && !challenge[2]) return (request, e) => challenges.one(request, e, challenge[1]);
+    if (challenge && method === 'POST' && challenge[2]) return (request, e) => challenges.cancel(request, e, challenge[1]);
     return null;
   };
   /** /auth/login: a form picking the player; then back to the site the way /auth/callback sends it. */

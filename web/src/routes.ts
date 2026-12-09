@@ -37,7 +37,7 @@ const TAB_JSON: Record<string, string> = {
 };
 
 /** The Challenges tabs with no file of their own. */
-const TABS_WITHOUT_JSON = new Set(['week', 'targets']);
+const TABS_WITHOUT_JSON = new Set(['week', 'targets', 'community']);
 
 /** The JSON a Challenges tab's first view needs (no tab, or an unknown one, shows Completion). */
 const challengesJson = (tab: string | undefined) => {
@@ -85,6 +85,8 @@ const ROUTES: { pattern: RegExp; first: (m: RegExpMatchArray, query: URLSearchPa
   // page needn't ask meta.json. /dan is the Dan tab's old address, which the router moves there.
   { pattern: /^challenges(?:\/([^/]*))?$/, first: m => ({ packs: [CORE], json: challengesJson(m[1]) }) },
   { pattern: /^dan$/, first: () => ({ packs: [CORE], json: challengesJson('dan') }) },
+  // A community challenge and the form that makes one (entries/challenge.ts): the players; the rest is the endpoints'.
+  { pattern: /^challenge\/(?:new|\d+)$/, first: () => ({ packs: [CORE], json: [] }) },
   // A duel's own page: the players and the file with its hundred duels (model.ts duelFile).
   { pattern: /^duel\/(\d+)$/, first: m => ({ packs: [CORE], json: [duelFile(Number(m[1]))] }) },
   // The games: Guess the map (daily or practice; old /games/daily links too) from quiz.json, which the paying daily

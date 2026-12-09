@@ -33,6 +33,8 @@ export function requestCost(r: WalletRequest): number {
   switch (r.type) {
     case 'bounty.create': return (p.stake ?? 0) + fee(p.stake ?? 0);
     case 'bounty.fund': case 'tip': return p.amount ?? 0;
+    // A community challenge's posting fee and its banana prizes, held from when the bot accepts it (challenges/store.js).
+    case 'challenge.create': return (p.stake ?? 0) + (p.fee ?? 0);
     case 'shop.buy': return (PRICES.get(p.item) ?? 0) * (p.periods ?? 1);
     default: return 0;
   }
@@ -88,6 +90,10 @@ const goalText = ({ t }: Ctx): Record<string, string> => ({ fc: t('Full combo'),
 const mapRef = (ctx: Ctx, id: number, maps: Record<string, MapMeta> | undefined) =>
   html`<a href="/map/${id}">${maps?.[id] ? mapLabel(ctx, id, maps[id]) : ctx.t('map {id}', { id })}</a>`;
 
+/** A community challenge by its title, linking to its page. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const challengeRef = (p: any) => html`<a href="/challenge/${p.challengeId}">${p.title ?? `#${p.challengeId}`}</a>`;
+
 /** What a shop request asked for: the colour's name, the map, or the title. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function shopChoice(ctx: Ctx, p: any, maps: Record<string, MapMeta> | undefined): Value {
@@ -119,6 +125,13 @@ export function requestText(ctx: Ctx, r: WalletRequest, index: PlayerNames | nul
     case 'top10.thanks': return th('Top 10 vote of {year}: a thanks from {who}', {
       year: p.year, who: html`<a href="/player/${p.subject}">${index?.get(p.subject)?.name ?? `#${p.subject}`}</a>`,
     });
+    // A community challenge's bananas (challenges/store.js queues them; a player never sends them): the fee and the
+    // prizes held when it's made, a prize won, and what nobody won coming back.
+    case 'challenge.create': return p.stake > 0
+      ? th('Post {challenge}: {fee}, and {stake} held for its prizes', { challenge: challengeRef(p), fee: bananas(ctx, p.fee ?? 0), stake: bananas(ctx, p.stake) })
+      : th('Post {challenge}: {fee}', { challenge: challengeRef(p), fee: bananas(ctx, p.fee ?? 0) });
+    case 'challenge.payout': return th('{place} in {challenge}: {amount}', { place: ctx.t('{place} place', { place: ctx.fmt.ordinal(p.place) }), challenge: challengeRef(p), amount: bananas(ctx, p.amount) });
+    case 'challenge.refund': return th('Back from {challenge}: {amount}', { challenge: challengeRef(p), amount: bananas(ctx, p.amount) });
     default: return r.type;
   }
 }

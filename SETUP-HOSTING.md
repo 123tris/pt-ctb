@@ -412,6 +412,7 @@ season's dates are in `top10/season.js` (2026: voting 1–31 December, the revea
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0001_economy.sql
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0002_admin.sql
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0003_top10.sql
+     npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0004_challenges.sql
      ```
    - **Settings → Bindings, Preview:** D1 database, variable name `ECONOMY`, database `ptctb-economy-dev`.
    - **Settings → Variables and Secrets, Preview:**
@@ -446,6 +447,55 @@ season's dates are in `top10/season.js` (2026: voting 1–31 December, the revea
 - Uploaded replays go to a temp folder.
 - There's no osu! API locally: scores are checked against the data.
 - Set `TOP10_SEASON` in the shell for a season that's open now; `tools/serve.mjs` has an example.
+
+## 7. Community challenges: the table, and switching them on once the bot takes them
+
+The challenges players make for each other (`/challenges/community`, `/challenge/:id`, `/challenge/new`): a list of
+maps, points for your grade on each, a target, and prizes for the first to reach it. They live in the same
+`ptctb-economy` database (`challenges/`, `functions/api/challenges/*`; every endpoint is listed at the top of
+`challenges/api.js`). Standings are worked out from the map files on `data.ptcatch.com` when a challenge's page is
+read, so nothing runs on a schedule. Needs what Bananas need (§5: the `ECONOMY` binding and `OSU_CLIENT_SECRET`);
+without them the pages say challenges aren't set up.
+
+Posting a challenge costs 2,000 bananas (`LIMITS.fee` in `challenges/score.js`), whatever its prizes are, so every
+challenge goes through the bot: until step 2 is done the pages are there, but no challenge can be made and the list is
+empty.
+
+The site's own challenges are in `challenges/house.js`: no fee, no stake, an end date instead of a number of days, and
+optionally a prize for everyone who reaches the target after the places are gone. The house pays their prizes. Each
+is made the first time the endpoints are read after step 2, and never again (cancelling one is for good). The first is
+the grade race from Discord: 23 maps, first to 50 points, 5,000 / 2,500 / 1,000 bananas and 500 for everyone else,
+until the end of June 2027.
+
+1. **The table**, once (the code also makes it on its first request if you skip it):
+   ```
+   npx wrangler d1 execute ptctb-economy --remote --file=economy/migrations/0004_challenges.sql
+   ```
+2. **Switching them on**, only once the bot knows the three requests below. Until then leave this off: a challenge
+   would sit in the inbox and be refused, and the house's prizes would have nobody to pay them.
+   - **Settings → Variables and Secrets → Add (Production):** `CHALLENGE_BANANAS` = `1` (Text), then **Retry
+     deployment**. The creator's form opens, and the house challenges appear.
+   - The bot gets these through the same inbox as every other request (`challenges/store.js` has the contract):
+     - `challenge.create { challengeId, stake, fee, title }`, from the creator: take `stake + fee` from their wallet,
+       hold `stake` for the challenge and keep `fee` (it never comes back; `stake` is 0 when the prizes aren't
+       bananas). Accepting opens the challenge; refusing (not enough bananas) takes nothing and leaves it closed, with
+       the bot's reason shown.
+     - `challenge.payout { challengeId, place, amount, title }`, to a winner: pay `amount` out of what's held. With
+       `house: true` nothing is held: it's a house challenge, and the bot pays it as it pays the Top 10's.
+     - `challenge.refund { challengeId, amount, title }`, to the creator: give back what nobody won (it ended, or was
+       cancelled). For a stake the bot refused or never took, this is a no-op.
+   - The site never asks for more than the stake across a player's challenge's payouts and refund; the bot should
+     hold it to that anyway. A house payout has no such bound: its amounts are the ones in `challenges/house.js`.
+3. **Optional: prizes paid without a page view.** A challenge settles when its page is read. For prizes
+   to be paid even when nobody looks, the bot can call `POST /api/challenges/settle` with its inbox key after each
+   export; it settles the few challenges whose standings are oldest and answers `{ ok, settled }`.
+4. **Check:**
+   - `curl -s https://ptcatch.com/api/challenges` answers `{"bananas":false,"challenges":[]}` before step 2, and
+     `"bananas":true` with the grade race in `challenges` after it.
+
+**Locally,** `npm run serve -- --local-data --economy` runs these endpoints too, switched on
+(`CHALLENGE_BANANAS=0` in the shell turns them off). There's no bot locally: accept a challenge by hand through
+`/api/economy/inbox` and `/api/economy/ack` with the key `local`, as for any other request.
 
 ## Day to day
 

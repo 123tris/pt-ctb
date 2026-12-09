@@ -1,12 +1,13 @@
-// The Challenges page (/challenges/:tab?), as assets/js/pages/challenges.js draws it: seven tabs with their own addresses
-// (week, hill, duels, dan, targets, bounties, completion), each with where that challenge stands right now in the tab
-// strip. "Dan" keeps the community's own word. The week, the month's King of the hill and the bounties are what's on
+// The Challenges page (/challenges/:tab?), as assets/js/pages/challenges.js draws it: tabs with their own addresses
+// (week, hill, duels, dan, targets, bounties, community, completion), each with where that challenge stands right now
+// in the tab strip. Community (the challenges players make for each other, views/community.ts) is this client's only:
+// it comes from the site's endpoints, not the export, and is read only on its own tab. "Dan" keeps the community's own word. The week, the month's King of the hill and the bounties are what's on
 // now: a map in more than one of them carries the others' chips (ui/challenge-chips.ts), here and on its map page.
 //
 // challenges.json and bounties.json come on every tab, for the tabs' figures and chips, with meta.json's King of the
 // hill month, duels and completion goal in brief; each other tab adds its own file. Players come from the core pack.
 // The week and the snipe targets are drawn here, the other tabs by their own views (dan.ts, hill.ts, duels.ts,
-// bounties.ts, completion.ts). render() is pure; the browser half is challenges.mount.ts.
+// bounties.ts, community.ts, completion.ts). render() is pure; the browser half is challenges.mount.ts.
 
 import { html, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
@@ -25,10 +26,11 @@ import * as dan from './dan.ts';
 import * as hill from './hill.ts';
 import * as duels from './duels.ts';
 import * as bounties from './bounties.ts';
+import * as community from './community.ts';
 import * as completion from './completion.ts';
 
-export type Slug = 'week' | 'hill' | 'duels' | 'dan' | 'targets' | 'bounties' | 'completion';
-export const SLUGS: readonly Slug[] = ['week', 'hill', 'duels', 'dan', 'targets', 'bounties', 'completion'];
+export type Slug = 'week' | 'hill' | 'duels' | 'dan' | 'targets' | 'bounties' | 'community' | 'completion';
+export const SLUGS: readonly Slug[] = ['week', 'hill', 'duels', 'dan', 'targets', 'bounties', 'community', 'completion'];
 /** The tab /challenges shows, and any tab the page doesn't have. Always shown. */
 export const DEFAULT_TAB: Slug = 'completion';
 /** The tab an address asks for, as far as its data goes: a tab the page has, or the default. */
@@ -90,6 +92,8 @@ export interface Data {
   economy: bounties.Economy | null;
   /** Signing in works on this address (client/bananas.ts signInHere()). */
   signInHere: boolean;
+  /** The community challenges' list on its tab (the site's endpoints, client/challenges.ts); null on the others. */
+  community?: Omit<community.Data, 'players'> | null;
 }
 
 export interface State {
@@ -106,7 +110,7 @@ export function readState(data: Data, params: Record<string, string | undefined>
 }
 
 const labels = ({ t }: Ctx): Record<Slug, string> => ({
-  week: t('This week'), hill: t('King of the hill'), duels: t('Duels'), dan: t('Dan course'), targets: t('Snipe targets'), bounties: t('Bounties'), completion: t('Completion'),
+  week: t('This week'), hill: t('King of the hill'), duels: t('Duels'), dan: t('Dan course'), targets: t('Snipe targets'), bounties: t('Bounties'), community: t('Community'), completion: t('Completion'),
 });
 
 /** The line under the tab strip: what the tab is. */
@@ -119,6 +123,7 @@ function intro(ctx: Ctx, slug: Slug): Value {
     case 'dan': return dan.intro(ctx);
     case 'targets': return t('#1s that are begging to be sniped, maps with a single Portuguese player, and maps nobody in Portugal has played yet.');
     case 'bounties': return bounties.intro(ctx);
+    case 'community': return community.intro(ctx);
     case 'completion': return completion.intro(ctx);
   }
 }
@@ -132,7 +137,8 @@ export const running = (ctx: Ctx, data: Data): Running =>
 
 /**
  * Each tab's figure: the map of the week's time left, the month's, duels being played, Portugal's highest Dan, #1s up
- * for grabs, open bounties, the share cleared.
+ * for grabs, open bounties, the community challenges running (on their own tab, where the list is read), the share
+ * cleared.
  */
 function figures(ctx: Ctx, data: Data): Partial<Record<Slug, string>> {
   const { t, fmt } = ctx;
@@ -142,6 +148,7 @@ function figures(ctx: Ctx, data: Data): Partial<Record<Slug, string>> {
   const month = data.site.hill;
   const goal = data.site.completion;
   const live = data.site.duels?.live;
+  const made = data.community ? community.openCount({ ...data.community, players: data.core.players }) : undefined;
   return {
     week: week ? (left >= 86400 ? t('{n}d left', { n: Math.floor(left / 86400) }) : t('{n}h left', { n: Math.floor(left / 3600) })) : undefined,
     hill: month?.status === 'live' ? timeLeft(ctx, month.end) : undefined,
@@ -149,6 +156,7 @@ function figures(ctx: Ctx, data: Data): Partial<Record<Slug, string>> {
     dan: top >= 0 ? danName(ctx, top) : undefined,
     targets: fmt.num(data.challenges.beatable.length),
     bounties: data.board ? fmt.num(data.board.open.length) : undefined,
+    community: made !== undefined ? fmt.num(made) : undefined,
     completion: goal?.total ? `${fmt.num((goal.cleared / goal.total) * 100, 1)}%` : undefined,
   };
 }
@@ -259,6 +267,7 @@ function panel(ctx: Ctx, data: Data, state: State, now: Running): Value {
     case 'week': return weekPanel(ctx, data, now);
     case 'targets': return targetsPanel(ctx, data);
     case 'bounties': return bounties.render(ctx, bountiesData(ctx, data, now));
+    case 'community': return data.community ? community.render(ctx, { ...data.community, players }) : '';
     case 'hill': return data.hill ? hill.render(ctx, data.hill, players, now, hill.readState(ctx, data.hill, state.query)) : '';
     case 'duels': return data.duels ? duels.render(ctx, data.duels, players, data.site.generatedAt, duels.readState(state.query)) : '';
     case 'dan': return data.dan ? dan.render(ctx, data.dan, players, dan.readStage(data.dan, state.query)) : '';
