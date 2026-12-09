@@ -38,13 +38,14 @@ export const PAGE_MODULES: Readonly<Record<string, { entry: string; old?: string
   'recap/:id/:year?': { entry: 'recap', old: 'wrapped' },
   'commands': { entry: 'commands', old: 'commands' },
   'join': { entry: 'join', old: 'join' },
-  'team': { entry: 'team', old: 'team' },
   'glossary': { entry: 'glossary', old: 'glossary' },
   'privacy': { entry: 'privacy', old: 'privacy' },
   // This browser's settings, and Top 10 of the year: the new client's only, with no old page (the old app has no
   // loader for them, and says there's no such page there: the github.io copy it runs on has no endpoints anyway).
   'settings': { entry: 'settings' },
   'top10/:view?/:id?/:year?': { entry: 'top10' },
+  // A community challenge's page and the form that makes one (/challenge/new), from the site's endpoints: no old page.
+  'challenge/:id': { entry: 'challenge' },
 };
 
 // Every address routes.js knows has its modules here, and nothing else: a page added there and not here would match

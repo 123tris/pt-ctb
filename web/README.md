@@ -21,7 +21,7 @@ Ported:
 - the shop (`/shop`): the wallet from economy.json, the visitor's badges and best plays from their head file, and the
   buying itself through Bananas requests (`client/bananas.ts`);
 - Activity and Records;
-- the players list, commands, glossary, privacy, how to join and Team Portugal;
+- the players list, commands, glossary, privacy and how to join;
 - the maps list (`/maps`), from the search pack: a search takes 1–5 ms instead of 20–60, with the same results in the
   same order (`test/maps.test.mjs` checks them against the old search's). A first visit draws its first page from
   maps-top.json (43 KB), as the old page did, while the pack (about 850 KB brotli) loads; a repeat visit draws from the
@@ -30,6 +30,11 @@ Ported:
   with their Bananas, completion with its years): players from the core pack, the rest from the JSON the old page
   reads, the tab's own file only on that tab. Its figures and chips still read meta.json (King of the hill's month, the
   duels and the goal in brief).
+- community challenges (the Community tab of Challenges, `/challenge/:id` and the creator's form at
+  `/challenge/new`): the players from the core pack, the challenges from the site's endpoints (`/api/challenges`,
+  `challenges/api.js`), read only on those pages. The creator's form previews the standings in the browser from the
+  maps' buckets, with the endpoints' own scoring (`challenges/score.js`), and what posting costs against the wallet
+  in economy.json. The old client has no such pages.
 - a duel's page (`/duel/:id`), from its file (`duels/<n>.json`) and the core pack.
 - the admin panel (`/admin`): the players from the core pack (names, the player picker), the rest from the JSON the
   old page reads (admin.json, hill.json, bounties.json) and the admin's own requests from the site's endpoints. Signed

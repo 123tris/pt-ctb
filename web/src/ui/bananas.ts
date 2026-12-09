@@ -73,6 +73,7 @@ export function kindLabel(ctx: Ctx, kind: string): string {
     shop: t('Shop'), collect: t('Pouch collected'), adjust: t('Correction'), reverse: t('Reversed'),
     lost: t('Lost: the pouch was full'),
     top10: t('Top 10 vote'),
+    'challenge.stake': t('Challenge prizes held'), 'challenge.fee': t('Challenge posting fee'), 'challenge.prize': t('Challenge prize'), 'challenge.refund': t('Challenge refund'),
   };
   return labels[kind] ?? kind;
 }

@@ -102,7 +102,8 @@ function weekSection(week, maps, index, me, now) {
 }
 
 export default async function challengesPage(root, { params, query, isCurrent }) {
-  const asked = params.tab;
+  // No tab, or one the page doesn't have, shows Completion.
+  const asked = TABS.some(x => x.slug === params.tab) ? params.tab : 'completion';
   // challenges.json (about 12 KB) and bounties.json (smaller), both cached, come on every tab for the tabs' figures and
   // chips; meta.json is already loaded, with the King of the hill month and the duels in brief. hill.json and duels.json
   // only come for their tabs.
@@ -112,10 +113,10 @@ export default async function challengesPage(root, { params, query, isCurrent })
   ]);
   if (!isCurrent()) return;
   const shown = TABS.filter(x => (x.slug !== 'hill' || m.files?.['hill.json']) && (x.slug !== 'duels' || m.files?.['duels.json']));
-  const tab = shown.find(x => x.slug === asked) ?? shown[0];
+  const tab = shown.find(x => x.slug === asked) ?? shown.find(x => x.slug === 'completion');
   const goal = tab.slug === 'completion';
   const now = runningNow({ challenges: data, meta: m, bounties: board });
-  setTitle(tab.slug === 'week' ? t('Challenges') : `${tab.label} · ${t('Challenges')}`);
+  setTitle(tab.slug === 'completion' ? t('Challenges') : `${tab.label} · ${t('Challenges')}`);
   const me = myId();
   const maps = data.maps;
   const figures = tabFigures(data, board, index, m.completion, m.hill, m.duels);

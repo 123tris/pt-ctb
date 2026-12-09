@@ -2,7 +2,7 @@ import { html } from '../core/html.js';
 import { meta, players, activity, challenges, records, bounties } from '../core/data.js';
 import { M, DAN_STAGES } from '../core/model.js';
 import { eventItem, danName } from '../core/events.js';
-import { THRONE_PLAYER, HISTORY } from '../core/lore.js';
+import { HISTORY } from '../core/lore.js';
 import { ladderBand, passCounts, highestDan, topStage } from '../core/ladder.js';
 import { weeklySummary } from '../core/weekly.js';
 import { SLOT_NAME, TIER_NAME, monthLabel, timeLeft, andList } from '../core/hill.js';
@@ -164,8 +164,6 @@ export default async function home(root, { isCurrent }) {
   setTitle('');
   const index = new Map(list.map(p => [p.id, p]));
   const mine = index.get(myId()) ?? null;
-  const boss = index.get(THRONE_PLAYER);
-  const bossHeld = rec?.throne?.held ?? (boss ? boss.firsts.c + boss.firsts.u + boss.firsts.r : 0);
   const week = ch.week;
   const weekMeta = week ? ch.maps[week.map] : null;
   const weekText = week ? mapText(week.map, weekMeta) : null;
@@ -190,12 +188,6 @@ export default async function home(root, { isCurrent }) {
     </div>
 
     ${season() === 'xmas' ? html`<p class="mt-4 notice">${th('{greeting}, you lot. Play less, eat more. 🎅', { greeting: html`<span lang="pt-PT">Feliz Natal</span>` })}</p>` : ''}
-
-    ${boss && bossHeld ? html`<a class="throne-strip card-link" href="/records?at=throne">
-      ${avatar(boss.id, 'avatar-md')}
-      <span><b>${t('{name} still holds {n} #1s.', { name: boss.name, n: fmt.num(bossHeld) })}</b> <span class="muted">${t('Snipe him. He keeps asking.')}</span></span>
-      <span class="throne-go">${t('Dethrone Tris')}</span>
-    </a>` : ''}
 
     <section class="section">
       <div class="section-head"><h2>${t('Portugal’s best')}</h2><a href="/rankings">${t('All leaderboards')}</a></div>
@@ -229,7 +221,7 @@ export default async function home(root, { isCurrent }) {
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>${t('Since 2018')}</h2><a href="/team">${t('Team Portugal')}</a></div>
+      <div class="section-head"><h2>${t('Since 2018')}</h2></div>
       <ol class="since">${HISTORY.map(([year, text]) => html`<li><span class="since-year">${year}</span><p>${text}</p></li>`)}</ol>
     </section>
   `);

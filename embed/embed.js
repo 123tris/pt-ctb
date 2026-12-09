@@ -22,13 +22,14 @@ const BOARDS = {
 };
 
 const CHALLENGES = {
-  week: ['Challenges', 'Map of the week, king of the hill, the Dan course, snipe targets, bounties and the completion goal for Portugal’s osu!catch players.'],
+  week: ['This week · Challenges', 'A new osu!catch map every Monday for Portugal’s players: this week’s plays and the all-time top 10.'],
   hill: ['King of the hill · Challenges', 'A pool of osu!catch maps each month, one per mod slot, in an Open and a Challenger tier. Hold a map’s best play when the month ends to keep its crown.'],
   duels: ['Duels · Challenges', 'Rated 1v1 osu!catch duels between Portuguese players, played in osu! lobbies: the ladder, the duels being played and the latest results.'],
   dan: ['Dan course · Challenges', 'Portugal’s osu!catch Dan course: stages of maps to pass in order, each harder than the last.'],
   targets: ['Snipe targets · Challenges', '#1s that are begging to be sniped, maps with a single Portuguese player, and maps nobody in Portugal has played yet.'],
   bounties: ['Bounties · Challenges', 'Prizes Portugal’s osu!catch community puts up for hard maps: full combo one, pass it first or take its #1.'],
-  completion: ['Completion · Challenges', 'Every ranked osu!catch-specific difficulty, and how many of them Portuguese players have passed so far.'],
+  community: ['Community challenges', 'Challenges Portugal’s osu!catch players set for each other: a list of maps, points for your grade on each, and prizes for the first to reach the target.'],
+  completion: ['Challenges', 'The completion goal, map of the week, king of the hill, the Dan course, snipe targets and bounties for Portugal’s osu!catch players.'],
 };
 
 const GAMES = {
@@ -52,7 +53,6 @@ const PAGES = {
   admin: ['Admin', 'The PT Catch bot’s settings and tools, for its admins.'],
   commands: ['Bot commands', 'Everything the PT Catch Discord bot can do, command by command.'],
   join: ['How to join', 'How to join Portugal’s osu!catch community on Discord and verify your osu! account.'],
-  team: ['Team Portugal', 'Portugal’s osu!catch team: the yearly top 10 lists, the Catch World Cup and the history behind them.'],
   glossary: ['Glossary', 'What the words on PT Catch mean: pp, converts, crowns, snipes, bananas and the rest.'],
   privacy: ['Privacy', 'What PT Catch counts about visits, what it never records, and how to see or delete it.'],
   settings: ['Settings', 'Where the bot’s map links open, the language, song preview volume, motion, your osu! sign-in and usage counting, for this browser.'],
@@ -119,7 +119,13 @@ export function describe(pathname) {
     }
     return pair(BOARDS[params.board] ?? BOARDS.converts);
   }
-  if (section === 'challenges') return pair(CHALLENGES[params.tab] ?? CHALLENGES.week);
+  if (section === 'challenges') return pair(CHALLENGES[params.tab] ?? CHALLENGES.completion);
+  // A community challenge's own page, or the form that makes one. The challenge itself is the endpoints' to say
+  // (challenges/api.js), not the data's, so the preview names what the page is, not which challenge.
+  if (section === 'challenge') {
+    if (params.id === 'new') return pair(['Create a challenge', 'Make a challenge for Portugal’s osu!catch players: pick the maps, set the points for each grade and the target, and put up a prize.']);
+    return isId(params.id) && Number(params.id) > 0 ? pair(['Community challenge', 'A challenge set by a Portuguese osu!catch player: points for your grade on each of its maps, and prizes for the first to reach the target.']) : null;
+  }
   if (section === 'games') return pair(GAMES[params.game ?? ''] ?? GAMES['']);
   if (section === 'player') {
     return { ...pair(['Player', 'A Portuguese osu!catch player’s profile: ranks, pp, best plays and #1s.']), ...(isId(params.id) && { kind: 'player', id: Number(params.id) }) };

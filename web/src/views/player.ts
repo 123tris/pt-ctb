@@ -11,7 +11,7 @@
 import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
-import { S, CATS, PLAY_SOURCES, DAN_STAGES, DAN_MAPS, HILL_SLOTS, HILL_TIERS, THRONE_PLAYER, danRole } from '../kernel/model.ts';
+import { S, CATS, PLAY_SOURCES, DAN_STAGES, DAN_MAPS, HILL_SLOTS, HILL_TIERS, danRole } from '../kernel/model.ts';
 import { tabs, stat, empty, emptyFiltered, resultCount, chipGroup, placeholderRows, paged } from '../ui/page.ts';
 import { avatar, nameClass, isLegend, legendTag, isInactiveOnOsu, inactiveTag, officialPpNote, playerName, type Players } from '../ui/players.ts';
 import { mapLink, mapText, mapLabel, osuUser, osuMap, type MapMeta } from '../ui/maps.ts';
@@ -718,7 +718,7 @@ export function badgesOf(ctx: Ctx, data: Data): Badge[] {
 }
 
 export function render(ctx: Ctx, data: Data, state: State): Safe {
-  const { t, th } = ctx;
+  const { t } = ctx;
   const { id, row, file } = data;
   const players = data.core.players;
   const name = players.name.at(row);
@@ -732,8 +732,6 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
     ${profileHead(ctx, data, state, badgesOf(ctx, data))}
 
     ${stats(ctx, players, row, id)}
-
-    ${id === THRONE_PLAYER ? html`<p class="mt-4 notice">${th('Every #1 on this profile is up for grabs. {link}', { link: html`<a href="/records?at=throne">${t('Dethrone Tris')}</a>` })}</p>` : ''}
 
     ${file.pinned ? pinnedPlay(ctx, file.pinned, file.maps) : signature ? signatureSection(ctx, signature) : ''}
 

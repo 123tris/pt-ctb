@@ -48,6 +48,7 @@ and is imported by both the exporter and the pages, so the two can't drift apart
 | `/activity`, `/activity?view=plays` | Snipes, top plays, Dan passes, overtakes; recent plays |
 | `/challenges/{week,dan,targets}` | This week (map of the week); the Dan course (`?stage={n}`; old `/dan` links redirect here); snipe targets (vulnerable #1s, bounties, one-player maps, unclaimed) |
 | `/challenges/duels`, `/duel/{id}` | Duels: rated 1v1s played in osu! lobbies (the ladder, duels being played, the latest results), and each duel round by round, the link the bot posts with a result. Only once the bot writes `Duels/` |
+| `/challenges/community`, `/challenge/{id}`, `/challenge/new` | Community challenges: point races players make for each other (a list of maps, points for your grade on each, prizes for the first to reach the target: bananas the bot holds, or something the creator hands over, like osu! supporter). Posting one costs 2,000 bananas; the site's own (`challenges/house.js`) are free and paid by the house. The list, each challenge's standings, and the creator's form. From the site's endpoints (`challenges/`), not the export |
 | `/glossary` | pp, converts, grades, mods and the community's words, for newcomers |
 | `/games/{guess,higher-lower}` | Guess the map from its cover; higher or lower |
 | `/calculator` | Catch pp calculator and "what if" pp gain |
@@ -55,7 +56,7 @@ and is imported by both the exporter and the pages, so the two can't drift apart
 | `/records` | Records and community stats |
 | `/rankings/kings` | King of each whole-star range (10★ and above combined), with separate catch and convert boards; tied totals share the title. `?stars=6&src=converts` is one range's full board: everyone with a #1 there, ties sharing a rank |
 | `/recap/{id}/{year}` | A player's year in review |
-| `/commands`, `/verify`, `/team` | Bot commands (with where the bot's map links open in this browser), how `/verify` works, Team Portugal |
+| `/commands`, `/verify` | Bot commands (with where the bot's map links open in this browser), how `/verify` works |
 | `/settings` | This browser's settings: where the bot's map links open, the language, song preview volume, motion, the osu! sign-in (with the snipe shield) and usage counting |
 | `/b/{map id}`, `/maplinks/{osu,ptcatch}` | Not pages: the map links the bot posts, and the switch for where they open (below) |
 

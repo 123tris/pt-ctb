@@ -29,9 +29,11 @@ export function forgetData() {
   indexMemo.clear();
 }
 
-const baseOf = env => env?.DATA_URL || CONFIG.data;
+/** Where the exported data is: DATA_URL where a test or a local run sets one, else the site's own. */
+export const baseOf = env => env?.DATA_URL || CONFIG.data;
 
-async function metaOf(base) {
+/** meta.json: when the data was made and each file's current hash. Kept in memory for 30 seconds. */
+export async function metaOf(base) {
   const now = Date.now() / 1000;
   const kept = metaMemo.get(base);
   if (kept && now - kept.at < META_MEMO_SECONDS) return kept.meta;

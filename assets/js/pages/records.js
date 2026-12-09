@@ -8,41 +8,6 @@ import { economy, bananas } from '../core/bananas.js';
 import * as fmt from '../core/fmt.js';
 import { t, tn } from '../core/i18n.js';
 
-/** Tris's #1s that still stand, and who's closest to taking them. */
-function throneSection(throne, maps, index) {
-  const boss = index.get(throne.u);
-  if (!boss) return '';
-  return html`<section class="section" id="throne">
-    <div class="section-head"><h2>${t('Dethrone {name}', { name: boss.name })}</h2><a href="/player/${throne.u}">${t('{name}’s profile', { name: boss.name })}</a></div>
-    <div class="throne-head card">
-      ${avatar(throne.u, 'avatar-lg')}
-      <div>
-        <div class="stat-value">${t('{n} #1s', { n: fmt.num(throne.held) })}</div>
-        <p class="m-0 mt-1 muted">${t('{name} still holds {held} Portuguese #1s, {contested} of them on maps someone else has played too. He keeps asking to be sniped. Go on.', { name: boss.name, held: fmt.num(throne.held), contested: fmt.num(throne.contested) })}</p>
-      </div>
-    </div>
-    <div class="mt-4 grid grid-2">
-      <div>
-        <h3 class="small muted">${t('His oldest #1s still standing')}</h3>
-        <div class="rows">${throne.oldest.map(([cat, runner, ...s]) => html`<div class="row-1col row">
-          ${mapLink(s[S.MAP], maps[s[S.MAP]])}
-          <div class="justify-start row-meta">${catChip(cat)} <span class="faint">${t('#1 since {date}', { date: fmt.date(s[S.TIME]) })}</span><span class="sep"></span>
-            <span class="faint">${t('next in line:')}</span> ${playerLink(runner, index, 'avatar-sm')}</div>
-        </div>`)}</div>
-      </div>
-      <div class="card">
-        <h3>${t('Closest challengers')}</h3>
-        <p class="small muted">${t('Who sits at #2, right behind {name}, on the most maps.', { name: boss.name })}</p>
-        <div class="mini-board">${throne.challengers.map(([uid, n], i) => html`<a class="line" href="/compare/${uid}/${throne.u}">
-          <span class="n">${i + 1}<span class="sr-only">.</span></span>
-          <span class="player">${avatar(uid, 'avatar-sm')}<span class="${nameClass(index.get(uid))}">${index.get(uid)?.name ?? uid}</span></span>
-          <span class="sr-only">, </span><span class="pp">${fmt.num(n)}<small><span class="sr-only"> </span>${t('maps')}</small></span>
-        </a>`)}</div>
-      </div>
-    </div>
-  </section>`;
-}
-
 /** A record that is one play: [userId, category, ...score]. */
 function playRecord(title, row, maps, index, highlight) {
   if (!row) return '';
@@ -113,7 +78,7 @@ export default async function recordsPage(root, { query, isCurrent }) {
   // Most #1s across all three categories, from the player list (the records file has them per category only).
   const mostFirsts = [...index.values()].map(p => [p.id, p.firsts.c + p.firsts.u + p.firsts.r]).filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 5);
-  const jumps = [['legendary', t('Legendary plays')], r.throne && ['throne', t('Dethrone Tris')], r.oneMiss && ['choke', 'Choke d’Or'],
+  const jumps = [['legendary', t('Legendary plays')], r.oneMiss && ['choke', 'Choke d’Or'],
     r.wysi?.length && ['wysi', 'WYSI'], ['first10k', t('First 10k')], ['collectors', t('Collectors')], eco && ['economy', t('Economy')], ['when', t('When we play')]].filter(Boolean);
 
   root.innerHTML = String(html`
@@ -141,8 +106,6 @@ export default async function recordsPage(root, { query, isCurrent }) {
       </div>
       <p class="mt-2 small faint">${t('Plays with EZ or HT don’t count for the hardest and longest maps.')}</p>
     </section>
-
-    ${r.throne ? throneSection(r.throne, maps, index) : ''}
 
     ${r.oneMiss ? html`<section class="section" id="choke">
       <h2>${t('The Choke d’Or')}</h2>

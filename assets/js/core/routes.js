@@ -21,11 +21,11 @@ export const PAGES = [
   'recap/:id/:year?',
   'commands',
   'join',
-  'team',
   'glossary',
   'privacy',
   'settings',
   'top10/:view?/:id?/:year?',
+  'challenge/:id',
 ];
 
 /** Old addresses that moved: the Dan course is now a tab of Challenges (/dan?stage=3 → /challenges/dan?stage=3). */

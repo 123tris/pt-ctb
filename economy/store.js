@@ -11,7 +11,8 @@
 //   requests      what players asked to spend (post or fund a bounty, tip, buy, shield), and admins' `admin.*` requests
 //                 (contract §8), queued for the bot, with the status it acked and, for a refusal, its `code`. The bot
 //                 alone decides; this only checks the shape. The Top 10's payouts and thanks (kinds top10.*) are
-//                 rows here too, inserted by top10/store.js only.
+//                 rows here too, inserted by top10/store.js only, and so are a community challenge's stake, prizes
+//                 and refund (kinds challenge.*, challenges/store.js).
 //   inbox_state   the cursor the bot last acked.
 //
 // No IP addresses, Discord ids or osu! tokens are stored. Free-plan cost: a sign-in writes 1–2 rows, a daily guess 1–2,
@@ -129,6 +130,12 @@ const changed = result => (result?.meta?.changes ?? 1) > 0;
 export const REQUEST_TYPES = ['bounty.create', 'bounty.fund', 'tip', 'shop.buy', 'shield'];
 /** The Top 10's request kinds (top10.*), which only the site's own code inserts. */
 export const isTop10Type = type => typeof type === 'string' && type.toLowerCase().startsWith('top10.');
+/**
+ * A community challenge's request kinds (challenge.create, challenge.payout, challenge.refund), which only the site's
+ * own code inserts (challenges/store.js): the stake when a challenge with banana prizes is made, each prize as it's won,
+ * and what's left when it ends.
+ */
+export const isChallengeType = type => typeof type === 'string' && type.toLowerCase().startsWith('challenge.');
 export const SHOP_ITEMS = ['title', 'signature', 'colour', 'motw', 'wildcard', 'role'];
 const GOALS = ['fc', 'pass', 'snipe'];
 const DAYS = [30, 60, 90];
@@ -138,7 +145,7 @@ const MAX_PERIODS = 52; // a year of a weekly item
 const id = v => (Number.isSafeInteger(v) && v > 0 && v < 1e10 ? v : null);
 const amount = v => (Number.isSafeInteger(v) && v > 0 && v <= MAX_AMOUNT ? v : null);
 /** Plain one-line text (no markup or control characters), `max` characters at most, or null. */
-const line = (v, max) => {
+export const line = (v, max) => {
   if (typeof v !== 'string') return null;
   const clean = v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max);
   return clean || null;
@@ -161,6 +168,8 @@ export function parseRequest(body, osuId) {
   // Top 10 payouts and thanks (top10.payout, top10.thanks) are queued by the site's own code at finalize and on a
   // thanks (top10/store.js), never by a player, whatever REQUEST_TYPES lists (TOP10-DESIGN.md §13.6).
   if (isTop10Type(type)) return { error: 'Top 10 bananas are paid by the site itself once the results are final; they can’t be requested.' };
+  // A challenge's stake goes with the challenge (POST /api/challenges), and its prizes and refund are the site's own.
+  if (isChallengeType(type)) return { error: 'A challenge’s bananas go through the challenge itself; they can’t be requested.' };
   const p = body?.payload && typeof body.payload === 'object' ? body.payload : null;
   if (!REQUEST_TYPES.includes(type) || !p) return { error: 'That isn’t a request the bot takes.' };
   if (type === 'bounty.create') {
@@ -258,23 +267,34 @@ export const ADMIN_PENDING_CAP = 40;
 export const ADMIN_DAILY_CAP = 200;
 
 const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+/** A new request's id: 24 hex characters. */
+export const newRequestId = () => hex(crypto.getRandomValues(new Uint8Array(12)));
 
 /**
- * Queues a request for the bot. Returns { requestId } or { error, status } when the player has PENDING_CAP waiting
- * already or sent DAILY_REQUEST_CAP today. Admin requests count apart, against the ADMIN_ caps.
+ * Why a player can't queue another request of this type now, as { error, status }, or null: they have PENDING_CAP
+ * waiting already, or sent DAILY_REQUEST_CAP today. Admin requests count apart, against the ADMIN_ caps.
  */
-export async function queueRequest(db, osuId, { type, payload }, now = nowSec()) {
+export async function capProblem(db, osuId, type, now = nowSec()) {
   await ensureSchema(db);
-  const day = lisbonDay(now);
   const admin = isAdminType(type);
   const [pendingCap, dailyCap] = admin ? [ADMIN_PENDING_CAP, ADMIN_DAILY_CAP] : [PENDING_CAP, DAILY_REQUEST_CAP];
-  // The Top 10's payouts and thanks (top10.*) are the site's own, queued for the player, not by them: they never
-  // count against a player's caps (TOP10-DESIGN.md §13.6).
+  // The Top 10's payouts and thanks (top10.*) and a challenge's prizes and refund are the site's own, queued for the
+  // player, not by them: they never count against a player's caps (TOP10-DESIGN.md §13.6). A challenge's stake
+  // (challenge.create) is the player's own doing, and counts.
   const counts = await db.prepare(`SELECT SUM(status = 'pending') AS pending, SUM(day = ?2) AS today FROM requests
-    WHERE osu_id = ?1 AND (kind LIKE 'admin.%') = ?3 AND kind NOT LIKE 'top10.%'`).bind(osuId, day, admin ? 1 : 0).first();
+    WHERE osu_id = ?1 AND (kind LIKE 'admin.%') = ?3 AND kind NOT LIKE 'top10.%' AND kind NOT IN ('challenge.payout', 'challenge.refund')`)
+    .bind(osuId, lisbonDay(now), admin ? 1 : 0).first();
   if ((counts?.pending ?? 0) >= pendingCap) return { status: 429, error: `You have ${pendingCap} requests waiting for the bot. It takes them every 15 minutes; try again after.` };
   if ((counts?.today ?? 0) >= dailyCap) return { status: 429, error: `That’s ${dailyCap} requests today. Try again tomorrow.` };
-  const requestId = hex(crypto.getRandomValues(new Uint8Array(12)));
+  return null;
+}
+
+/** Queues a request for the bot. Returns { requestId }, or { error, status } when the player is at a cap (capProblem). */
+export async function queueRequest(db, osuId, { type, payload }, now = nowSec()) {
+  const capped = await capProblem(db, osuId, type, now);
+  if (capped) return capped;
+  const day = lisbonDay(now);
+  const requestId = newRequestId();
   await db.prepare('INSERT INTO requests (id, osu_id, kind, payload, created, day) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(requestId, osuId, type, JSON.stringify(payload), now, day).run();
   return { requestId };

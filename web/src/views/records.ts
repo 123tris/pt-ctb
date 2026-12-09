@@ -25,7 +25,6 @@ export interface Records {
   topCombo: PlayRow | null;
   longest: PlayRow | null;
   oldestFirst: PlayRow | null;
-  throne?: { u: number; held: number; contested: number; oldest: [Cat, number, ...unknown[]][]; challengers: [number, number][] } | null;
   oneMiss?: [number, number][] | null;
   highestChoke?: PlayRow | null;
   wysi?: PlayRow[];
@@ -60,45 +59,6 @@ const nameClassOf = (ctx: Ctx, players: Players, id: number) => {
   const row = rowOf(players, id);
   return row < 0 ? '' : nameClass(ctx, players, row);
 };
-
-/** Tris's #1s that still stand, and who's closest to taking them. */
-function throneSection(ctx: Ctx, throne: NonNullable<Records['throne']>, maps: Record<string, MapMeta>, players: Players): Safe | '' {
-  const { t, fmt } = ctx;
-  if (rowOf(players, throne.u) < 0) return '';
-  const name = nameOf(players, throne.u);
-  return html`<section class="section" id="throne">
-    <div class="section-head"><h2>${t('Dethrone {name}', { name })}</h2><a href="/player/${throne.u}">${t('{name}’s profile', { name })}</a></div>
-    <div class="throne-head card">
-      ${avatarOf(ctx, players, throne.u, 'avatar-lg')}
-      <div>
-        <div class="stat-value">${t('{n} #1s', { n: fmt.num(throne.held) })}</div>
-        <p class="m-0 mt-1 muted">${t('{name} still holds {held} Portuguese #1s, {contested} of them on maps someone else has played too. He keeps asking to be sniped. Go on.', { name, held: fmt.num(throne.held), contested: fmt.num(throne.contested) })}</p>
-      </div>
-    </div>
-    <div class="mt-4 grid grid-2">
-      <div>
-        <h3 class="small muted">${t('His oldest #1s still standing')}</h3>
-        <div class="rows">${throne.oldest.map(([cat, runner, ...rest]) => {
-          const s = rest as Play;
-          return html`<div class="row-1col row">
-          ${mapLink(ctx, s[S.MAP], maps[s[S.MAP]])}
-          <div class="justify-start row-meta">${catChip(ctx, cat)} <span class="faint">${t('#1 since {date}', { date: fmt.date(s[S.TIME]) })}</span><span class="sep"></span>
-            <span class="faint">${t('next in line:')}</span> ${playerLinkId(ctx, players, runner, 'avatar-sm')}</div>
-        </div>`;
-        })}</div>
-      </div>
-      <div class="card">
-        <h3>${t('Closest challengers')}</h3>
-        <p class="small muted">${t('Who sits at #2, right behind {name}, on the most maps.', { name })}</p>
-        <div class="mini-board">${throne.challengers.map(([uid, n], i) => html`<a class="line" href="/compare/${uid}/${throne.u}">
-          <span class="n">${i + 1}<span class="sr-only">.</span></span>
-          <span class="player">${avatarOf(ctx, players, uid, 'avatar-sm')}<span class="${nameClassOf(ctx, players, uid)}">${nameOf(players, uid)}</span></span>
-          <span class="sr-only">, </span><span class="pp">${fmt.num(n)}<small><span class="sr-only"> </span>${t('maps')}</small></span>
-        </a>`)}</div>
-      </div>
-    </div>
-  </section>`;
-}
 
 /** A record that is one play, with its headline figure. */
 function playRecord(ctx: Ctx, title: string, row: PlayRow | null | undefined, maps: Record<string, MapMeta>, players: Players, highlight: (s: Play, meta: MapMeta) => Value): Safe | '' {
@@ -181,7 +141,7 @@ export function render(ctx: Ctx, { core, records: r, economy: eco }: Data): Safe
     if (n > 0) mostFirsts.push([players.id[row], n]);
   }
   mostFirsts.sort((a, b) => b[1] - a[1] || a[0] - b[0]).splice(5);
-  const jumps = ([['legendary', t('Legendary plays')], r.throne && ['throne', t('Dethrone Tris')], r.oneMiss && ['choke', 'Choke d’Or'],
+  const jumps = ([['legendary', t('Legendary plays')], r.oneMiss && ['choke', 'Choke d’Or'],
     r.wysi?.length && ['wysi', 'WYSI'], ['first10k', t('First 10k')], ['collectors', t('Collectors')], eco && ['economy', t('Economy')], ['when', t('When we play')]]
     .filter(Boolean)) as [string, string][];
 
@@ -210,8 +170,6 @@ export function render(ctx: Ctx, { core, records: r, economy: eco }: Data): Safe
       </div>
       <p class="mt-2 small faint">${t('Plays with EZ or HT don’t count for the hardest and longest maps.')}</p>
     </section>
-
-    ${r.throne ? throneSection(ctx, r.throne, maps, players) : ''}
 
     ${r.oneMiss ? html`<section class="section" id="choke">
       <h2>${t('The Choke d’Or')}</h2>

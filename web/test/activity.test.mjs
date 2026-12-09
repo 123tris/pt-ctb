@@ -48,7 +48,7 @@ test('Records: every section the data has, drawn in Node', { skip }, async () =>
   const now = core.info.generatedAt[0];
   const ctx = { ...text, fmt: makeFmt(text, { now: () => now }), now: () => now, data: 'https://data.example/', me: null };
   const page = String(renderRecords(ctx, { core, records, economy }));
-  for (const id of ['legendary', 'first10k', 'collectors', 'when', ...(records.throne ? ['throne'] : []), ...(economy ? ['economy'] : [])]) {
+  for (const id of ['legendary', 'first10k', 'collectors', 'when', ...(economy ? ['economy'] : [])]) {
     assert.ok(page.includes(`id="${id}"`), id);
   }
   assert.equal((page.match(/<rect class="bar"/g) ?? []).length, 24, 'a bar per hour');

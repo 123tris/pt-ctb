@@ -1086,10 +1086,6 @@ a.row.card-link:last-child { border-bottom: 0; }
 /* Home, "Portugal's best": the three boards' names as the titles over each top 5, each linking to its leaderboard. */
 .card > h3.board-title .cat { font-size: var(--fs-md); font-weight: 600; color: var(--text); }
 
-/* A one-column link list (Team Portugal's forum threads). */
-.link-list.one-col { grid-template-columns: minmax(0, 1fr); }
-.link-list.one-col a:nth-child(even) { padding-left: 0; border-left: 0; }
-
 /* ---- Map banner / player header ---------------------------------------------------------------- */
 
 .banner { border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
@@ -1536,14 +1532,6 @@ html[data-motion='reduce'] .climb-strip { animation: none; }
 
 /* ---- Community lore: in-joke badges, map stories, captions, easter eggs ------------------------------------ */
 
-/* The home page's "Tris still holds…" line: a ruled row, not a panel. */
-.throne-strip {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; margin-top: var(--sp-4);
-  padding: var(--sp-3) 0; border-block: 1px solid var(--border);
-}
-.throne-strip .throne-go { color: var(--accent); font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; }
-@media (max-width: 600px) { .throne-strip { grid-template-columns: auto minmax(0, 1fr); } .throne-strip .throne-go { grid-column: 2; } }
-
 /* In-joke badges on profiles and tags on maps: small toggle buttons that open their story underneath. */
 .fun-chips { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-3); }
 .fun-chip {
@@ -1656,6 +1644,58 @@ button.legend-tag:hover, button.legend-tag[aria-expanded='true'] { color: var(--
 .checks-list .ok span { color: var(--text); }
 .checks-list .no { color: var(--text); }
 .checks-list .no span { color: var(--red); }
+
+/* ---- Community challenges (views/community.ts, challenge.ts, challenge-new.ts) ------------------------ */
+
+/* A challenge in the list: its name over who made it and what it asks; the prizes and winners run under, full width. */
+.challenge-name { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.challenge-name:hover { color: var(--accent); text-decoration: none; }
+.challenge-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); color: var(--text-dim); }
+.challenge-foot:empty { display: none; }
+.challenge-winner .player { font-weight: 600; vertical-align: middle; }
+.challenge-lead, .challenge-winner { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.challenge-lead b { color: var(--text); }
+.prize-place { margin-right: var(--sp-1); color: var(--text-dim); }
+/* The points each grade gives: the grade, then its figure. */
+.grade-points { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+.grade-points .grade { min-width: 0; font-size: inherit; }
+/* A challenge's own page. */
+.challenge-by { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.challenge-by .player { font-weight: 600; vertical-align: middle; }
+.page-head .challenge-note { color: var(--text); overflow-wrap: anywhere; }
+.challenge-facts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.challenge-facts .challenge-grades { grid-column: 1 / -1; }
+.challenge-notice { margin: var(--sp-3) 0 0; }
+.challenge-prize { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.challenge-mine { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--text); }
+.challenge-mine .grade { min-width: 0; }
+.challenge-actions { align-items: flex-start; }
+.challenge-confirm { display: grid; gap: var(--sp-2); max-width: 60ch; }
+.challenge-confirm p { margin: 0; }
+/* The creator's form: one column of parts, each a heading and its fields. */
+textarea.input { height: auto; min-height: 5.5em; padding: var(--sp-2) var(--sp-3); line-height: 1.5; resize: vertical; font: inherit; }
+.challenge-form { display: grid; gap: var(--sp-8); max-width: 760px; }
+.challenge-part { display: grid; gap: var(--sp-4); min-width: 0; }
+.challenge-part h2, .challenge-part p { margin: 0; }
+.challenge-part #ch-title { max-width: 480px; }
+.challenge-part .btn-row { align-items: center; }
+#ch-sum { display: grid; gap: var(--sp-3); }
+#ch-sum:empty, #ch-preview:empty { display: none; }
+.challenge-warn { color: var(--red); }
+.challenge-maps { max-height: 420px; overflow-y: auto; }
+.grade-fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-2); max-width: 480px; }
+.grade-field { display: grid; gap: var(--sp-1); }
+.grade-field .grade { min-width: 0; }
+.challenge-target { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.challenge-target .input { width: 120px; }
+.prize-rows { display: grid; gap: var(--sp-2); }
+.prize-row { display: grid; grid-template-columns: 5.5em minmax(0, 220px) minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; }
+.prize-row:not(:has(.select)) { grid-template-columns: 5.5em minmax(0, 1fr) auto; }
+@media (max-width: 600px) {
+  .grade-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .prize-row, .prize-row:not(:has(.select)) { grid-template-columns: minmax(0, 1fr) auto; }
+  .prize-row > .field-label, .prize-row > .select { grid-column: 1 / -1; }
+}
 /* A wallet: the figures, then its latest lines as a quiet ledger. */
 .bananas .pouch { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); }
 .bananas .pouch b { color: var(--gold); }
@@ -1799,14 +1839,8 @@ html[data-motion='reduce'] .admin-chevron { transition: none; }
   .shop-side { grid-auto-flow: column; justify-content: start; align-items: baseline; gap: var(--sp-3); margin-top: var(--sp-1); }
 }
 
-.throne-head { display: flex; gap: var(--sp-4); align-items: center; }
 .cmp-aura .label { color: var(--gold); }
 .special-round { min-height: 1.4em; margin: -4px 0 var(--sp-2); color: var(--gold); font-weight: 600; font-size: var(--fs-sm); }
-
-.timeline { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border-strong); }
-.timeline li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--sp-4); padding: 0 0 var(--sp-4) var(--sp-4); }
-.timeline-year { font: 700 var(--fs-lg)/1.3 var(--display); color: var(--text-faint); }
-.timeline-body p { margin: 2px 0 0; color: var(--text-dim); }
 
 /* Toasts, the WYSI flash and the emote wall. */
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 80; display: grid; gap: var(--sp-2); max-width: min(380px, calc(100vw - 32px)); }
@@ -1848,8 +1882,6 @@ html[data-motion='reduce'] .bacalhau .climb::before { animation: none; }
 /* In a table the "(estimated)" sits on its own small line, so the pp column stays aligned. */
 td.num .est { display: block; margin: 1px 0 0; font-size: var(--fs-xs); line-height: 1.1; }
 
-.throne-strip.card-link:hover { background: none; border-color: var(--border); }
-.throne-strip.card-link:hover b { color: var(--accent); }
 
 /* ---- Settings (/settings) --------------------------------------------------------------------------- */
 
