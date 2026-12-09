@@ -36,9 +36,14 @@ const TAB_JSON: Record<string, string> = {
   dan: 'dan.json', hill: 'hill.json', duels: 'duels.json', bounties: 'economy.json', completion: 'completion.json',
 };
 
-/** The JSON a Challenges tab's first view needs (an unknown tab shows the week). */
-const challengesJson = (tab: string | undefined) =>
-  ['challenges.json', 'bounties.json', ...(tab && Object.hasOwn(TAB_JSON, tab) ? [TAB_JSON[tab]] : [])];
+/** The Challenges tabs with no file of their own. */
+const TABS_WITHOUT_JSON = new Set(['week', 'targets']);
+
+/** The JSON a Challenges tab's first view needs (no tab, or an unknown one, shows Completion). */
+const challengesJson = (tab: string | undefined) => {
+  const shown = tab && (Object.hasOwn(TAB_JSON, tab) || TABS_WITHOUT_JSON.has(tab)) ? tab : 'completion';
+  return ['challenges.json', 'bounties.json', ...(Object.hasOwn(TAB_JSON, shown) ? [TAB_JSON[shown]] : [])];
+};
 
 /**
  * Each ported page: its address (as assets/js/core/routes.js writes it, as a pattern) and its first data, from the

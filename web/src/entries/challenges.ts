@@ -11,7 +11,7 @@ import { signInHere } from '../client/bananas.ts';
 import { readCore } from '../gen/packs.ts';
 import type { Manifest } from '../kernel/store.ts';
 import { CORE } from '../routes.ts';
-import { readState, render, title, type Challenges, type Data, type SiteBrief } from '../views/challenges.ts';
+import { askedTab, readState, render, title, type Challenges, type Data, type SiteBrief } from '../views/challenges.ts';
 import { mount } from '../views/challenges.mount.ts';
 import type { Dan } from '../views/dan.ts';
 import type { Hill } from '../views/hill.ts';
@@ -27,7 +27,7 @@ const ifListed = <T>(name: string) => store.hasJson(name).then(has => (has ? sto
 export default page<Data>({
   old: 'challenges',
   load: async (_, { params }) => {
-    const asked = params.tab;
+    const asked = askedTab(params.tab);
     const [core, challenges, board, site, dan, completion, hill, duels, economy] = await Promise.all([
       store.pack(CORE, readCore),
       store.json<Challenges>('challenges.json'),

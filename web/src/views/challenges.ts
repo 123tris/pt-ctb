@@ -29,6 +29,10 @@ import * as completion from './completion.ts';
 
 export type Slug = 'week' | 'hill' | 'duels' | 'dan' | 'targets' | 'bounties' | 'completion';
 export const SLUGS: readonly Slug[] = ['week', 'hill', 'duels', 'dan', 'targets', 'bounties', 'completion'];
+/** The tab /challenges shows, and any tab the page doesn't have. Always shown. */
+export const DEFAULT_TAB: Slug = 'completion';
+/** The tab an address asks for, as far as its data goes: a tab the page has, or the default. */
+export const askedTab = (tab: string | undefined): Slug => SLUGS.find(slug => slug === tab) ?? DEFAULT_TAB;
 
 /** A play on a board: [player, ...play]. */
 type BoardRow = [number, ...unknown[]];
@@ -95,10 +99,10 @@ export interface State {
   query: Record<string, string | undefined>;
 }
 
-/** The tab asked for, or the first for one there isn't. */
+/** The tab asked for, or Completion for one there isn't. */
 export function readState(data: Data, params: Record<string, string | undefined>, query: Record<string, string | undefined>): State {
   const shown = SLUGS.filter(slug => (slug !== 'hill' || data.site.files?.['hill.json']) && (slug !== 'duels' || data.site.files?.['duels.json']));
-  return { tab: shown.find(slug => slug === params.tab) ?? shown[0], shown, query };
+  return { tab: shown.find(slug => slug === params.tab) ?? DEFAULT_TAB, shown, query };
 }
 
 const labels = ({ t }: Ctx): Record<Slug, string> => ({
@@ -120,7 +124,7 @@ function intro(ctx: Ctx, slug: Slug): Value {
 }
 
 export const title = (ctx: Ctx, state: State): string =>
-  (state.tab === 'week' ? ctx.t('Challenges') : `${labels(ctx)[state.tab]} · ${ctx.t('Challenges')}`);
+  (state.tab === DEFAULT_TAB ? ctx.t('Challenges') : `${labels(ctx)[state.tab]} · ${ctx.t('Challenges')}`);
 
 /** What's on now, for the chips: the map of the week, the hill's month (meta.json) and the open bounties. */
 export const running = (ctx: Ctx, data: Data): Running =>
