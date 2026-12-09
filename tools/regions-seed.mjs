@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Gives players their starting region from osu!world (https://osuworld.octo.moe/, regions/osuworld.js): reads who it
-// has in the Algarve, the Azores and Madeira (the regions of its seven that are one region here: Faro, Açores, Madeira)
-// and writes them to the site's database as regions with source 'osuworld'. A player who has picked a region on
+// has in each of its seven regions of Portugal and writes them to the site's database with the likeliest region here
+// (the Algarve is Faro, its Lisbon area is Lisboa, the North is Porto…) and source 'osuworld'. A player who has picked a region on
 // Settings, or "none", is never changed (regions/store.js), so this is safe to run again whenever: it adds the players
 // osu!world has gained and follows the ones who moved there.
 //
@@ -10,7 +10,7 @@
 //                                                   npx wrangler d1 execute ptctb-economy --remote --file=seed.sql
 //   node tools/regions-seed.mjs --local           into the local database of `npm run serve -- --economy`
 //
-// About 25 requests to osu!world, a third of a second apart.
+// About 70 requests to osu!world, a third of a second apart.
 
 import fs from 'node:fs';
 import os from 'node:os';

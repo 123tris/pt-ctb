@@ -142,27 +142,29 @@ function fakeOsuWorld(world) {
   return { asked, fetchJson };
 }
 
-test('osu!world: only its regions that are one region here are read, every mode and every page', async () => {
-  assert.deepEqual(OSUWORLD_REGIONS, [['PT15', 'faro'], ['PT20', 'acores'], ['PT30', 'madeira']]);
+test('osu!world: each of its seven regions gives a starting region, read in every mode and on every page', async () => {
+  assert.deepEqual(Object.fromEntries(OSUWORLD_REGIONS), {
+    PT11: 'porto', PT16: 'leiria', PT17: 'lisboa', PT18: 'santarem', PT15: 'faro', PT20: 'acores', PT30: 'madeira',
+  });
   for (const [, ours] of OSUWORLD_REGIONS) assert.ok(isRegion(ours));
   const catchers = Array.from({ length: 23 }, (_, i) => 1000 + i);
   const { asked, fetchJson } = fakeOsuWorld({
     PT15: { fruits: catchers, osu: [1000, 5000] }, PT20: { mania: [ANA] }, PT30: { fruits: [BEA], taiko: [BEA] },
-    PT11: { fruits: [7777] }, // the North is several districts: nobody there gets a region
+    PT11: { fruits: [7777] }, PT17: { osu: [8888] }, // several districts each: their players start in the likeliest
   });
   let pauses = 0;
   const regions = await osuWorldRegions(fetchJson, { pause: async () => { pauses++; } });
-  assert.equal(Object.keys(regions).length, 26);
+  assert.equal(Object.keys(regions).length, 28);
   assert.equal(regions[1022], 'faro');
   assert.equal(regions[5000], 'faro');
   assert.equal(regions[ANA], 'acores');
   assert.equal(regions[BEA], 'madeira');
-  assert.equal(regions[7777], undefined);
-  assert.ok(asked.every(url => /\/PT(15|20|30)\//.test(url)));
+  assert.equal(regions[7777], 'porto');
+  assert.equal(regions[8888], 'lisboa');
   assert.ok(asked.includes('https://osuworld.octo.moe/api/PT/PT15/top/fruits?page=3'));
   assert.ok(!asked.includes('https://osuworld.octo.moe/api/PT/PT15/top/fruits?page=4'));
-  // 3 regions x 4 modes, one page each but the Algarve's catch (3).
-  assert.equal(asked.length, 14);
+  // 7 regions x 4 modes, one page each but the Algarve's catch (3).
+  assert.equal(asked.length, 30);
   assert.equal(pauses, asked.length);
   // An answer that isn't a list of players stops the import instead of importing half of it.
   await assert.rejects(osuWorldRegions(async () => ({ error: 'unknown_region' })), /a list of players/);
