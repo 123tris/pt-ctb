@@ -40,7 +40,6 @@ const LOADERS = {
   'recap/:id/:year?': () => import('../web/recap.js').catch(() => import('./pages/wrapped.js')),
   'commands': () => import('../web/commands.js').catch(() => import('./pages/commands.js')),
   'join': () => import('../web/join.js').catch(() => import('./pages/join.js')),
-  'team': () => import('../web/team.js').catch(() => import('./pages/team.js')),
   'glossary': () => import('../web/glossary.js').catch(() => import('./pages/glossary.js')),
   'privacy': () => import('../web/privacy.js').catch(() => import('./pages/privacy.js')),
 };

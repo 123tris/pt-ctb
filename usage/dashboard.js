@@ -36,7 +36,7 @@ const CACHE_SECONDS = 3600;
 const SITES = { prod: 'ptcatch.com', dev: 'dev.ptcatch.com', preview: 'previews' };
 // The site's top-level pages (assets/js/app.js ROUTES), so a page nobody opened still shows up, with 0.
 const SECTIONS = ['home', 'rankings', 'players', 'player', 'maps', 'map', 'activity', 'challenges', 'games', 'calculator',
-  'compare', 'records', 'recap', 'commands', 'join', 'team', 'glossary', 'privacy', 'settings'];
+  'compare', 'records', 'recap', 'commands', 'join', 'glossary', 'privacy', 'settings'];
 const VIA = { nav: 'Top menu', 'more-menu': '"More" menu', search: 'Header search', page: 'A link on the page', footer: 'Footer', 'you-menu': 'Avatar menu', direct: 'Direct, shared link or Back' };
 const FEATURES = { search: 'Search', filter: 'Filter, sort or tab', game: 'Game', auth: 'Sign-in' };
 

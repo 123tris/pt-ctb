@@ -52,7 +52,6 @@ const PAGES = {
   admin: ['Admin', 'The PT Catch bot’s settings and tools, for its admins.'],
   commands: ['Bot commands', 'Everything the PT Catch Discord bot can do, command by command.'],
   join: ['How to join', 'How to join Portugal’s osu!catch community on Discord and verify your osu! account.'],
-  team: ['Team Portugal', 'Portugal’s osu!catch team: the yearly top 10 lists, the Catch World Cup and the history behind them.'],
   glossary: ['Glossary', 'What the words on PT Catch mean: pp, converts, crowns, snipes, bananas and the rest.'],
   privacy: ['Privacy', 'What PT Catch counts about visits, what it never records, and how to see or delete it.'],
   settings: ['Settings', 'Where the bot’s map links open, the language, song preview volume, motion, your osu! sign-in and usage counting, for this browser.'],

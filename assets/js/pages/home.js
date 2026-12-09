@@ -221,7 +221,7 @@ export default async function home(root, { isCurrent }) {
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>${t('Since 2018')}</h2><a href="/team">${t('Team Portugal')}</a></div>
+      <div class="section-head"><h2>${t('Since 2018')}</h2></div>
       <ol class="since">${HISTORY.map(([year, text]) => html`<li><span class="since-year">${year}</span><p>${text}</p></li>`)}</ol>
     </section>
   `);

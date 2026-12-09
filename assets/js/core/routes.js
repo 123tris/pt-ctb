@@ -21,7 +21,6 @@ export const PAGES = [
   'recap/:id/:year?',
   'commands',
   'join',
-  'team',
   'glossary',
   'privacy',
   'settings',

@@ -38,7 +38,6 @@ export const PAGE_MODULES: Readonly<Record<string, { entry: string; old?: string
   'recap/:id/:year?': { entry: 'recap', old: 'wrapped' },
   'commands': { entry: 'commands', old: 'commands' },
   'join': { entry: 'join', old: 'join' },
-  'team': { entry: 'team', old: 'team' },
   'glossary': { entry: 'glossary', old: 'glossary' },
   'privacy': { entry: 'privacy', old: 'privacy' },
   // This browser's settings, and Top 10 of the year: the new client's only, with no old page (the old app has no

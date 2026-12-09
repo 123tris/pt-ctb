@@ -21,7 +21,7 @@ Ported:
 - the shop (`/shop`): the wallet from economy.json, the visitor's badges and best plays from their head file, and the
   buying itself through Bananas requests (`client/bananas.ts`);
 - Activity and Records;
-- the players list, commands, glossary, privacy, how to join and Team Portugal;
+- the players list, commands, glossary, privacy and how to join;
 - the maps list (`/maps`), from the search pack: a search takes 1–5 ms instead of 20–60, with the same results in the
   same order (`test/maps.test.mjs` checks them against the old search's). A first visit draws its first page from
   maps-top.json (43 KB), as the old page did, while the pack (about 850 KB brotli) loads; a repeat visit draws from the

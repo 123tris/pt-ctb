@@ -271,7 +271,7 @@ export function render(ctx: Ctx, { core, home, invite, signIn }: Data): Safe {
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>${t('Since 2018')}</h2><a href="/team">${t('Team Portugal')}</a></div>
+      <div class="section-head"><h2>${t('Since 2018')}</h2></div>
       <ol class="since">${history(ctx).map(([year, text]) => html`<li><span class="since-year">${year}</span><p>${text}</p></li>`)}</ol>
     </section>
 

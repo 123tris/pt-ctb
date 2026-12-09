@@ -19,7 +19,6 @@ import * as commands from '../src/views/commands.ts';
 import * as glossary from '../src/views/glossary.ts';
 import * as privacy from '../src/views/privacy.ts';
 import * as join from '../src/views/join.ts';
-import * as team from '../src/views/team.ts';
 import { PT } from '../../assets/js/core/pt.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -45,7 +44,7 @@ const h1 = page => page.match(/<h1>([\s\S]*?)<\/h1>/)?.[1];
 test('which of these pages the new client draws, and their first data', () => {
   assert.deepEqual(firstData('/players'), { packs: ['packs/core.ptcb'], json: [] });
   assert.deepEqual(firstData('/commands/'), { packs: [], json: ['commands.json'] });
-  for (const name of ['glossary', 'privacy', 'join', 'team']) assert.deepEqual(firstData(`/${name}`), { packs: [], json: [] }, name);
+  for (const name of ['glossary', 'privacy', 'join']) assert.deepEqual(firstData(`/${name}`), { packs: [], json: [] }, name);
   assert.equal(firstData('/players/2'), null);
   assert.equal(firstData('/teams'), null);
   // The edge fetches only what a page needs, and adds nothing to a text page.
@@ -54,7 +53,7 @@ test('which of these pages the new client draws, and their first data', () => {
   assert.deepEqual(manifestsFor('/glossary'), { packs: false, meta: false });
   const page = '<html><head></head><body></body></html>';
   const meta = { generatedAt: 5, files: { 'commands.json': 'AbCdEfGh_-', 'players.json': 'x' } };
-  assert.equal(inlineData(page, '/team', { packs: null, meta: null }, 'https://data.example/'), page);
+  assert.equal(inlineData(page, '/glossary', { packs: null, meta: null }, 'https://data.example/'), page);
   assert.match(inlineData(page, '/commands', { packs: null, meta }, 'https://data.example/'),
     /<link rel="preload" href="https:\/\/data\.example\/commands\.AbCdEfGh_-\.json" as="fetch" crossorigin>\n<script type="application\/json" id="ptc-data">\{"meta":\{"generatedAt":5,"files":\{"commands\.json":"AbCdEfGh_-"\}\}\}<\/script>/);
 });
@@ -119,18 +118,6 @@ test('how to join: three steps, the questions, and the Discord button only with 
     assert.match(page, /<a href="\/commands">[^<]+<\/a>[\s\S]*<a href="\/glossary">/);
   }
   assert.ok(!String(join.render(en, { invite: '' })).includes('btn-discord'));
-});
-
-test('Team Portugal: the timeline, the top 10 threads and the currency', () => {
-  for (const [ctx, heading] of [[en, 'Team Portugal'], [pt, PT['Team Portugal']]]) {
-    const page = String(team.render(ctx));
-    assert.equal(h1(page), `${heading} <span class="faint" lang="pt-PT">· A Seleção</span>`);
-    assert.equal(count(page, /<li>\s*<span class="timeline-year">\d{4}<\/span>/g), 11);
-    assert.equal(count(page, /<a href="https:\/\/osu\.ppy\.sh\/community\/forums\/topics\/\d+" target="_blank" rel="noopener">/g), 3);
-    assert.match(page, /<h2>Top 10 PT Catch Players<\/h2>/);
-    assert.match(page, /<a class="btn btn-small" href="\/challenges">/);
-  }
-  assert.ok(String(team.render(pt)).includes(PT['A round of 16 against Finland.']));
 });
 
 /** The command names and groups the old page shows for commands.json (assets/js/pages/commands.js fromBot()). */
