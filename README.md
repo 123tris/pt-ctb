@@ -121,6 +121,7 @@ Loved and Ranked leaderboards and the players list, and feeds the regions board 
 Bananas database (`regions/`, `functions/api/regions/`: `GET /api/regions` is everyone's, `PUT /api/regions/mine` sets
 yours), so the export and the bot know nothing about it, and pages never wait for it: they draw without regions and
 add them when the answer comes. Starting regions come from [osu!world](https://osuworld.octo.moe/), where players
-place themselves (`tools/regions-seed.mjs`, `regions/osuworld.js`). osu!world splits Portugal into 7 larger regions,
-and only three of them are a district or an autonomous region (Algarve is Faro; Açores; Madeira), so only those
-players start with one. An import never changes a region its player picked or cleared here.
+place themselves (`tools/regions-seed.mjs`, `regions/osuworld.js`). osu!world splits Portugal into 7 larger regions.
+Three are a region here too (Algarve is Faro; Açores; Madeira); a player in one of the other four starts in its most
+populous district (North: Porto, Central: Leiria, Lisbon area: Lisboa, Alentejo: Santarém), a guess they can correct
+on Settings. An import never changes a region its player picked or cleared here.

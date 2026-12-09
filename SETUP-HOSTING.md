@@ -518,8 +518,9 @@ no part in it.
    - The first command only reads osu!world and prints what it found: players per region, and how many of them are on
      this site.
    - The second writes the import as SQL; the third runs it.
-   - Only osu!world's Algarve (Faro), Açores and Madeira become a region here: its other four regions each span
-     several districts (`OSUWORLD_REGIONS` in `regions/osuworld.js`).
+   - osu!world's Algarve (Faro), Açores and Madeira are a region here. Its other four regions each span several
+     districts, so their players start in the most populous one: Porto, Leiria, Lisboa and Santarém
+     (`OSUWORLD_REGIONS` in `regions/osuworld.js`). Settings tells them where it came from and to change it if wrong.
    - Running it again is safe. It never changes a region a player picked or cleared on Settings, and a player who
      moved on osu!world moves here only while their region is still the imported one.
    - osu!world's API is undocumented. If it changes, the command stops with an error and writes nothing.
