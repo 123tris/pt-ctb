@@ -7,7 +7,6 @@ import { S, CATS, PLAY_SOURCES, DAN_STAGES, DAN_MAPS, HILL_SLOTS, HILL_TIERS, da
 import { danName } from '../core/events.js';
 import { lineChart, chartHover } from '../core/charts.js';
 import { playerBadges, era, signatureMap, localBadge, localEra } from '../core/badges.js';
-import { THRONE_PLAYER } from '../core/lore.js';
 import { jersey } from '../core/ladder.js';
 import { SLOT_NAME, TIER_NAME, titleName, titleWhen, slotTally } from '../core/hill.js';
 import { GOAL_LABEL } from '../core/bounty.js';
@@ -539,8 +538,6 @@ export default async function player(root, { params, query, isCurrent }) {
       ${stat(t('Accuracy'), fmt.acc(p.acc), t('Level {level}', { level: fmt.num(p.level, 0) }))}
       ${stat(t('Play count'), fmt.num(p.plays), html`<span class="grade-counts">${['X', 'S', 'A'].map((g, i) => html`<span>${gradeBadge(g)}${fmt.num(p.grades[i])}</span>`)}</span>`)}
       ${stat(t('Dan points'), fmt.num(p.danScore), t('{done} of {total} stages', { done: fmt.num(p.dan.length), total: fmt.num(DAN_STAGES.length) }))}    </div>
-
-    ${id === THRONE_PLAYER ? html`<p class="mt-4 notice">${th('Every #1 on this profile is up for grabs. {link}', { link: html`<a href="/records?at=throne">${t('Dethrone Tris')}</a>` })}</p>` : ''}
 
     ${file.pinned ? pinnedPlay(file.pinned, file.maps) : signature ? html`<section class="section card signature">
       <h2 class="card-h">${t('Signature map')} <span class="faint">· ${t(signature.kind)}</span></h2>

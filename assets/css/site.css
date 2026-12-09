@@ -1536,14 +1536,6 @@ html[data-motion='reduce'] .climb-strip { animation: none; }
 
 /* ---- Community lore: in-joke badges, map stories, captions, easter eggs ------------------------------------ */
 
-/* The home page's "Tris still holds…" line: a ruled row, not a panel. */
-.throne-strip {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; margin-top: var(--sp-4);
-  padding: var(--sp-3) 0; border-block: 1px solid var(--border);
-}
-.throne-strip .throne-go { color: var(--accent); font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; }
-@media (max-width: 600px) { .throne-strip { grid-template-columns: auto minmax(0, 1fr); } .throne-strip .throne-go { grid-column: 2; } }
-
 /* In-joke badges on profiles and tags on maps: small toggle buttons that open their story underneath. */
 .fun-chips { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-3); }
 .fun-chip {
@@ -1799,7 +1791,6 @@ html[data-motion='reduce'] .admin-chevron { transition: none; }
   .shop-side { grid-auto-flow: column; justify-content: start; align-items: baseline; gap: var(--sp-3); margin-top: var(--sp-1); }
 }
 
-.throne-head { display: flex; gap: var(--sp-4); align-items: center; }
 .cmp-aura .label { color: var(--gold); }
 .special-round { min-height: 1.4em; margin: -4px 0 var(--sp-2); color: var(--gold); font-weight: 600; font-size: var(--fs-sm); }
 
@@ -1848,8 +1839,6 @@ html[data-motion='reduce'] .bacalhau .climb::before { animation: none; }
 /* In a table the "(estimated)" sits on its own small line, so the pp column stays aligned. */
 td.num .est { display: block; margin: 1px 0 0; font-size: var(--fs-xs); line-height: 1.1; }
 
-.throne-strip.card-link:hover { background: none; border-color: var(--border); }
-.throne-strip.card-link:hover b { color: var(--accent); }
 
 /* ---- Settings (/settings) --------------------------------------------------------------------------- */
 

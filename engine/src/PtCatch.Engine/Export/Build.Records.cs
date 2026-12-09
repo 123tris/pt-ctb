@@ -172,40 +172,6 @@ public sealed partial class Build
             .Set("highestChoke", AsRow(highestChoke))
             .Set("wysi", ArrayOf(wysi.Select(x => AsRow(x))));
 
-        // The throne: Tris's #1s that still stand, oldest first, and who sits right behind them most often.
-        var throneOldest = new List<JsNode>();
-        if (personOf.ContainsKey(Rules.ThronePlayer))
-        {
-            var held = boards.Where(b => b.Entries[0].Uid == Rules.ThronePlayer).ToList();
-            var contested = held.Where(b => b.Entries.Count >= 2).ToList();
-            var behind = new List<(int Id, int N)>();
-            foreach (var b in contested)
-            {
-                var runner = b.Entries[1].Uid;
-                var i = behind.FindIndex(x => x.Id == runner);
-                if (i < 0)
-                {
-                    behind.Add((runner, 1));
-                }
-                else
-                {
-                    behind[i] = (runner, behind[i].N + 1);
-                }
-            }
-            JsSort.Stable(contested, (a, b) =>
-                JsSort.Sign(T.Time[a.Entries[0].Tuple] - T.Time[b.Entries[0].Tuple]) is var c && c != 0 ? c : a.MapId.CompareTo(b.MapId));
-            throneOldest = contested.Take(12)
-                .Select(b => T.Node(b.Entries[0].Tuple, JsNode.Str(Rules.Letter(b.Cat)), JsNode.Num(b.Entries[1].Uid)))
-                .ToList();
-            JsSort.Stable(behind, (a, b) => b.N != a.N ? b.N.CompareTo(a.N) : a.Id.CompareTo(b.Id));
-            records.Set("throne", JsNode.Object()
-                .Set("u", Rules.ThronePlayer)
-                .Set("held", held.Count)
-                .Set("contested", contested.Count)
-                .Set("oldest", ArrayOf(throneOldest))
-                .Set("challengers", ArrayOf(behind.Take(5).Select(x => JsNode.ArrayOf(JsNode.Num(x.Id), JsNode.Num(x.N))))));
-        }
-
         var ids = new List<int>();
         foreach (var r in new[] { topPlay["c"], topPlay["u"], topPlay["r"], records["topCombo"], hardest["c"], hardest["u"], hardest["r"],
             records["longest"], records["oldestFirst"], records["highestChoke"] }.Concat(records["wysi"].Items).Append(records["hard"]["fc"]))
@@ -214,10 +180,6 @@ public sealed partial class Build
             {
                 ids.Add((int)r[2].Number);
             }
-        }
-        foreach (var r in throneOldest)
-        {
-            ids.Add((int)r[2].Number);
         }
         records.Set("maps", MapsForNode(ids));
     }

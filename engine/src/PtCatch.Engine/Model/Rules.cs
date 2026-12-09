@@ -33,9 +33,6 @@ public static class Rules
     /// <summary>Mods a mod ranking filters on; NF/SD/PF/… never disqualify a play.</summary>
     public const int Filterable = EZ | HD | HR | DT | HT | FL;
 
-    /// <summary>Tris: the player whose #1s the records page dares everyone to take.</summary>
-    public const int ThronePlayer = 3821475;
-
     /// <summary>The categories in the order the site lists them.</summary>
     public static readonly Cat[] Cats = [Cat.Convert, Cat.Loved, Cat.Ranked];
 

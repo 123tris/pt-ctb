@@ -47,7 +47,7 @@ public sealed partial class Build
     /// <summary>
     /// packs/home.json: just what the home page shows, which the old one gathers from five files (activity, challenges,
     /// records, bounties and meta.json, about 59 KB brotli): the five newest events and the maps they name, the map of
-    /// the week with how many plays and players it has, the week so far, the throne's #1s, the open bounties, and
+    /// the week with how many plays and players it has, the week so far, the open bounties, and
     /// meta.json's totals, completion goal and hill. JSON: a handful of mixed records, too few for columns to pay.
     /// </summary>
     private byte[] HomeFile()
@@ -94,7 +94,6 @@ public sealed partial class Build
             .Set("week", weekNode)
             .Set("weekly", challenges["weekly"].Kind == JsKind.Undefined ? JsNode.NullValue : challenges["weekly"])
             .Set("maps", MapsForNode(mapIds))
-            .Set("throne", records["throne"]["held"].Kind == JsKind.Undefined ? JsNode.NullValue : records["throne"]["held"])
             .Set("bounties", JsNode.Object().Set("open", open.Kind == JsKind.Undefined ? JsNode.Array() : open).Set("maps", bountyMaps));
         return Encoding.UTF8.GetBytes(home.Stringify());
     }

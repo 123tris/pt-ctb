@@ -2,7 +2,7 @@
 // the current time, and returns { files, state } - nothing here touches the disk.
 
 import {
-  S, M, CAT, CATS, STATUS, MODE, DAN_MAPS, THRONE_PLAYER, PLAYER_MAP_FIELDS, classify, boardComparator, weightedTotal,
+  S, M, CAT, CATS, STATUS, MODE, DAN_MAPS, PLAYER_MAP_FIELDS, classify, boardComparator, weightedTotal,
   matchesModFilter, parseModFilter, isSS, PLAY_SOURCES, topPlaysView,
 } from '../../assets/js/core/model.js';
 import { encodeMapsSearch, encodeSearchMaps, SEARCH_MIN_PLAYERS } from '../../assets/js/core/maps-search.js';
@@ -828,30 +828,11 @@ export function build({ bot, beatmaps, homeCountry, now, state: previous, pastOf
     wysi: allScores.filter(x => x.t[S.COMBO] === 727).sort((a, b) => b.t[S.TIME] - a.t[S.TIME]).map(asRow),
   };
 
-  // The throne: THRONE_PLAYER's #1s that still stand, oldest first, and who sits right behind them most often.
-  if (people.has(THRONE_PLAYER)) {
-    const held = [...boards].filter(([, b]) => b.entries[0][0] === THRONE_PLAYER);
-    const contestedHeld = held.filter(([, b]) => b.entries.length >= 2);
-    const behind = new Map();
-    for (const [, b] of contestedHeld) behind.set(b.entries[1][0], (behind.get(b.entries[1][0]) || 0) + 1);
-    records.throne = {
-      u: THRONE_PLAYER,
-      held: held.length,
-      contested: contestedHeld.length,
-      // [category, runner-up id, ...the #1 play]
-      oldest: contestedHeld
-        .sort((a, b) => a[1].entries[0][S.TIME + 1] - b[1].entries[0][S.TIME + 1] || a[0] - b[0])
-        .slice(0, 12)
-        .map(([, b]) => [b.cat, b.entries[1][0], ...b.entries[0].slice(1)]),
-      challengers: [...behind].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 5),
-    };
-  }
-
   const recordMapIds = [
     ...Object.values(records.topPlay), records.topCombo, ...Object.values(records.hardest), records.longest, records.oldestFirst,
     records.highestChoke, ...records.wysi, records.hard.fc,
   ].filter(Boolean).map(r => r[S.MAP + 2]);
-  records.maps = mapsFor([...recordMapIds, ...(records.throne?.oldest || []).map(r => r[S.MAP + 2])]);
+  records.maps = mapsFor(recordMapIds);
 
   // ---- Challenges -------------------------------------------------------------------------------------------------
 

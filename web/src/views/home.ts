@@ -6,7 +6,7 @@
 import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
-import { DAN_STAGES, M, THRONE_PLAYER } from '../kernel/model.ts';
+import { DAN_STAGES, M } from '../kernel/model.ts';
 import { avatar, isInactiveOnOsu, isLegend, nameClass, officialPpCompact, playerLinkId, rowOf, tipTag, type Players } from '../ui/players.ts';
 import { cover, mapLabel, mapText, setCover, starsBadge, type MapMeta } from '../ui/maps.ts';
 import { catLabel, type Cat } from '../ui/scores.ts';
@@ -50,7 +50,6 @@ export interface Home {
   week: { map: number; end: number; plays: number; players: number } | null;
   weekly: Weekly | null;
   maps: Record<string, MapMeta>;
-  throne: number | null;
   /** The open bounties ([map, …, goal, posted, …, pledges, …, pot]) and their maps, as bounties.json has them. */
   bounties: { open: unknown[][]; maps: Record<string, MapMeta> };
 }
@@ -215,8 +214,6 @@ export function render(ctx: Ctx, { core, home, invite, signIn }: Data): Safe {
   const { t, th, fmt } = ctx;
   const players = core.players;
   const mine = ctx.me === null ? -1 : rowOf(players, ctx.me);
-  const boss = rowOf(players, THRONE_PLAYER);
-  const bossHeld = home.throne ?? (boss >= 0 ? players.firstsC[boss] + players.firstsU[boss] + players.firstsR[boss] : 0);
   const week = home.week;
   const weekMeta = week ? home.maps[week.map] : null;
   const weekText = week ? mapText(ctx, week.map, weekMeta) : null;
@@ -241,12 +238,6 @@ export function render(ctx: Ctx, { core, home, invite, signIn }: Data): Safe {
     </div>
 
     ${isChristmas(ctx) ? html`<p class="mt-4 notice">${th('{greeting}, you lot. Play less, eat more. 🎅', { greeting: html`<span lang="pt-PT">Feliz Natal</span>` })}</p>` : ''}
-
-    ${boss >= 0 && bossHeld ? html`<a class="throne-strip card-link" href="/records?at=throne">
-      ${avatar(ctx, players, boss, 'avatar-md')}
-      <span><b>${t('{name} still holds {n} #1s.', { name: players.name.at(boss), n: fmt.num(bossHeld) })}</b> <span class="muted">${t('Snipe him. He keeps asking.')}</span></span>
-      <span class="throne-go">${t('Dethrone Tris')}</span>
-    </a>` : ''}
 
     <section class="section">
       <div class="section-head"><h2>${t('Portugal’s best')}</h2><a href="/rankings">${t('All leaderboards')}</a></div>

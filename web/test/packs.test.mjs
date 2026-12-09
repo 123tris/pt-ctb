@@ -143,7 +143,6 @@ test('home.json: what the home page shows, as the files it comes from have it', 
   assert.deepEqual(home.week, week ? { map: week.map, end: week.end, plays: week.weekly.length, players: week.board.length } : null);
   if (week) assert.deepEqual(home.maps[week.map], challenges.maps[week.map]);
   assert.deepEqual(home.weekly, challenges.weekly ?? null);
-  assert.equal(home.throne, records.throne?.held ?? null);
   assert.deepEqual(home.bounties.open, bounties.open ?? []);
   for (const b of home.bounties.open) assert.deepEqual(home.bounties.maps[b[0]], bounties.maps[b[0]]);
 });
