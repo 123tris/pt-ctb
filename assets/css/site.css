@@ -152,66 +152,52 @@ button, input, select { font: inherit; color: inherit; }
 .brand { display: flex; flex: none; align-items: center; gap: var(--sp-2); color: var(--text); font: 700 var(--fs-xl)/1 var(--display); letter-spacing: .02em; white-space: nowrap; padding-top: 3px; }
 .brand:hover { text-decoration: none; }
 .brand img { display: block; }
-.nav { display: flex; align-items: stretch; gap: 0; margin-left: auto; }
-/* Categories (index.html): the name links to the most-used page; its menu of the rest drops down under the bar on
-   hover (after a short pause, so sweeping across the bar doesn't flash every menu) or when a keyboard focus is inside. */
-.nav-cat { position: relative; display: flex; }
+/* The places (index.html, web/src/places.ts): seven names, each a link to the page people use most there. No menus:
+   a place's other pages are tabs under the page's title (.tabs-place). */
+.nav { display: flex; flex: none; align-items: stretch; gap: 0; }
 .nav-top {
   display: flex; align-items: center; color: var(--text-dim); padding: 0 var(--sp-3); font-weight: 500; font-size: var(--fs-md);
-  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap;
 }
-.nav-top:hover, .nav-cat:hover .nav-top { color: var(--text); text-decoration: none; }
+.nav-top:hover { color: var(--text); text-decoration: none; }
 .nav-top.active { color: var(--text); border-bottom-color: var(--accent); }
-.nav-menu {
-  position: absolute; top: 100%; left: 0; z-index: 60; display: grid; min-width: 190px; padding: var(--sp-2) 0;
-  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 0 0 var(--r) var(--r);
-  visibility: hidden; opacity: 0; transform: translateY(-4px);
-  transition: opacity .12s .1s, transform .12s .1s, visibility 0s .22s;
-}
-/* The last two open leftwards, so they never run past the window. */
-.nav-cat:nth-last-child(-n + 2) .nav-menu { left: auto; right: 0; }
-.nav-cat:hover .nav-menu, .nav-cat:has(:focus-visible) .nav-menu {
-  visibility: visible; opacity: 1; transform: none; transition: opacity .12s .08s, transform .12s .08s, visibility 0s .08s;
-}
-.nav-cat.shut .nav-menu { visibility: hidden; opacity: 0; transition: none; }
-.nav-menu a { padding: var(--sp-2) var(--sp-4); color: var(--text-dim); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
-.nav-menu a:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
-.nav-menu a.current { color: var(--accent); }
-.nav-menu a:focus-visible { outline-offset: -2px; }
-@media (prefers-reduced-motion: reduce) { .nav-menu, .nav-cat:hover .nav-menu { transform: none; } }
-html[data-motion='reduce'] :is(.nav-menu, .nav-cat:hover .nav-menu) { transform: none; }
-.nav-toggle { display: none; flex: none; margin-left: auto; align-self: center; width: 40px; height: 40px; background: none; border: 0; cursor: pointer; padding: var(--sp-3) var(--sp-2); }
-.nav-toggle span { display: block; height: 2px; background: var(--text); margin: 0 0 5px; transition: transform .2s, opacity .2s; }
-@media (prefers-reduced-motion: reduce) { .nav-toggle span { transition: none; } }
-html[data-motion='reduce'] .nav-toggle span { transition: none; }
+.nav-top:focus-visible { outline-offset: -2px; }
 
-@media (max-width: 940px) {
-  .nav-toggle { display: block; }
-  .nav {
-    display: none; position: absolute; top: 56px; left: 0; right: 0; flex-direction: column; align-items: stretch;
-    padding: var(--sp-2) 0 var(--sp-3); background: var(--bg); border-bottom: 1px solid var(--border);
-  }
-  .nav.open { display: flex; max-height: calc(100vh - 56px); overflow-y: auto; }
-  /* Phones: every category open, its name as the heading and its pages in two columns under it. */
-  .nav-cat { display: block; padding: var(--sp-1) 0 var(--sp-2); border-bottom: 1px solid var(--border); }
-  .nav-cat:last-child { border-bottom: 0; }
-  .nav-top { padding: var(--sp-3) var(--sp-4) var(--sp-1); border-bottom: 0; border-left: 2px solid transparent; margin: 0; color: var(--text); font-weight: 600; }
-  .nav-top.active { border-left-color: var(--accent); }
-  .nav-menu, .nav-cat:hover .nav-menu, .nav-cat.shut .nav-menu {
-    position: static; visibility: visible; opacity: 1; transform: none; transition: none;
-    grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; padding: 0 0 0 var(--sp-2); background: none; border: 0;
-  }
-  .nav-menu a { padding: var(--sp-2) var(--sp-3); white-space: normal; }
-  .nav-menu a:hover { background: none; }
-  .nav-toggle[aria-expanded='true'] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
-  .nav-toggle[aria-expanded='true'] span:nth-child(2) { opacity: 0; }
-  .nav-toggle[aria-expanded='true'] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+/* The bar's right end: the search, the menu behind the gear (settings, the shop, help and the language), and You. */
+/* Where the bar is a little too full (a longer name, the DEV tag), the search field narrows before anything is pushed out. */
+.bar-tools { display: flex; flex: 0 1 auto; align-items: center; gap: var(--sp-2); margin-left: auto; min-width: 0; }
+.bar-tools > :not(.search) { flex: none; }
+.more { position: relative; display: flex; }
+.more-btn {
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 50%;
+  background: none; color: var(--text-dim); cursor: pointer; transition: border-color .12s, color .12s;
 }
+.more-btn:hover, .more-btn[aria-expanded='true'] { color: var(--text); border-color: var(--border-strong); }
+.more-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 56; width: 220px; padding: var(--sp-2) 0;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r);
+}
+.more-menu[hidden] { display: none; }
+.more-menu a, .more-signin {
+  display: block; width: 100%; padding: var(--sp-2) var(--sp-4); color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left;
+  background: none; border: 0; cursor: pointer;
+}
+.more-menu a:hover, .more-signin:hover { background: var(--surface-2); text-decoration: none; }
+.more-menu a.current { color: var(--accent); }
+.more-menu a:focus-visible, .more-signin:focus-visible { outline-offset: -2px; }
+/* "Sign in with osu!" is in the menu only where the bar has no room for You's button: phones, and the narrowest
+   windows that still have the places in the bar. */
+.more-signin, .more-signin[hidden] { display: none; }
+.more-signin { margin-bottom: var(--sp-1); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border); font-weight: 600; }
+@media (max-width: 1060px) { .more-signin:not([hidden]) { display: block; } }
 
-/* The language switch, last in the nav (index.html, app.js): EN and PT, the current one in the accent and underlined.
-   On phones it sits at the foot of the open menu. */
-
-.lang { display: flex; align-items: center; gap: 2px; margin-left: var(--sp-3); }
+/* The language switch, at the foot of the gear's menu (index.html, app.ts): EN and PT, the current one in the accent
+   and underlined. */
+.more-lang {
+  display: flex; align-items: center; justify-content: space-between; margin-top: var(--sp-1); padding: var(--sp-1) var(--sp-2) 0 var(--sp-4);
+  border-top: 1px solid var(--border); color: var(--text-faint); font-size: var(--fs-xs);
+}
+.lang { display: flex; align-items: center; gap: 2px; }
 .lang button {
   min-width: 32px; height: 32px; padding: 0 var(--sp-2); border: 0; border-bottom: 2px solid transparent; border-radius: 0;
   background: none; color: var(--text-faint); font: 600 var(--fs-sm)/1 var(--font); cursor: pointer;
@@ -219,30 +205,41 @@ html[data-motion='reduce'] .nav-toggle span { transition: none; }
 .lang button:hover { color: var(--text); }
 .lang button[aria-pressed='true'] { color: var(--accent); border-bottom-color: var(--accent); }
 .lang button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (pointer: coarse) { .lang button { min-width: 44px; height: 44px; } }
-@media (max-width: 940px) { .lang { margin: var(--sp-2) 0 0; padding: 0 var(--sp-2); } }
-/* Just above the phone menu the bar is tight (more so in Portuguese): only the language you can switch to shows. */
-@media (min-width: 941px) and (max-width: 1060px) {
-  .topbar-inner { gap: var(--sp-4); }
-  .nav .nav-top { padding-inline: var(--sp-1); }
-  .lang { margin-left: 0; }
-  .lang button[aria-pressed='true'] { display: none; }
+@media (pointer: coarse) {
+  .lang button { min-width: 44px; height: 44px; }
+  .more-btn { width: 44px; height: 44px; }
+  .more-menu a, .more-signin { padding-block: var(--sp-3); }
 }
 
-/* Player search in the top bar (core/search.js). Inline next to the brand above 940px; below that a search button
-   that opens a full-width row under the bar. */
+/* Phones: two rows. The brand's row (with the search, the gear and You) scrolls away with the page; the places stay,
+   in a row of their own that scrolls sideways, the current one brought into view (app.ts). */
+@media (max-width: 940px) {
+  .topbar { top: -57px; }
+  .topbar-inner { height: auto; flex-wrap: wrap; gap: 0 var(--sp-3); }
+  .brand, .bar-tools { height: 56px; }
+  .bar-tools { gap: var(--sp-1); }
+  .nav {
+    order: 1; flex: 0 0 calc(100% + 2 * var(--sp-4)); margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4); gap: var(--sp-4);
+    overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--border);
+  }
+  .nav-top { padding: var(--sp-3) 0 calc(var(--sp-3) - 2px); margin: 0; font-weight: 600; }
+}
+@media (max-width: 940px) and (pointer: coarse) { .nav-top { min-height: 44px; } }
 
-.search { position: relative; display: flex; align-items: center; }
+/* Search in the top bar (client/search.ts): a field in the bar where there's room for it, and below that a search
+   button that opens the field in a full-width row under the bar. */
+
+.search { position: relative; display: flex; align-items: center; min-width: 0; }
 .search-toggle {
   display: none; align-self: center; width: 40px; height: 40px; place-items: center; padding: 0;
   background: none; border: 0; color: var(--text); cursor: pointer;
 }
 .search-toggle[aria-expanded='true'] { color: var(--accent); }
-.search-panel { display: block; }
+.search-panel { display: block; min-width: 0; }
 .search-field { position: relative; display: flex; align-items: center; }
 .search-field > svg { position: absolute; left: 10px; color: var(--text-faint); pointer-events: none; }
 .search-field input {
-  width: 220px; height: 34px; padding: 0 30px 0 var(--sp-8); background: var(--bg-2); color: var(--text);
+  width: 210px; max-width: 100%; height: 34px; padding: 0 30px 0 var(--sp-8); background: var(--bg-2); color: var(--text);
   border: 1px solid var(--input-border); border-radius: var(--r); font-size: var(--fs-sm); transition: border-color .12s;
 }
 .search-field input::placeholder { color: var(--text-faint); }
@@ -255,7 +252,7 @@ html[data-motion='reduce'] .nav-toggle span { transition: none; }
 .search-field input:focus ~ .search-key, .search-field input:not(:placeholder-shown) ~ .search-key { display: none; }
 
 .search-pop {
-  position: absolute; top: calc(100% + 6px); left: 0; width: 380px; z-index: 55; overflow: hidden;
+  position: absolute; top: calc(100% + 6px); right: 0; width: 380px; z-index: 55; overflow: hidden;
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r);
 }
 .search-pop[hidden] { display: none; }
@@ -285,45 +282,46 @@ html[data-motion='reduce'] .nav-toggle span { transition: none; }
 .search-sub mark, .search-diff mark { background: none; color: var(--accent); }
 .search-diff { color: var(--text-dim); font-weight: 400; }
 
-@media (max-width: 1180px) {
-  .search-field input { width: 170px; }
+/* The bar's contents fit the page's column in English with the field in it. Where they don't (a narrower window, or
+   Portuguese, whose names are longer), the field gives way to the search button, and the places would scroll sideways
+   before they ran under it. */
+@media (min-width: 941px) and (max-width: 1180px) {
   .nav-top { padding-inline: var(--sp-2); }
+  .nav { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
-/* Where the bar's contents don't fit (signed out in Portuguese, "Iniciar sessão" is the longest), the field narrows
-   instead of pushing them past the page's column or the window. */
-@media (min-width: 941px) {
-  .search, .search-panel { min-width: 0; }
-  .search-field input { max-width: 100%; }
-}
-@media (max-width: 940px) {
-  .search { position: static; order: 3; }
-  .nav-toggle { order: 4; }
+@media (max-width: 1180px) {
+  .bar-tools { flex: none; }
+  .search { position: static; }
   .search-toggle { display: grid; }
   .search-panel {
     display: none; position: absolute; top: 56px; left: 0; right: 0; z-index: 51;
-    padding: var(--sp-3) var(--sp-4); background: var(--bg); border-bottom: 1px solid var(--border);
+    padding: var(--sp-3) max(var(--sp-4), calc((100% - var(--page)) / 2 + var(--sp-4))); background: var(--bg); border-bottom: 1px solid var(--border);
   }
   .search.open .search-panel { display: block; }
   .search-field input, .search-field input:focus { width: 100%; height: 38px; font-size: var(--fs-md); }
   .search-pop { position: static; width: auto; margin-top: var(--sp-2); }
   .search-key { display: none; }
 }
-@media (max-width: 940px) {
-  .search { margin-left: auto; }
-  .search ~ .nav-toggle { margin-left: -20px; }
+@media (min-width: 941px) and (max-width: 1060px) { .topbar-inner { gap: var(--sp-4); } }
+/* Portuguese: the same at every width. */
+@media (min-width: 941px) { html[lang='pt-PT'] .nav { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } }
+html[lang='pt-PT'] .bar-tools { flex: none; }
+html[lang='pt-PT'] .search { position: static; }
+html[lang='pt-PT'] .search-toggle { display: grid; }
+html[lang='pt-PT'] .search-panel {
+  display: none; position: absolute; top: 56px; left: 0; right: 0; z-index: 51;
+  padding: var(--sp-3) max(var(--sp-4), calc((100% - var(--page)) / 2 + var(--sp-4))); background: var(--bg); border-bottom: 1px solid var(--border);
 }
+html[lang='pt-PT'] .search.open .search-panel { display: block; }
+html[lang='pt-PT'] .search-field input, html[lang='pt-PT'] .search-field input:focus { width: 100%; height: 38px; font-size: var(--fs-md); }
+html[lang='pt-PT'] .search-pop { position: static; width: auto; margin-top: var(--sp-2); }
+html[lang='pt-PT'] .search-key { display: none; }
 
-/* On phones the search button says "Search", not just a magnifier. */
+/* On phones the search button says "Search", not just a magnifier, where the row has room for it. */
 .search-toggle-label { display: none; }
-@media (max-width: 940px) {
+@media (min-width: 481px) and (max-width: 940px) {
   .search-toggle { width: auto; gap: var(--sp-1); padding: 0 var(--sp-2); grid-auto-flow: column; font: 600 var(--fs-sm)/1 var(--font); color: var(--text); }
   .search-toggle-label { display: inline; }
-}
-/* The narrowest phones: tighter gaps, so a longer label ("Pesquisar") leaves the menu button its room. */
-@media (max-width: 420px) {
-  .topbar-inner { gap: var(--sp-4); }
-  .search-toggle { padding: 0 var(--sp-1); }
-  .search ~ .nav-toggle { margin-left: -12px; }
 }
 .search-status { padding: var(--sp-3); color: var(--text-dim); font-size: var(--fs-sm); }
 .search-status:empty { display: none; }
@@ -331,9 +329,7 @@ html[data-motion='reduce'] .nav-toggle span { transition: none; }
 /* Pages in the header search's results (e.g. "Dan course"), above the players. */
 .search-results .search-page-mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-xs); background: var(--accent-bg); color: var(--accent); font-weight: 700; font-size: var(--fs-sm); }
 
-/* "You" in the top bar (core/you.js): the avatar of whoever is signed in with osu!, and its menu. It's the nav's first
-   child: last in the bar on wide screens, and the open menu's first group where the nav is a menu, so a phone's bar
-   keeps to the brand, Search and the menu button. */
+/* "You" at the end of the top bar (client/you.ts): the avatar of whoever is signed in with osu!, and its menu. */
 
 .you { position: relative; display: flex; align-items: center; }
 .you[hidden] { display: none; }
@@ -344,7 +340,7 @@ html[data-motion='reduce'] .nav-toggle span { transition: none; }
 .you-btn .avatar { width: 28px; height: 28px; box-shadow: 0 0 0 2px var(--border-strong); transition: box-shadow .12s; }
 .you-btn:hover .avatar, .you-btn[aria-expanded='true'] .avatar { box-shadow: 0 0 0 2px var(--accent); }
 .you-menu {
-  position: absolute; top: calc(100% - 2px); right: 0; z-index: 56; width: 240px; padding: var(--sp-2) 0;
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 56; width: 240px; padding: var(--sp-2) 0;
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r);
 }
 .you-menu[hidden] { display: none; }
@@ -366,27 +362,13 @@ html[data-motion='reduce'] .nav-toggle span { transition: none; }
 .you-head:hover .avatar { box-shadow: 0 0 0 2px var(--border-strong); filter: brightness(1.08); }
 .you-head:hover b { text-decoration: underline; text-underline-offset: 2px; }
 .you-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+@media (pointer: coarse) { .you-menu a, .you-forget { padding-block: var(--sp-3); } }
 
-@media (min-width: 941px) { .you { order: 1; margin-left: var(--sp-4); } }
-@media (min-width: 941px) and (max-width: 1060px) { .you { margin-left: var(--sp-2); } }
-/* In the open menu the You menu is shown in place, as a group like a category: you as its heading, then its links in
-   two columns. No avatar button opens it there. */
-@media (max-width: 940px) {
-  .you { display: block; padding: var(--sp-1) 0 var(--sp-2); border-bottom: 1px solid var(--border); }
-  .you-btn { display: none; }
-  .you-menu, .you-menu[hidden] {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); position: static; width: auto; padding: 0;
-    background: none; border: 0;
-  }
-  .you-head, .you-note { grid-column: 1 / -1; }
-  .you-head { border-bottom: 0; }
-}
+/* "Sign in with osu!" (client/you.ts, only when CONFIG.signIn is set): takes the avatar's place while nobody is
+   signed in. Below 1060px it's in the gear's menu instead (.more-signin). */
 
-/* "Sign in with osu!" (core/you.js, only when CONFIG.signIn is set): takes the avatar's place while nobody is chosen. */
-
-@media (min-width: 941px) { .you:has(.you-signin) { margin-left: var(--sp-6); } }
-@media (min-width: 941px) and (max-width: 1060px) { .you:has(.you-signin) { margin-left: var(--sp-4); } }
-@media (max-width: 940px) { .you:has(.you-signin) { padding: var(--sp-2) var(--sp-4) var(--sp-4); } }
+.you:has(.you-signin) { margin-left: var(--sp-1); }
+@media (max-width: 1060px) { .you:has(.you-signin) { display: none; } }
 .you-signin {
   height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--border-strong); border-radius: var(--r);
   background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap;
@@ -571,6 +553,13 @@ input[type='checkbox'] { accent-color: var(--accent); width: 15px; height: 15px;
 .tabs a:hover { color: var(--text); text-decoration: none; }
 .tabs a.active { color: var(--text); border-bottom-color: var(--accent); }
 .tabs .count { color: var(--text-faint); font-size: var(--fs-xs); font-weight: 500; margin-left: var(--sp-1); }
+/* A place's pages (ui/page.ts placeTabs: the boards and Records, Goals' and Challenges' tabs, the map search and the
+   calculator): the strip stays under the top bar once the page scrolls past it (--bar-stuck is where the bar ends,
+   app.ts), solid like the bar. On phones it's one row that scrolls sideways, the current tab brought into view. */
+.tabs-place { position: sticky; top: var(--bar-stuck, 57px); z-index: 40; background: var(--bg); }
+@media (max-width: 940px) {
+  .tabs-place { flex-wrap: nowrap; column-gap: var(--sp-4); overflow-x: auto; scrollbar-width: none; }
+}
 
 /* A category: a small square in its colour, then the name. */
 .cat { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; color: var(--text-dim); }

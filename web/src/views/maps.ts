@@ -9,8 +9,8 @@
 import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
-import { pageHead, chipGroup, emptyFiltered, resultCount, paged } from '../ui/page.ts';
-import { setCover, starsBadge } from '../ui/maps.ts';
+import { chipGroup, emptyFiltered, resultCount, paged } from '../ui/page.ts';
+import { mapsHead, setCover, starsBadge } from '../ui/maps.ts';
 import { catChip, type Cat } from '../ui/scores.ts';
 import { rowOf } from '../ui/players.ts';
 import { parseStars, isAnyStars, starsLabel, starSlider } from '../ui/star-range.ts';
@@ -145,7 +145,8 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   const intro = t('{n} maps with Portuguese plays. Search by artist, title, difficulty or map id; every map has its own Portuguese leaderboard.',
     { n: fmt.num(total) });
   return html`
-    ${pageHead({ title: t('Maps'), intro })}
+    ${mapsHead(ctx, 'maps')}
+    <p class="muted tabs-intro">${intro}</p>
     <div class="toolbar">
       <input class="input" type="search" id="q" placeholder="${t('Artist, title, difficulty or id…')}" value="${state.q}" aria-label="${t('Search maps')}">
       <select class="select" id="sort" aria-label="${t('Sort')}">${SORTS.map(k => html`<option value="${k}" ${k === state.sort ? raw('selected') : ''}>${labels[k]}</option>`)}</select>

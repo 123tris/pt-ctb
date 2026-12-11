@@ -25,11 +25,11 @@ const CHALLENGES = {
   week: ['This week · Challenges', 'A new osu!catch map every Monday for Portugal’s players: this week’s plays and the all-time top 10.'],
   hill: ['King of the hill · Challenges', 'A pool of osu!catch maps each month, one per mod slot, in an Open and a Challenger tier. Hold a map’s best play when the month ends to keep its crown.'],
   duels: ['Duels · Challenges', 'Rated 1v1 osu!catch duels between Portuguese players, played in osu! lobbies: the ladder, the duels being played and the latest results.'],
-  dan: ['Dan course · Challenges', 'Portugal’s osu!catch Dan course: stages of maps to pass in order, each harder than the last.'],
-  targets: ['Snipe targets · Challenges', '#1s that are begging to be sniped, maps with a single Portuguese player, and maps nobody in Portugal has played yet.'],
+  dan: ['Dan course · Goals', 'Portugal’s osu!catch Dan course: stages of maps to pass in order, each harder than the last.'],
+  targets: ['Snipe targets · Goals', '#1s that are begging to be sniped, maps with a single Portuguese player, and maps nobody in Portugal has played yet.'],
   bounties: ['Bounties · Challenges', 'Prizes Portugal’s osu!catch community puts up for hard maps: full combo one, pass it first or take its #1.'],
-  community: ['Community challenges', 'Challenges Portugal’s osu!catch players set for each other: a list of maps, points for your grade on each, and prizes for the first to reach the target.'],
-  completion: ['Challenges', 'The completion goal, map of the week, king of the hill, the Dan course, snipe targets and bounties for Portugal’s osu!catch players.'],
+  community: ['Player-made · Challenges', 'Challenges Portugal’s osu!catch players set for each other: a list of maps, points for your grade on each, and prizes for the first to reach the target.'],
+  completion: ['Completion · Goals', 'Every ranked osu!catch map, and how many of them Portugal’s players have cleared between them: the goal, year by year, and the maps still to clear.'],
 };
 
 const GAMES = {

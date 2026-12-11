@@ -4,6 +4,7 @@
 import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import { M } from '../kernel/model.ts';
+import { pageHead, placeTabs } from './page.ts';
 
 /** A map tuple from the JSON ([artist, title, version, set, stars, …], M), or nothing when the export has none. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -101,3 +102,11 @@ export function mapLink(ctx: Ctx, id: number, meta: MapMeta, { showStars = true 
     </span>
   </a>`;
 }
+
+/** The heading and the tabs of the Maps place in the top bar (places.ts): the map search and the pp calculator. */
+export const mapsHead = (ctx: Ctx, current: 'maps' | 'calculator'): Safe => html`
+    ${pageHead({ title: ctx.t('Maps') })}
+    ${placeTabs([
+      { href: '/maps', label: ctx.t('Search maps'), active: current === 'maps' },
+      { href: '/calculator', label: ctx.t('pp calculator'), active: current === 'calculator' },
+    ], ctx.t('Maps'))}`;

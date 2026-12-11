@@ -176,7 +176,7 @@ test('the first view: the most played maps, as the old page drew them from maps-
   assert.equal(top.total, search.maps.rows);
   assert.deepEqual(rowIds(page), [...top.rows].sort(OLD_SORTS.players).slice(0, 50).map(r => r[0]));
   assert.match(page, new RegExp(`<p class="result-count" id="count">${ctx.fmt.num(top.total)} maps</p>`));
-  assert.ok(page.includes(`<p>${ctx.fmt.num(top.total)} maps with Portuguese plays.`));
+  assert.ok(page.includes(`<p class="muted tabs-intro">${ctx.fmt.num(top.total)} maps with Portuguese plays.`));
   assert.ok(page.includes(`<span>Page 1 of ${ctx.fmt.num(Math.ceil(top.total / 50))}</span>`));
   assert.match(page, /data-page="prev" disabled>/);
   assert.match(page, /<option value="players" selected>Most players<\/option>/);

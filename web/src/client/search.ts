@@ -35,7 +35,8 @@ type MapEntry = { m: any[] | null; c: string; s: unknown[] } | undefined;
 
 export function initSearch(ctx: Ctx): void {
   const { t } = ctx;
-  const bar = document.querySelector('.topbar-inner')!;
+  // First at the bar's right end, before the gear and You (index.html .bar-tools).
+  const bar = document.querySelector('.bar-tools')!;
   const box = document.createElement('div');
   box.className = 'search';
   box.innerHTML = `
@@ -53,7 +54,7 @@ export function initSearch(ctx: Ctx): void {
         <div class="search-all"><a href="/players">${t('Search all players')}</a><a href="/maps">${t('Search all maps')}</a></div>
       </div>
     </div>`;
-  bar.insertBefore(box, bar.querySelector('.nav-toggle'));
+  bar.prepend(box);
 
   const toggle = box.querySelector<HTMLButtonElement>('.search-toggle')!;
   const input = box.querySelector('input')!;
@@ -126,15 +127,11 @@ export function initSearch(ctx: Ctx): void {
     setActive(results.length ? 0 : -1);
   };
 
-  // On narrow screens the field lives in a row under the bar, opened by the search button.
+  // Where the bar has no room for the field it lives in a row under the bar, opened by the search button.
   const setOpen = (open: boolean) => {
     box.classList.toggle('open', open);
     toggle.setAttribute('aria-expanded', String(open));
-    if (open) {
-      document.getElementById('nav')?.classList.remove('open');
-      document.querySelector('.nav-toggle')?.setAttribute('aria-expanded', 'false');
-      input.focus();
-    }
+    if (open) input.focus();
   };
 
   const reset = () => {
@@ -153,7 +150,6 @@ export function initSearch(ctx: Ctx): void {
   };
 
   toggle.addEventListener('click', () => setOpen(!box.classList.contains('open')));
-  document.querySelector('.nav-toggle')?.addEventListener('click', () => setOpen(false));
   input.addEventListener('focus', () => { load(); loadMaps(); if (input.value.trim()) draw(); });
   // Typing also starts the maps, for a field focused before the window had focus (no focus event then).
   input.addEventListener('input', () => { loadMaps(); draw(); });

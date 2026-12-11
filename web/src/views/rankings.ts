@@ -12,7 +12,7 @@
 import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack, YearsPack } from '../gen/packs.ts';
-import { pageHead, tabs, empty, emptyFiltered, resultCount, dataTable, col, chipGroup } from '../ui/page.ts';
+import { pageHead, placeTabs, empty, emptyFiltered, resultCount, dataTable, col, chipGroup } from '../ui/page.ts';
 import { playerLink, ppText, officialPp, isInactiveOnOsu, isInactive, isLegend, legendTag, inactiveTag, statusTag, type Players } from '../ui/players.ts';
 import { regionFilter, regionName, regionParam, type Regions } from '../ui/regions.ts';
 
@@ -54,10 +54,16 @@ export const title = (ctx: Ctx, slug: Tab, region = '') => (region ? `${labels(c
 /** A tab's address: the boards that can be cut down to a region keep the one picked. */
 export const tabHref = (slug: Tab, region = ''): string => `/rankings/${slug}${region && slug in BOARD_CAT ? `?region=${region}` : ''}`;
 
-/** The page's heading and its tabs, the same on every board. */
-export const head = (ctx: Ctx, slug: Tab, region = ''): Safe => html`
+/**
+ * The heading and the tabs of the Leaderboards place (places.ts), the same on every board and on Records
+ * (views/records.ts), which is its last tab.
+ */
+export const head = (ctx: Ctx, slug: Tab | 'records', region = ''): Safe => html`
     ${pageHead({ title: ctx.t('Leaderboards') })}
-    ${tabs(SLUGS.map(s => ({ href: tabHref(s, region), label: labels(ctx)[s].label, active: s === slug })), ctx.t('Leaderboard type'))}`;
+    ${placeTabs([
+      ...SLUGS.map(s => ({ href: tabHref(s, region), label: labels(ctx)[s].label, active: s === slug })),
+      { href: '/records', label: ctx.t('Records'), active: slug === 'records' },
+    ], ctx.t('Leaderboard type'))}`;
 
 /** The current year (UTC, as the boards by year count a map's ranked date): where "By year ranked" goes. */
 export const thisYear = (ctx: Ctx): number => new Date(ctx.now() * 1000).getUTCFullYear();

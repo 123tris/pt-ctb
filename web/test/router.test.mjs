@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PAGE_MODULES, SUB_VIEWS, match, moved, pageOf, pageKey, pageObject } from '../src/pages.ts';
+import { placeOf, GOAL_TABS, CHALLENGE_TABS } from '../src/places.ts';
+import { SLUGS } from '../src/views/challenges.ts';
 import { matchPage, unmoved, PAGES } from '../../assets/js/core/routes.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -97,4 +99,33 @@ test('a few keys spelled out: ids left out, a sub-view in the query kept, compar
   // So is switching between the leaderboards, and between the Ranked board's years.
   assert.equal(pageOf('/rankings/ranked/2024'), pageOf('/rankings/ranked'));
   assert.equal(pageOf('/rankings/ranked/2024'), pageOf('/rankings/converts'));
+});
+
+test('the top bar\u2019s places: every link opens a page of its own place, and Challenges\u2019 tabs are split between two', () => {
+  const html = fs.readFileSync(path.join(repo, 'index.html'), 'utf8');
+  const nav = html.slice(html.indexOf('<nav id="nav"'), html.indexOf('</nav>'));
+  const links = [...nav.matchAll(/<a class="nav-top" href="\/([^"]*)" data-place="(\w+)"/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(links.map(([, place]) => place), ['leaderboards', 'goals', 'challenges', 'activity', 'top10', 'maps', 'games']);
+  for (const [href, place] of links) {
+    assert.ok(match(href), href);
+    assert.equal(placeOf(href), place, href);
+    assert.equal(placeOf(`/${href}`), place, `/${href}`);
+  }
+  // Every tab of /challenges is in one of the two places, and the page without a tab (Completion) is Goals.
+  assert.deepEqual([...GOAL_TABS, ...CHALLENGE_TABS].sort(), [...SLUGS].sort());
+  for (const tab of GOAL_TABS) assert.equal(placeOf(`challenges/${tab}`), 'goals', tab);
+  for (const tab of CHALLENGE_TABS) assert.equal(placeOf(`challenges/${tab}`), 'challenges', tab);
+  assert.equal(placeOf('challenges'), 'goals');
+  assert.equal(placeOf('challenges/nowhere'), 'goals');
+  // Pages under a place that aren't in the bar, and the pages in no place (the gear's menu, the home page).
+  for (const [path, place] of [['records', 'leaderboards'], ['player/1/loved', 'leaderboards'], ['compare/1/2', 'leaderboards'], ['recap/1', 'leaderboards'],
+    ['players', 'leaderboards'], ['duel/7', 'challenges'], ['challenge/new', 'challenges'], ['map/5', 'maps'], ['calculator', 'maps'], ['top10/vote', 'top10'],
+    ['games/guess', 'games'], ['', null], ['settings', null], ['shop', null], ['join', null], ['glossary', null], ['commands', null], ['admin', null], ['nope', null]]) {
+    assert.equal(placeOf(path), place, path);
+  }
+  // The gear's menu links to pages too.
+  const more = html.slice(html.indexOf('<div class="more-menu"'), html.indexOf('<div class="more-lang">'));
+  const pages = [...more.matchAll(/<a href="\/([^"]*)"/g)].map(m => m[1]);
+  assert.deepEqual(pages, ['settings', 'shop', 'join', 'glossary', 'commands']);
+  for (const page of pages) assert.ok(match(page), page);
 });

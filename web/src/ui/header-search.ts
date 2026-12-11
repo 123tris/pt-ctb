@@ -1,7 +1,7 @@
 // The top bar's search, its pure half (client/search.ts wires it up): what it finds for a text and how it draws it, as
 // assets/js/core/search.js does, with the same results in the same order. Players come from the core pack, maps from
 // the header search's own index (search-maps.json, assets/js/core/maps-search.js, whose ranking this shares), and a
-// few pages are offered by name ("dan" finds the Dan course, which lives under Challenges).
+// few pages are offered by name ("dan" finds the Dan course, which lives under Goals).
 
 import { html, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
@@ -33,14 +33,14 @@ export interface SitePage {
   words: string;
 }
 
-/** Pages the search offers above the players, so "dan" finds the Dan course even though it lives under Challenges. */
+/** Pages the search offers above the players, so "dan" finds the Dan course even though it lives under Goals. */
 export const sitePages = ({ t }: Ctx): SitePage[] => [
-  { name: t('Dan course'), href: '/challenges/dan', detail: t('Challenges · 19 stages'), words: 'dan dans course stage stages zeroth aleph shin updatedan claimdanrole curso etapa etapas' },
+  { name: t('Dan course'), href: '/challenges/dan', detail: t('Goals · 19 stages'), words: 'dan dans course stage stages zeroth aleph shin updatedan claimdanrole curso etapa etapas' },
   { name: t('Map of the week'), href: '/challenges/week', detail: t('Challenges'), words: 'week weekly challenge challenges semana semanal desafio desafios' },
   { name: t('King of the hill'), href: '/challenges/hill', detail: t('Challenges · a crown per slot each month'), words: 'king hill crown crowns koth slot slots pool monthly month cv rei colina coroa coroas mês mensal' },
-  { name: t('Snipe targets'), href: '/challenges/targets', detail: t('Challenges'), words: 'snipe snipes sniping targets vulnerable unclaimed alvos' },
+  { name: t('Snipe targets'), href: '/challenges/targets', detail: t('Goals'), words: 'snipe snipes sniping targets vulnerable unclaimed alvos' },
   { name: t('Bounties'), href: '/challenges/bounties', detail: t('Challenges · prizes for hard maps'), words: 'bounty bounties wanted prize prizes reward hunter hall fame recompensa recompensas prémio prémios procurado caçador' },
-  { name: t('Completion'), href: '/challenges/completion', detail: t('Challenges · ranked maps cleared'), words: 'completion complete cleared clear uncleared progress goal conclusão completar progresso objetivo' },
+  { name: t('Completion'), href: '/challenges/completion', detail: t('Goals · ranked maps cleared'), words: 'completion complete cleared clear uncleared progress goal conclusão completar progresso objetivo' },
   { name: t('Glossary'), href: '/glossary', detail: t('pp, FC, mods explained'), words: 'glossary help words meaning new glossário glossario ajuda palavras' },
   { name: t('Records'), href: '/records', detail: t('Biggest combos, most #1s'), words: 'records record recordes recorde' },
   { name: t('Calculator'), href: '/calculator', detail: t('How much pp is a play worth'), words: 'calculator calc pp calculadora' },

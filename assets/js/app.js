@@ -215,41 +215,32 @@ document.querySelectorAll('[data-t-html]').forEach(el => { el.innerHTML = t(el.i
 document.querySelectorAll('[data-t-label]').forEach(el => el.setAttribute('aria-label', t(el.getAttribute('aria-label'))));
 document.querySelector('meta[name="description"]')?.setAttribute('content', t('Portugal’s osu!catch community: leaderboards, player profiles, the Dan course, weekly challenges and games.'));
 
-// The EN / PT switch at the end of the nav: the current language is pressed, and the other reloads the page in it.
+// The EN / PT switch in the gear's menu: the current language is pressed, and the other reloads the page in it.
 document.querySelectorAll('[data-lang]').forEach(button => {
   button.setAttribute('aria-pressed', String(button.dataset.lang === lang));
   button.addEventListener('click', () => setLang(button.dataset.lang));
 });
 
-// ---- Navigation menus ------------------------------------------------------------------------------------
+// ---- The top bar ------------------------------------------------------------------------------------------
 
-const nav = document.getElementById('nav');
-const toggle = document.querySelector('.nav-toggle');
+// index.html's bar is the new client's (web/src/app.ts): the places, and the menu behind the gear. Here the places
+// are marked by their data-section (markNav), so Goals is never the current one, and the gear's menu opens and closes.
+const more = document.querySelector('.more');
+const setMore = open => {
+  more.querySelector('.more-menu').hidden = !open;
+  more.querySelector('.more-btn').setAttribute('aria-expanded', String(open));
+};
 
 function closeMenus() {
-  nav.classList.remove('open');
-  toggle.setAttribute('aria-expanded', 'false');
+  setMore(false);
 }
 
-toggle.addEventListener('click', () => {
-  const open = !nav.classList.contains('open');
-  nav.classList.toggle('open', open);
-  toggle.setAttribute('aria-expanded', String(open));
+more.addEventListener('click', e => {
+  if (e.target.closest('.more-btn')) setMore(more.querySelector('.more-menu').hidden);
+  else if (e.target.closest('a')) setMore(false);
 });
-
-// A category's menu opens on hover or keyboard focus (site.css). After a pick from it, or Escape, it stays shut until
-// the pointer or focus leaves the category, so it doesn't hang over the page that just opened.
-document.querySelectorAll('.nav-cat').forEach(cat => {
-  cat.addEventListener('click', e => { if (e.target.closest('.nav-menu a')) cat.classList.add('shut'); });
-  cat.addEventListener('mouseleave', () => cat.classList.remove('shut'));
-  cat.addEventListener('focusout', e => { if (!cat.contains(e.relatedTarget)) cat.classList.remove('shut'); });
-});
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  const cat = document.activeElement?.closest('.nav-cat');
-  if (cat && !nav.classList.contains('open')) { cat.classList.add('shut'); cat.querySelector('.nav-top').focus(); }
-  else if (nav.classList.contains('open') && nav.contains(document.activeElement)) { closeMenus(); toggle.focus(); }
-});
+document.addEventListener('click', e => { if (!more.contains(e.target)) setMore(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') setMore(false); });
 
 // "Skip to content" focuses the page rather than following #content, which would put a hash in the address.
 document.querySelector('.skip')?.addEventListener('click', e => { e.preventDefault(); root.focus(); });

@@ -1,5 +1,5 @@
-// The app: the router and what's around every page (the top bar's menus, search and You menu, the language switch, the
-// footer), as assets/js/app.js has it. Path router: /player/123?tab=x → entries/player.ts. index.html is the only
+// The app: the router and what's around every page (the top bar's places, search, gear menu and You menu, the language
+// switch, the footer), as assets/js/app.js has it. Path router: /player/123?tab=x → entries/player.ts. index.html is the only
 // document: Cloudflare Pages answers every page address with it (functions/[[path]].js, which also writes the page's
 // link preview and its data's addresses into it), and links between pages are followed here, without a reload. Old
 // #/player/123 links still work: they're turned into the path on load.
@@ -10,9 +10,10 @@
 import { html } from './kernel/html.ts';
 import type { Ctx } from './kernel/ctx.ts';
 import { PAGE_MODULES, match, moved as unmoved, pageKey, pageObject, pageOf, type Found, type Query } from './pages.ts';
+import { placeOf } from './places.ts';
 import { drawn, oldPage, type RouterPage } from './client/page.ts';
 import {
-  CONFIG, lang, htmlLang, setLang, store, clientCtx, here, go, setTitle, enhanceTables, openSearch, startTips, checkOldUi,
+  CONFIG, lang, htmlLang, setLang, store, clientCtx, go, setTitle, enhanceTables, openSearch, startTips, checkOldUi,
   startTracking, trackView, trackError, startFun, startPreviews, initSearch, initYou, readSignIn, initConsent, moved,
   NotFound, loading, notFoundQuips, pick,
 } from './client/shell.ts';
@@ -51,7 +52,7 @@ root.addEventListener = ((type: string, listener: EventListenerOrEventListenerOb
   if (listener) addRootListener(type, listener, { ...opts, signal: opts.signal ?? pageListeners.signal });
 }) as typeof root.addEventListener;
 const nav = document.getElementById('nav')!;
-const toggle = document.querySelector<HTMLElement>('.nav-toggle')!;
+const more = document.querySelector<HTMLElement>('.more')!;
 let ctx: Ctx;
 let current = 0;
 let lastPath: string | null = null;
@@ -74,8 +75,10 @@ async function route({ newPage = false, newView = false } = {}): Promise<void> {
   }
   const query: Query = Object.fromEntries(new URLSearchParams(search));
   const section = path.split('/')[0];
+  // A tab picked from a place's strip while it's stuck under the bar: the new tab opens at its top (settleTabs).
+  const fromStrip = newView && Boolean(document.activeElement?.closest('.tabs-place'));
 
-  markNav(section);
+  markNav(path);
   closeMenus();
 
   const found: Found | null = match(path);
@@ -98,6 +101,7 @@ async function route({ newPage = false, newView = false } = {}): Promise<void> {
     drawn.by = 'new';
     await page(root, { params: found.params, query, isCurrent: () => ticket === current });
     checkOldUi();
+    if (ticket === current) settleTabs(fromStrip);
     if (ticket === current && newPage) focusHeading();
     // A page that redrew itself whole took the picked tab (and its focus) with it: back to the new one.
     if (ticket === current && focused && !root.contains(document.activeElement)) root.querySelector<HTMLElement>('.tabs [aria-current="page"]')?.focus({ preventScroll: true });
@@ -148,29 +152,60 @@ function showError(title: string, text: string, { newPage = false, players = fal
 }
 
 /**
- * Marks the current category in the main nav (class and aria-current on its name) and, in its menu, the page that's
- * open: the link matching the whole address, or else the one matching its path (/activity for /activity?kind=x).
+ * Marks the current place in the top bar (class and aria-current on its name; places.ts says which place a path is
+ * in) and brings it into view where the places are a row that scrolls sideways (phones). In the gear's menu, the page
+ * that's open.
  */
-function markNav(section: string): void {
-  document.querySelectorAll<HTMLElement>('.nav-top').forEach(a => {
-    // Strictly true/false: classList.toggle(name, undefined) flips the class instead of removing it.
-    const on = Boolean(section && a.dataset.section?.split(' ').includes(section));
+function markNav(path: string): void {
+  const place = placeOf(path);
+  nav.querySelectorAll<HTMLElement>('.nav-top').forEach(a => {
+    const on = a.dataset.place === place;
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
+    if (on) centre(nav, a);
   });
-  const address = here();
-  const path = location.pathname;
-  document.querySelectorAll('.nav-menu').forEach(menu => {
-    const links = [...menu.querySelectorAll('a')];
-    const now = links.find(a => a.getAttribute('href') === address) ?? links.find(a => a.getAttribute('href') === path);
-    links.forEach(a => a.classList.toggle('current', a === now));
+  more.querySelectorAll('a').forEach(a => {
+    const on = a.getAttribute('href') === `/${path}`;
+    a.classList.toggle('current', on);
+    if (on) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   });
 }
 
+/** Scrolls a row that scrolls sideways so `item` is in its middle; nothing moves in a row that fits. */
+function centre(strip: HTMLElement, item: HTMLElement): void {
+  const box = strip.getBoundingClientRect(), at = item.getBoundingClientRect();
+  strip.scrollLeft += at.left - box.left - (strip.clientWidth - at.width) / 2;
+}
+
+/**
+ * A place's tab strip (ui/page.ts placeTabs) after its page has drawn: the current tab is brought into view where
+ * the strip scrolls sideways, and after a pick from a strip that was stuck under the bar (`fromStrip`) the page moves
+ * up to where the strip starts, so the new tab is read from its top and not from the old one's depth.
+ */
+let settled: Element | null = null;
+function settleTabs(fromStrip = false): void {
+  const strip = root.querySelector<HTMLElement>('.tabs-place');
+  if (!strip || (strip === settled && !fromStrip)) return;
+  settled = strip;
+  const on = strip.querySelector<HTMLElement>('[aria-current="page"]');
+  if (on) centre(strip, on);
+  if (!fromStrip) return;
+  // Where the strip sits when it isn't stuck: under what comes before it.
+  const before = strip.previousElementSibling as HTMLElement | null;
+  const top = before ? before.getBoundingClientRect().bottom + parseFloat(getComputedStyle(before).marginBottom) : strip.getBoundingClientRect().top;
+  const stuck = parseFloat(getComputedStyle(strip).top) || 0;
+  if (top < stuck) window.scrollBy({ top: top - stuck, behavior: 'instant' });
+}
+
+function setMore(open: boolean): void {
+  more.querySelector<HTMLElement>('.more-menu')!.hidden = !open;
+  more.querySelector('.more-btn')!.setAttribute('aria-expanded', String(open));
+}
+
 function closeMenus(): void {
-  nav.classList.remove('open');
-  toggle.setAttribute('aria-expanded', 'false');
+  setMore(false);
 }
 
 // An old #/player/123 address (a link from before the site had paths, or one still written that way) becomes the path.
@@ -180,7 +215,7 @@ function fromHash(): boolean {
   return true;
 }
 
-/** index.html is written in English; this puts its text, the nav and the footer, in the visitor's language. */
+/** index.html is written in English; this puts its text, the top bar and the footer, in the visitor's language. */
 function translatePage({ t }: Ctx): void {
   // data-t marks an element whose text to translate, data-t-html one whose markup (ours, so trusted) to translate, and
   // data-t-label one whose aria-label to translate.
@@ -189,34 +224,35 @@ function translatePage({ t }: Ctx): void {
   document.querySelectorAll('[data-t-label]').forEach(el => el.setAttribute('aria-label', t(el.getAttribute('aria-label')!)));
   document.querySelector('meta[name="description"]')?.setAttribute('content', t('Portugal’s osu!catch community: leaderboards, player profiles, the Dan course, weekly challenges and games.'));
 
-  // The EN / PT switch at the end of the nav: the current language is pressed, and the other reloads the page in it.
+  // The EN / PT switch in the gear's menu: the current language is pressed, and the other reloads the page in it.
   document.querySelectorAll<HTMLElement>('[data-lang]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.lang === lang));
     button.addEventListener('click', () => setLang(button.dataset.lang!));
   });
 }
 
-/** The nav's menus: the mobile toggle, a category's menu on hover or focus, Escape, and the skip link. */
+/** The top bar: the gear's menu, where the bar ends for what sticks under it, and the skip link. */
 function wireNav(): void {
-  toggle.addEventListener('click', () => {
-    const open = !nav.classList.contains('open');
-    nav.classList.toggle('open', open);
-    toggle.setAttribute('aria-expanded', String(open));
+  // The gear's menu is a disclosure, like You's: it opens on a click, and closes on a pick, on Escape, on a click
+  // outside it and when focus leaves it.
+  const button = more.querySelector<HTMLElement>('.more-btn')!;
+  more.addEventListener('click', e => {
+    const target = e.target as Element;
+    if (target.closest('.more-btn')) setMore(Boolean(more.querySelector<HTMLElement>('.more-menu')!.hidden));
+    else if (target.closest('a, .more-signin')) setMore(false);
   });
+  more.addEventListener('keydown', e => { if (e.key === 'Escape' && button.getAttribute('aria-expanded') === 'true') { setMore(false); button.focus(); } });
+  more.addEventListener('focusout', e => { if (e.relatedTarget && !more.contains(e.relatedTarget as Node)) setMore(false); });
+  document.addEventListener('click', e => { if (!more.contains(e.target as Node)) setMore(false); });
 
-  // A category's menu opens on hover or keyboard focus (site.css). After a pick from it, or Escape, it stays shut until
-  // the pointer or focus leaves the category, so it doesn't hang over the page that just opened.
-  document.querySelectorAll('.nav-cat').forEach(cat => {
-    cat.addEventListener('click', e => { if ((e.target as Element).closest('.nav-menu a')) cat.classList.add('shut'); });
-    cat.addEventListener('mouseleave', () => cat.classList.remove('shut'));
-    cat.addEventListener('focusout', e => { if (!cat.contains((e as FocusEvent).relatedTarget as Node | null)) cat.classList.remove('shut'); });
-  });
-  document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape') return;
-    const cat = document.activeElement?.closest('.nav-cat');
-    if (cat && !nav.classList.contains('open')) { cat.classList.add('shut'); cat.querySelector<HTMLElement>('.nav-top')!.focus(); }
-    else if (nav.classList.contains('open') && nav.contains(document.activeElement)) { closeMenus(); toggle.focus(); }
-  });
+  // Where the bar ends, for a place's tab strip to stick under (site.css .tabs-place): the whole bar, or on phones
+  // the row of places alone, the brand's row having scrolled away.
+  const bar = document.querySelector<HTMLElement>('.topbar')!;
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--bar-stuck', `${bar.offsetHeight + (parseFloat(getComputedStyle(bar).top) || 0)}px`);
+    const on = nav.querySelector<HTMLElement>('.active');
+    if (on) centre(nav, on);
+  }).observe(bar);
 
   // "Skip to content" focuses the page rather than following #content, which would put a hash in the address.
   document.querySelector('.skip')?.addEventListener('click', e => { e.preventDefault(); root.focus(); });
@@ -242,7 +278,9 @@ function wireLinks(): void {
   // Scroll to the top on a new page, but not when only the query changes (e.g. a filter on the same page).
   window.addEventListener('routechange', () => {
     const path = location.pathname;
-    const newPage = path !== lastPath && pageOf(path) !== pageOf(lastPath);
+    // A sub-view in another place of the top bar is another page too (places.ts: Goals' tabs and Challenges' are one
+    // route): the bar's "Challenges" from Completion opens at the top, like any page.
+    const newPage = path !== lastPath && (pageOf(path) !== pageOf(lastPath) || placeOf(path) !== placeOf(lastPath ?? ''));
     const newView = path !== lastPath && !newPage;
     if (newPage) window.scrollTo({ top: 0, behavior: 'instant' });
     lastPath = path;
@@ -287,8 +325,9 @@ clientCtx().then(c => {
   lastPath = location.pathname;
   startTracking();
   route();
-  // Tables are drawn by many pages, some after the fact (paging, filters): label each one as it appears.
-  new MutationObserver(() => enhanceTables(root)).observe(root, { childList: true, subtree: true });
+  // Tables are drawn by many pages, some after the fact (paging, filters): label each one as it appears. A page that
+  // draws itself again draws its tab strip again too.
+  new MutationObserver(() => { enhanceTables(root); settleTabs(); }).observe(root, { childList: true, subtree: true });
   startFun(ctx);
   initSearch(ctx);
   initYou(ctx, signedIn);

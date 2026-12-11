@@ -51,52 +51,43 @@ if (!globalThis.ptctbApp) import('./assets/js/moved.js').then(() => import('./as
       <img src="assets/img/logo.svg" alt="" width="32" height="32">
       <span>PT Catch</span>
     </a>
-    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Open menu" data-t-label>
-      <span></span><span></span><span></span>
-    </button>
+    <!-- The places (web/src/places.ts): each name opens the page people use most there, and a place with more pages
+         shows them as tabs under the page's title. On phones this is a row of its own, which scrolls sideways. -->
     <nav id="nav" class="nav" aria-label="Main">
-      <!-- Categories, as on osu.ppy.sh: the name opens the page people use most; hovering (or tabbing in) shows the rest.
-           A category whose page already lists all its sub-pages (tabs or cards) has no menu. -->
-      <div class="nav-cat">
-        <a class="nav-top" href="/rankings" data-section="rankings players player recap compare" data-t>Leaderboards</a>
-      </div>
-      <div class="nav-cat">
-        <a class="nav-top" href="/maps" data-section="maps map calculator" data-t>Maps</a>
-        <div class="nav-menu">
-          <a href="/maps" data-t>Search maps</a>
-          <a href="/calculator" data-t>pp calculator</a>
-        </div>
-      </div>
-      <div class="nav-cat">
-        <a class="nav-top" href="/challenges" data-section="challenges duel" data-t>Challenges</a>
-      </div>
-      <div class="nav-cat">
-        <a class="nav-top" href="/activity" data-section="activity records shop top10" data-t>Community</a>
-        <div class="nav-menu">
-          <a href="/activity" data-t>Activity</a>
-          <a href="/top10" data-t>Top 10</a>
-          <a href="/records" data-t>Records</a>
+      <a class="nav-top" href="/rankings" data-place="leaderboards" data-section="rankings records players player recap compare" data-t>Leaderboards</a>
+      <a class="nav-top" href="/challenges/completion" data-place="goals" data-t>Goals</a>
+      <a class="nav-top" href="/challenges/week" data-place="challenges" data-section="challenges duel challenge" data-t>Challenges</a>
+      <a class="nav-top" href="/activity" data-place="activity" data-section="activity" data-t>Activity</a>
+      <a class="nav-top" href="/top10" data-place="top10" data-section="top10" data-t>Top 10</a>
+      <a class="nav-top" href="/maps" data-place="maps" data-section="maps map calculator" data-t>Maps</a>
+      <a class="nav-top" href="/games" data-place="games" data-section="games" data-t>Games</a>
+    </nav>
+    <!-- The bar's right end: the search (client/search.ts puts it first), the menu behind the gear, and You
+         (client/you.ts: the avatar of whoever is signed in, or "Sign in"). -->
+    <div class="bar-tools">
+      <div class="more">
+        <button class="more-btn" type="button" aria-expanded="false" aria-controls="more-menu" aria-label="Settings, help and language" data-t-label>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+        </button>
+        <div class="more-menu" id="more-menu" hidden>
+          <!-- Phones have no room for "Sign in" in the bar: it's here instead, while nobody is signed in (client/you.ts). -->
+          <button class="more-signin" type="button" data-signin hidden data-t>Sign in with osu!</button>
+          <a href="/settings" data-t>Settings</a>
           <a href="/shop" data-t>Shop</a>
-        </div>
-      </div>
-      <div class="nav-cat">
-        <a class="nav-top" href="/games" data-section="games" data-t>Games</a>
-      </div>
-      <div class="nav-cat">
-        <a class="nav-top" href="/join" data-section="join glossary commands settings" data-t>Help</a>
-        <div class="nav-menu">
           <a href="/join" data-t>How to join</a>
           <a href="/glossary" data-t>Glossary</a>
           <a href="/commands" data-t>Bot commands</a>
-          <a href="/settings" data-t>Settings</a>
+          <!-- The site's language (app.ts): each button names its language in that language. -->
+          <div class="more-lang">
+            <span data-t>Language</span>
+            <div class="lang" role="group" aria-label="Language" data-t-label>
+              <button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="false">EN</button>
+              <button type="button" data-lang="pt" lang="pt-PT" aria-label="Português" aria-pressed="false">PT</button>
+            </div>
+          </div>
         </div>
       </div>
-      <!-- The site's language (app.js): each button names its language in that language. -->
-      <div class="lang" role="group" aria-label="Language" data-t-label>
-        <button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="false">EN</button>
-        <button type="button" data-lang="pt" lang="pt-PT" aria-label="Português" aria-pressed="false">PT</button>
-      </div>
-    </nav>
+    </div>
   </div>
 </header>
 <main id="content" class="page" tabindex="-1">

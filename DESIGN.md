@@ -17,7 +17,7 @@ the Top 10 does (`web/src/ui/top10-style.ts`), but they are the same system: the
 (§9, "Use the piece that exists"), and the same check.
 
 **Already decided by the user.** The guide builds on these and never overrides them:
-- English, with European Portuguese (pt-PT) as the visitor's choice (EN / PT at the end of the nav).
+- English, with European Portuguese (pt-PT) as the visitor's choice (EN / PT in the menu behind the top bar's gear).
 - Dark, flat and sleek, with small radii.
 - The Rosa accent (`--accent: #ff6b89`), with one job per colour.
 - The Dan ladder glyphs are the mark, with faint gold for the named stages.
@@ -225,11 +225,13 @@ They are tokens in `:root`, and every padding, margin and gap uses them.
 - **Column:** `--page` is 1180px, centred, with 16px gutters. Only the azulejo tiles sit outside it, kept 140px clear
   of the text.
 - **Grids:** reuse `.grid-2/3/4` (2 columns under 900px, 1 under 620px) and `.grid-auto` before writing a new one.
-- **Breakpoints:** 480 (small phone), 600 (tables fold, `.col-opt` hides), 760 (layouts stack) and 940 (the nav
-  becomes a menu). Don't add others. Written the other way, a breakpoint is `min-width` one pixel above it (761px).
-  The top bar has three of its own, where its contents stop fitting (420, 1060, 1180); nothing else uses them.
-- **No sideways page scroll on phones.** Only `.table-wrap` and the `.diffs` strip may scroll sideways, and never both
-  ways at once.
+- **Breakpoints:** 480 (small phone), 600 (tables fold, `.col-opt` hides), 760 (layouts stack) and 940 (the top
+  bar's places move to a row of their own). Don't add others. Written the other way, a breakpoint is `min-width` one
+  pixel above it (761px). The top bar has two of its own, where its contents stop fitting (1060, 1180); nothing else
+  uses them.
+- **No sideways page scroll on phones.** Only `.table-wrap`, the `.diffs` strip, the top bar's row of places and a
+  place's tab strip (`.tabs-place`) may scroll sideways, and never both ways at once. A row that scrolls sideways
+  brings its current item into view.
 - **No box inside a box.**
 
 ---
@@ -316,8 +318,8 @@ Foundations has no motion page, but its guidance is consistent: motion confirms 
 | Kind | Duration | Examples |
 |---|---|---|
 | State change (colour, border, fill) | 120ms, `ease` | Buttons, chips, `.card-link`, inputs |
-| Small movement (4px or less); a menu opening | 120–200ms | `.nav-menu`, `.peek-pop` |
-| Hover intent before a menu opens | 80–100ms delay | `.nav-cat`, `.peek` |
+| Small movement (4px or less); a menu opening | 120–200ms | `.peek-pop` |
+| Hover intent before a menu opens | 80–100ms delay | `.peek` |
 | Transient message | 6s (the `toast()` default), then fade | Toasts |
 
 **Rules:**
@@ -432,14 +434,37 @@ draws it; a new class may add layout, never a second look for the same thing.
 - The `.count` is a number, or a short live figure where the views are challenges: Challenges shows "5d left", "29d
   left" (King of the hill's month), "10th Dan", "30" (#1s up for grabs), "5" (open bounties) and "79.3%", so each tab
   says where it stands before you open it.
-- One or two words, at most about six tabs, and no heading repeating the tab name.
+- One or two words, at most about seven tabs, and no heading repeating the tab name.
 - Tabs are spaced by a gap, not padding, so a strip that wraps on a phone starts every line at the left edge.
 - If the views need comparing side by side, use columns instead.
+- **A place's pages are tabs** (`placeTabs()`, `.tabs-place`). The top bar names seven places and has no menus
+  (below); a place with more than one page shows them as tabs under the page's H1, which is the place's name:
+  Leaderboards (the boards and Records), Goals (Completion, Snipe targets, Dan course), Challenges (This week, King of
+  the hill, Duels, Bounties, Player-made) and Maps (Search maps, pp calculator). This strip stays under the top bar
+  once the page scrolls past it, solid like the bar; on phones it is one row that scrolls sideways. A pick from a
+  stuck strip opens the new tab at its top. Other tab strips (a profile's lists, a comparison's sections) stay where
+  they are.
 
-### Menus (`.nav-menu`, `.you-menu`, `.peek-pop`, `.search-pop`)
+### Top bar (`.topbar`)
+
+- **One row:** the brand, the places, then the search, the gear and You. No dropdowns on the places: each name is a
+  link to the page people use most there (`web/src/places.ts` has the list, and which place every page is in).
+- **The places** are Leaderboards, Goals, Challenges, Activity, Top 10, Maps and Games. Goals holds what a player
+  works towards over months; Challenges only what runs on a clock or between players. The grouping follows the usage
+  counts (Completion is in over half of all sessions), so move a page only with counts that say so.
+- **The gear** (`.more`) holds what isn't a place: Settings, Shop, How to join, Glossary, Bot commands and the
+  language. It's a menu like You's (below), and it names the page that's open.
+- **Search** is a field in the bar where it fits (English, above 1180px) and a button that opens it in a row under the
+  bar everywhere else. The field narrows before anything is pushed out of the bar.
+- **You** is the avatar and its menu at every width. "Sign in" sits in its place while nobody is signed in, and moves
+  into the gear's menu below 1060px.
+- **Phones (940px and below):** two rows. The brand's row scrolls away with the page; the places stay, in a row of
+  their own that scrolls sideways.
+
+### Menus (`.more-menu`, `.you-menu`, `.peek-pop`, `.search-pop`)
 
 - **Position:** attached to the thing that opened it, never covering it.
-- **Opening:** on click or tap (desktop nav: after a short hover pause).
+- **Opening:** on click or tap.
 - **Closing:** on Escape, a click outside, losing focus, or a choice.
 - **Structure:** one level, no sub-menus. Hover is `--surface-2`; the current item is the accent.
 
