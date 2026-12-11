@@ -1,6 +1,7 @@
 // The Challenges page (/challenges/:tab?), as assets/js/pages/challenges.js draws it: tabs with their own addresses
 // (week, hill, duels, dan, targets, bounties, community, completion), each with where that challenge stands right now
-// in the tab strip. Community (the challenges players make for each other, views/community.ts) is this client's only:
+// in the tab strip. The one route is two places in the top bar (places.ts): Goals (completion, targets, dan) and
+// Challenges (the rest), and a tab's page is headed by its place and shows its place's tabs only. Community (the challenges players make for each other, views/community.ts) is this client's only:
 // it comes from the site's endpoints, not the export, and is read only on its own tab. "Dan" keeps the community's own word. The week, the month's King of the hill and the bounties are what's on
 // now: a map in more than one of them carries the others' chips (ui/challenge-chips.ts), here and on its map page.
 //
@@ -13,7 +14,8 @@ import { html, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { M, S } from '../kernel/model.ts';
-import { empty, pageHead, tabs } from '../ui/page.ts';
+import { empty, pageHead, placeTabs } from '../ui/page.ts';
+import { GOAL_TABS } from '../places.ts';
 import { playerLinkId, ppText, type Players } from '../ui/players.ts';
 import { bannerArt, mapLink, mapText, osuMap, previewButton, starsBadge, type MapMeta } from '../ui/maps.ts';
 import { catChip, posBadge, scoreStats, scoreWhen, type Cat, type Play } from '../ui/scores.ts';
@@ -33,6 +35,14 @@ export type Slug = 'week' | 'hill' | 'duels' | 'dan' | 'targets' | 'bounties' | 
 export const SLUGS: readonly Slug[] = ['week', 'hill', 'duels', 'dan', 'targets', 'bounties', 'community', 'completion'];
 /** The tab /challenges shows, and any tab the page doesn't have. Always shown. */
 export const DEFAULT_TAB: Slug = 'completion';
+/** The place a tab is in, and the tabs beside it (places.ts): the long-term goals, or what's on now. */
+export const groupOf = (tab: Slug): 'goals' | 'challenges' => (GOAL_TABS.includes(tab) ? 'goals' : 'challenges');
+/** A place's tabs in the order they're shown: Goals as places.ts lists them, Challenges as SLUGS does. */
+const inGroup = (tab: Slug, shown: readonly Slug[]): Slug[] => (groupOf(tab) === 'goals'
+  ? GOAL_TABS.filter((slug): slug is Slug => shown.includes(slug as Slug))
+  : shown.filter(slug => groupOf(slug) === 'challenges'));
+const groupName = ({ t }: Ctx, tab: Slug): string => (groupOf(tab) === 'goals' ? t('Goals') : t('Challenges'));
+
 /** The tab an address asks for, as far as its data goes: a tab the page has, or the default. */
 export const askedTab = (tab: string | undefined): Slug => SLUGS.find(slug => slug === tab) ?? DEFAULT_TAB;
 
@@ -110,7 +120,7 @@ export function readState(data: Data, params: Record<string, string | undefined>
 }
 
 const labels = ({ t }: Ctx): Record<Slug, string> => ({
-  week: t('This week'), hill: t('King of the hill'), duels: t('Duels'), dan: t('Dan course'), targets: t('Snipe targets'), bounties: t('Bounties'), community: t('Community'), completion: t('Completion'),
+  week: t('This week'), hill: t('King of the hill'), duels: t('Duels'), dan: t('Dan course'), targets: t('Snipe targets'), bounties: t('Bounties'), community: t('Player-made'), completion: t('Completion'),
 });
 
 /** The line under the tab strip: what the tab is. */
@@ -128,8 +138,8 @@ function intro(ctx: Ctx, slug: Slug): Value {
   }
 }
 
-export const title = (ctx: Ctx, state: State): string =>
-  (state.tab === DEFAULT_TAB ? ctx.t('Challenges') : `${labels(ctx)[state.tab]} · ${ctx.t('Challenges')}`);
+/** The page's title: the tab and its place ("Completion · Goals", "This week · Challenges"). */
+export const title = (ctx: Ctx, state: State): string => `${labels(ctx)[state.tab]} · ${groupName(ctx, state.tab)}`;
 
 /** What's on now, for the chips: the map of the week, the hill's month (meta.json) and the open bounties. */
 export const running = (ctx: Ctx, data: Data): Running =>
@@ -281,14 +291,14 @@ export const bountiesData = (ctx: Ctx, data: Data, now = running(ctx, data)): bo
 });
 
 export function render(ctx: Ctx, data: Data, state: State): Safe {
-  const { t } = ctx;
+  const place = groupName(ctx, state.tab);
   const names = labels(ctx);
   const counts = figures(ctx, data);
   return html`
-    ${pageHead({ title: t('Challenges') })}
-    ${tabs(state.shown.map(slug => ({
+    ${pageHead({ title: place })}
+    ${placeTabs(inGroup(state.tab, state.shown).map(slug => ({
       href: `/challenges/${slug}`, label: slug === 'duels' ? html`${names[slug]} ${experimentalTag(ctx)}` : names[slug], count: counts[slug], active: slug === state.tab,
-    })), t('Challenges'))}
+    })), place)}
     <p class="muted tabs-intro">${intro(ctx, state.tab)}</p>
     <div id="panel">${panel(ctx, data, state, running(ctx, data))}</div>
   `;

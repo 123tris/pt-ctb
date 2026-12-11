@@ -30,7 +30,7 @@ body::after {
 ::selection { background: var(--accent); color: var(--accent-ink); }
 
 /* Menus float over the page, so they get the one shadow (site.css --shadow-float). Nothing is translucent. */
-.nav-menu { box-shadow: var(--shadow-float); }
+.more-menu { box-shadow: var(--shadow-float); }
 
 /* ---- The logo's name --------------------------------------------------------------------------------------- */
 

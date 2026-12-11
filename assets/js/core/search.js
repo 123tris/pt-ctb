@@ -87,7 +87,7 @@ export function initSearch() {
         <div class="search-all"><a href="/players">${t('Search all players')}</a><a href="/maps">${t('Search all maps')}</a></div>
       </div>
     </div>`;
-  bar.insertBefore(box, bar.querySelector('.nav-toggle'));
+  document.querySelector('.bar-tools').prepend(box);
 
   const toggle = box.querySelector('.search-toggle');
   const input = box.querySelector('input');

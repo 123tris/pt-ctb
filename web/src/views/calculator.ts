@@ -7,7 +7,7 @@ import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { M, MOD, catchPp, adjustedAr } from '../kernel/model.ts';
 import { CALC_PRESETS } from '../../../assets/js/core/presets.js';
-import { mapLink, type MapMeta } from '../ui/maps.ts';
+import { mapLink, mapsHead, type MapMeta } from '../ui/maps.ts';
 import { ppText, rowOf } from '../ui/players.ts';
 import { playerPicker } from '../ui/pickers.ts';
 
@@ -59,10 +59,8 @@ export function render(ctx: Ctx, { core, mapId, meta }: Data): Safe {
   const first = results(ctx, start);
   const me = ctx.me === null ? -1 : rowOf(core.players, ctx.me);
   return html`
-    <header class="page-head">
-      <h1>${t('Calculator')}</h1>
-      <p>${t('The current osu!catch pp formula (the same one the bot uses) and a "what if I set this play?" simulator. Do the maths before the next rework.')}</p>
-    </header>
+    ${mapsHead(ctx, 'calculator')}
+    <p class="muted tabs-intro">${t('The current osu!catch pp formula (the same one the bot uses) and a "what if I set this play?" simulator. Do the maths before the next rework.')}</p>
 
     <section class="grid grid-2">
       <div class="card">

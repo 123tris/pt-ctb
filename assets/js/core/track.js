@@ -156,7 +156,7 @@ function areaOf(el) {
   if (!(el instanceof Element)) return '';
   if (el.closest('.search')) return 'search';
   if (el.closest('.you')) return 'you-menu';
-  if (el.closest('.nav-menu')) return 'nav-menu';
+  if (el.closest('.more')) return 'more-menu';
   if (el.closest('.nav, .brand')) return 'nav';
   if (el.closest('.footer')) return 'footer';
   if (el.closest('#content')) return 'page';
@@ -357,7 +357,7 @@ export function startTracking() {
       return;
     }
     const button = t?.closest('button, [role="button"], summary, input[type="checkbox"], input[type="radio"]');
-    if (button && !button.closest('.search, .nav, .nav-toggle')) track('click', page, buttonLabel(button));
+    if (button && !button.closest('.search, .nav, .more')) track('click', page, buttonLabel(button));
   }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Enter') note(e); }, true);
   // The first time a visitor types into or changes a control on a page counts as "used it" (once per page view).
