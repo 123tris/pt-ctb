@@ -80,7 +80,7 @@ async function visit(t, m, env) {
   env.fire('document', 'click', { target: new FakeElement({ matches: ['button'], attrs: { 'data-track': 'more badges' }, text: '+3 more', ...inPage }) });
   env.fire('document', 'click', { target: new FakeElement({ matches: ['a[href]'], href: 'https://osu.ppy.sh/beatmapsets/1#fruits/2', ...inPage }) });
   env.fire('document', 'click', { target: new FakeElement({ matches: ['a[href]'], href: `${ORIGIN}/map/5`, ...inPage }) });
-  env.fire('document', 'click', { target: new FakeElement({ matches: ['button'], text: 'Open menu', within: ['.nav-toggle'] }) });
+  env.fire('document', 'click', { target: new FakeElement({ matches: ['button'], text: 'Settings, help and language', within: ['.more'] }) });
   env.fire('document', 'input', { target: new FakeElement({ attrs: { 'aria-label': 'Search plays' }, ...inPage }) });
   env.fire('document', 'change', { target: new FakeElement({ attrs: { name: 'sort' }, ...inPage }) });
   for (const [key, value] of [['ppchart', true], ['osuSession', null], ['guess-best', 12], ['consent', 'yes'], ['dense', false]]) {
@@ -98,7 +98,7 @@ async function visit(t, m, env) {
   m.track('game', 'guess', 'finished', '', 12.6);
   m.track('egg', 'konami');
   env.now += 4321;
-  env.fire('document', 'keydown', { key: 'Enter', target: new FakeElement({ within: ['.nav-menu'] }) });
+  env.fire('document', 'keydown', { key: 'Enter', target: new FakeElement({ within: ['.more'] }) });
   m.trackView('rankings/converts', { ms: 50.4 });
   env.fire('document', 'click', { target: new FakeElement({ matches: ['button'], text: 'Sign in', within: ['.you'] }) });
   env.now += 2000;
@@ -167,7 +167,7 @@ test('the same visit sends the same batches as the old module, and opting out fo
   assert.equal(now.posts.length, 3);
   assert.equal(now.posts[1].body.f, undefined);
   assert.ok(events.some(e => e[0] === 'view' && e[1] === 'player' && e[2] === 'direct' && e[3] === 'discord.com'));
-  assert.ok(events.some(e => e[0] === 'view' && e[1] === 'rankings/converts' && e[2] === 'nav-menu'));
+  assert.ok(events.some(e => e[0] === 'view' && e[1] === 'rankings/converts' && e[2] === 'more-menu'));
   assert.ok(events.some(e => e[0] === 'dwell' && e[1] === 'player' && e[4] === 4321));
   assert.deepEqual(now.posts.at(-1).body, { forget: 'ID' });
 });

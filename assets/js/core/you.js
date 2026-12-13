@@ -76,7 +76,7 @@ export function initYou() {
   box.className = 'you';
   box.hidden = true;
   // First in the nav: last in the bar on wide screens, and the first group of the open menu on phones (site.css).
-  document.getElementById('nav').prepend(box);
+  document.querySelector('.bar-tools').append(box);
 
   const setMenu = open => {
     const menu = box.querySelector('.you-menu');

@@ -23,9 +23,15 @@ export interface Tab {
  * A strip of links between sibling pages (real addresses, so not an ARIA tablist); `label` names the landmark. A hidden
  * comma keeps a tab's count apart from its name when read out ("Snipe targets, 30", not "Snipe targets30").
  */
-export const tabs = (items: Tab[], label: string): Safe => html`<nav class="tabs" aria-label="${label}">${items.map(tab =>
+export const tabs = (items: Tab[], label: string, cls = ''): Safe => html`<nav class="tabs${cls ? ` ${cls}` : ''}" aria-label="${label}">${items.map(tab =>
   html`<a href="${tab.href}" class="${tab.active ? 'active' : ''}" ${tab.active ? raw('aria-current="page"') : ''}>${tab.label}${tab.count !== undefined
     ? html`<span class="count"><span class="sr-only">, </span>${tab.count}</span>` : ''}</a>`)}</nav>`;
+
+/**
+ * The pages of a place in the top bar (places.ts), under the page's title: the strip stays under the bar once the
+ * page scrolls past it (site.css .tabs-place; app.ts keeps the current tab in view and the page at the strip's top).
+ */
+export const placeTabs = (items: Tab[], label: string): Safe => tabs(items, label, 'tabs-place');
 
 export const empty = (text: Value): Safe => html`<div class="empty">${text}</div>`;
 

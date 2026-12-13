@@ -6,10 +6,11 @@
 import { html, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { Brief, ListBody, Waiting } from '../client/tournaments.ts';
-import { empty } from '../ui/page.ts';
+import { empty, pageHead, placeTabs } from '../ui/page.ts';
+import { challengesPlace } from '../ui/challenge-tabs.ts';
 import { playerName, type Players } from '../ui/players.ts';
 import { bananas } from '../ui/bananas.ts';
-import { dayText, experimentalNote, experimentalTag, formatLine, statusText, untilText, whenText } from '../ui/tournaments.ts';
+import { dayText, experimentalNote, formatLine, statusText, untilText, whenText } from '../ui/tournaments.ts';
 
 export interface Data {
   players: Players;
@@ -64,11 +65,10 @@ function waitingRow(ctx: Ctx, players: Players, w: Waiting): Safe {
 
 export function render(ctx: Ctx, data: Data): Safe {
   const { t, tn, fmt } = ctx;
-  const head = html`<header class="page-head">
-      <h1>${t('Tournaments')} ${experimentalTag(ctx)}</h1>
-      <p>${t('Brackets the community runs for itself: 1v1, 2v2 or 3v3, played as duels in lobbies the bot referees. Any PT player on the site can set one up; an admin checks it before sign-ups open.')}</p>
-      <p class="page-links"><a href="/tournament/new">${t('Create a tournament')}</a><a href="/challenges/duels">${t('Duels')}</a></p>
-    </header>`;
+  const head = html`${pageHead({ title: t('Challenges') })}
+    ${placeTabs(challengesPlace(ctx), t('Challenges'))}
+    <p class="muted tabs-intro">${t('Brackets the community runs for itself: 1v1, 2v2 or 3v3, played as duels in lobbies the bot referees. Any PT player on the site can set one up; an admin checks it before sign-ups open.')}</p>
+    <p class="page-links"><a href="/tournament/new">${t('Create a tournament')}</a><a href="/challenges/duels">${t('Duels')}</a></p>`;
   if (!data.list) {
     return html`${head}${empty(data.trouble === 'off' ? t('Tournaments aren’t set up on this copy of the site.') : t('The tournaments couldn’t be loaded just now. Try again in a minute.'))}`;
   }

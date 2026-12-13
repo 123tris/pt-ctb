@@ -7,6 +7,7 @@ import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { M, S } from '../kernel/model.ts';
 import { stat, dataTable, col, empty } from '../ui/page.ts';
+import { head } from './rankings.ts';
 import { avatar, nameClass, playerLink, playerLinkId, ppText, rowOf, type Players } from '../ui/players.ts';
 import { REGION_CODES, regionHref, regionName, type Regions } from '../ui/regions.ts';
 import { mapLink, type MapMeta } from '../ui/maps.ts';
@@ -199,10 +200,8 @@ export function render(ctx: Ctx, { core, records: r, economy: eco, regions }: Da
     .filter(Boolean)) as [string, string][];
 
   return html`
-    <header class="page-head">
-      <h1>${t('Records')}</h1>
-      <p>${t('The biggest marks across every score the bot keeps: each player’s best play on each map.')}</p>
-    </header>
+    ${head(ctx, 'records')}
+    <p class="muted tabs-intro">${t('The biggest marks across every score the bot keeps: each player’s best play on each map.')}</p>
 
     <nav class="jump-links" aria-label="${t('On this page')}">${jumps.map(([id, label]) => html`<a href="/records?at=${id}">${label}</a>`)}</nav>
 

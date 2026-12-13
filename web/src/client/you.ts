@@ -108,8 +108,10 @@ export function initYou(ctx: Ctx, signedIn: SignInResult | null): void {
   const box = document.createElement('div');
   box.className = 'you';
   box.hidden = true;
-  // First in the nav: last in the bar on wide screens, and the first group of the open menu on phones (site.css).
-  document.getElementById('nav')!.prepend(box);
+  // Last in the bar (index.html .bar-tools). Phones have no room there for "Sign in", so the gear's menu has one of
+  // its own, shown while nobody is signed in (site.css .more-signin; the [data-signin] listener below starts it).
+  document.querySelector('.bar-tools')!.append(box);
+  const menuSignIn = document.querySelector<HTMLElement>('.more-signin');
 
   const setMenu = (open: boolean) => {
     const menu = box.querySelector<HTMLElement>('.you-menu');
@@ -128,6 +130,7 @@ export function initYou(ctx: Ctx, signedIn: SignInResult | null): void {
     if (drawn === state) return;
     drawn = state;
     box.hidden = !state;
+    if (menuSignIn) menuSignIn.hidden = state !== 'signin';
     if (!state) { box.innerHTML = ''; return; }
     if (row < 0) {
       box.innerHTML = String(html`<button class="you-signin" type="button" aria-label="${t('Sign in with osu!')}"

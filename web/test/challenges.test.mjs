@@ -85,23 +85,36 @@ test('every tab is drawn by the new client, with challenges.json, bounties.json 
   assert.equal(firstData('/challenges/dan/3'), null);
 });
 
-test('the tab strip: each tab and its figure, King of the hill only with hill.json, and the title', { skip }, () => {
+test('the tab strips: Goals’ tabs and Challenges’, each with its figure, King of the hill only with hill.json, and the title', { skip }, () => {
   const meta = json('meta.json');
   const challenges = json('challenges.json');
   for (const lang of ['en', 'pt']) {
+    // The one route is two places in the top bar (places.ts): a tab's page shows its own place's tabs, under its name.
     const { page, ctx, state } = draw('week', {}, { lang });
-    const strip = between(page, '<nav class="tabs"', '</nav>');
-    const tabs = [...strip.matchAll(/<a href="\/challenges\/(\w+)"/g)].map(m => m[1]);
-    assert.deepEqual(tabs, ['week', ...(meta.files['hill.json'] ? ['hill'] : []), ...(meta.files['duels.json'] ? ['duels'] : []), 'dan', 'targets', 'bounties', 'community', 'completion']);
+    const goals = draw('completion', {}, { lang });
+    const stripOf = drawn => between(drawn, '<nav class="tabs tabs-place"', '</nav>');
+    const tabsOf = text => [...text.matchAll(/<a href="\/challenges\/(\w+)"/g)].map(m => m[1]);
+    const strip = stripOf(page);
+    assert.deepEqual(tabsOf(strip), ['week', ...(meta.files['hill.json'] ? ['hill'] : []), ...(meta.files['duels.json'] ? ['duels'] : []), 'bounties', 'community']);
+    assert.deepEqual(tabsOf(stripOf(goals.page)), ['completion', 'targets', 'dan']);
     assert.match(strip, /<a href="\/challenges\/week" class="active" aria-current="page">/);
-    const figure = slug => strip.match(new RegExp(`href="/challenges/${slug}"[^>]*>[^<]*(?:<span class="count"><span class="sr-only">, </span>([^<]*)</span>)?</a>`))?.[1];
+    assert.match(stripOf(goals.page), /<a href="\/challenges\/completion" class="active" aria-current="page">/);
+    assert.ok(page.includes(`<h1>${ctx.t('Challenges')}</h1>`) && strip.includes(`aria-label="${ctx.t('Challenges')}"`));
+    assert.ok(goals.page.includes(`<h1>${ctx.t('Goals')}</h1>`) && stripOf(goals.page).includes(`aria-label="${ctx.t('Goals')}"`));
+    assert.ok(strip.includes(`>${ctx.t('Player-made')}<`));
+    // Tournaments: the place's last tab, a page of its own, marked Experimental; Goals has none.
+    assert.match(strip, new RegExp(`<a href="/tournaments" class="" >${ctx.t('Tournaments')} <span class="legend-tag exp-tag">${ctx.t('Experimental')}</span></a>$`));
+    assert.ok(!stripOf(goals.page).includes('/tournaments'));
+    // Every tab's figure, from whichever strip it's in.
+    const strips = strip + stripOf(goals.page);
+    const figure = slug => strips.match(new RegExp(`href="/challenges/${slug}"[^>]*>[^<]*(?:<span class="count"><span class="sr-only">, </span>([^<]*)</span>)?</a>`))?.[1];
     assert.equal(figure('targets'), ctx.fmt.num(challenges.beatable.length));
     if (has('bounties.json')) assert.equal(figure('bounties'), ctx.fmt.num(json('bounties.json').open.length));
     if (meta.completion?.total) assert.equal(figure('completion'), `${ctx.fmt.num(meta.completion.cleared / meta.completion.total * 100, 1)}%`);
     if (meta.files['duels.json']) {
       // Duels: their label as any other tab's (no Experimental tag any more), and how many are being played.
       assert.ok(strip.includes(`<a href="/challenges/duels" class="" >${ctx.t('Duels')}<`));
-      assert.ok(!strip.includes('exp-tag'));
+      assert.ok(!between(strip, 'href="/challenges/duels"', '</a>').includes('exp-tag'));
       assert.equal(figure('duels'), meta.duels?.live ? ctx.t('{n} live', { n: ctx.fmt.num(meta.duels.live) }) : undefined);
     }
     // Portugal's highest Dan, as players.json's passes have it.
@@ -112,24 +125,27 @@ test('the tab strip: each tab and its figure, King of the hill only with hill.js
       assert.equal(figure('week'), left >= 86400 ? ctx.t('{n}d left', { n: Math.floor(left / 86400) }) : ctx.t('{n}h left', { n: Math.floor(left / 3600) }));
     }
     assert.equal(title(ctx, state), `${ctx.t('This week')} · ${ctx.t('Challenges')}`);
-    assert.equal(title(ctx, draw('completion', {}, { lang }).state), ctx.t('Challenges'));
-    assert.equal(title(ctx, draw('targets', {}, { lang }).state), `${ctx.t('Snipe targets')} · ${ctx.t('Challenges')}`);
+    assert.equal(title(ctx, goals.state), `${ctx.t('Completion')} · ${ctx.t('Goals')}`);
+    assert.equal(title(ctx, draw('targets', {}, { lang }).state), `${ctx.t('Snipe targets')} · ${ctx.t('Goals')}`);
   }
   // No hill.json: no King of the hill tab, and asking for it shows Completion; the same for duels.json.
   const site = { ...meta, files: { ...meta.files } };
   delete site.files['hill.json'];
   delete site.files['duels.json'];
-  const { page, state } = draw('hill', {}, { site });
+  const { state } = draw('hill', {}, { site });
   assert.equal(state.tab, 'completion');
-  assert.ok(!page.includes('href="/challenges/hill"'));
+  const without = draw('week', {}, { site }).page;
+  assert.ok(without.includes('href="/challenges/bounties"') && !without.includes('href="/challenges/hill"'));
   assert.equal(draw('duels', {}, { site }).state.tab, 'completion');
-  assert.ok(!page.includes('href="/challenges/duels"'));
+  assert.ok(!without.includes('href="/challenges/duels"'));
   // With duels.json, the tab, after King of the hill; two being played make its figure.
   const withDuels = { ...meta, files: { ...meta.files, 'duels.json': 'x' }, duels: { live: 2, players: 3, total: 9, leader: null } };
   const duelsTab = draw('duels', {}, { site: withDuels, duels: madeDuels().block.file });
   assert.equal(duelsTab.state.tab, 'duels');
   assert.match(duelsTab.page, /<a href="\/challenges\/duels" class="active" aria-current="page">Duels<span class="count"><span class="sr-only">, <\/span>2 live<\/span><\/a>/);
-  assert.ok(!duelsTab.page.includes('exp-tag') && !duelsTab.page.includes('Experimental'));
+  // Duels aren't Experimental any more: only the Tournaments tab beside them is.
+  const panel = between(duelsTab.page, '<div id="panel">');
+  assert.ok(!panel.includes('exp-tag') && !panel.includes('Experimental'));
   assert.equal(title(duelsTab.ctx, duelsTab.state), 'Duels · Challenges');
   assert.equal(draw('nowhere').state.tab, 'completion');
   assert.equal(draw(undefined).state.tab, 'completion');
