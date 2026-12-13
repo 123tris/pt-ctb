@@ -123,6 +123,23 @@ export function loadHill(root) {
 }
 
 /**
+ * The catch tournament maps the bot keeps for King of the hill (Hill/tournament-maps.json: every map osu!catch
+ * tournaments played, and the tournaments' pools), as they are; tools/lib/pools.mjs makes pools.json from them. Null
+ * when the bot has no such file, or it won't parse or isn't an object: then there's no pools.json.
+ */
+export function loadTournamentMaps(root) {
+  const file = path.join(root, 'Hill', 'tournament-maps.json');
+  if (!fs.existsSync(file)) return null;
+  try {
+    const data = readJson(file);
+    return data !== null && typeof data === 'object' && !Array.isArray(data) ? data : null;
+  } catch (e) {
+    console.warn(`  skipped Hill/tournament-maps.json: ${e.message}`);
+    return null;
+  }
+}
+
+/**
  * Duels, as the bot keeps them in Duels/: the ratings (ratings.json `players`, by osu! id), every finished duel with its
  * rounds (matches/2026-11.json… `duels`, oldest month first) and the duels being played now (state.json's `active`
  * list, and nothing else from that file: the rest is the bot's own, Discord ids included). tools/lib/duels.mjs copies

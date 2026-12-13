@@ -211,7 +211,8 @@ test('duels: the rating, the place and the record, the latest duels, and who the
   const card = sectionOf(page);
   assert.ok(page.indexOf('duels-card') > page.indexOf('<header class="profile-head">'));
   assert.ok(page.indexOf('duels-card') < page.indexOf('id="history"'));
-  assert.match(card, /<h2 class="card-h">Duels <span class="legend-tag exp-tag">Experimental<\/span><\/h2>/);
+  assert.match(card, /<h2 class="card-h">Duels<\/h2>/);
+  assert.ok(!card.includes('exp-tag') && !card.includes('Experimental'), 'duels aren’t an experiment any more');
   const r = mine.rating;
   const standing = [
     `<span><b class="duel-big">${ctx.fmt.num(r.r)}</b> rating</span>`, `<a href="/challenges/duels">#${r.rank} on the ladder</a>`,
@@ -254,9 +255,58 @@ test('duels: the rating, the place and the record, the latest duels, and who the
   // In Portuguese.
   const pt = ctxFor('pt');
   const ptCard = sectionOf(draw(a, { duels: mine, lang: 'pt' }));
-  for (const text of ['Duels', 'Experimental', 'rating']) assert.ok(ptCard.includes(esc(pt.t(text))), text);
+  for (const text of ['Duels', 'rating']) assert.ok(ptCard.includes(esc(pt.t(text))), text);
   assert.ok(ptCard.includes(esc(pt.t('Show {n} more', { n: pt.fmt.num(mine.recent.length - 5) }))));
   assert.ok(!ptCard.includes('Most played'));
+});
+
+test('duels: a team duel with the player’s teammates and the other team, and a tournament’s matches', { skip }, () => {
+  const c = coreOf();
+  const ids = Array.from({ length: c.players.rows }, (_, i) => c.players.id[i]).filter(id => fs.existsSync(path.join(dir, `players/${id}-head.json`)));
+  const { block, a, b, c: third, d, e, f } = duelData(ids.slice(0, 60), c.info.generatedAt[0], { teams: true });
+  const plain = duelData(ids.slice(0, 60), c.info.generatedAt[0]).block.profiles.get(a);
+  const nameOf = id => c.players.name.at(rowOf(c.players, id));
+  const esc = s => s.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+  const [A, B, C, D, E, F] = [a, b, third, d, e, f].map(nameOf);
+  const mine = block.profiles.get(a);
+  // The rows as the exporter writes them: the team's points, the teammates and the other team; a tournament's id.
+  const shape = id => mine.recent.find(x => x.id === id);
+  assert.deepEqual([shape(400).size, shape(400).mates, shape(400).opps, shape(400).opp, shape(400).s, shape(400).res, shape(400).tn], [2, [b], [third, d], third, [3, 1], 'w', undefined]);
+  assert.deepEqual([shape(402).size, shape(402).mates, shape(402).opps, shape(402).s, shape(402).res, shape(402).tn], [2, [b], [third, d], [3, 2], 'w', 7]);
+  assert.deepEqual([shape(403).size, shape(403).mates, shape(403).opp, shape(403).tn], [undefined, undefined, OFF, 7]);
+  // Team duels move no rating and are in nobody's head-to-head; a tournament's 1v1 is one more against that player.
+  assert.deepEqual(mine.rating, plain.rating);
+  const versus = (duels, id) => duels.h2h.find(h => h[0] === id);
+  for (const id of [b, third, d]) assert.deepEqual(versus(mine, id), versus(plain, id));
+  assert.deepEqual(versus(mine, OFF).slice(1), [versus(plain, OFF)[1] + 1, versus(plain, OFF)[2]]);
+
+  const draw1 = (lang = 'en') => draw(a, { duels: mine, lang }).match(/<section class="section card duels-card">[\s\S]*?\n {2}<\/section>/)[0];
+  const card = draw1();
+  const rows = Object.fromEntries([...card.matchAll(/<a class="row card-link duel-mine ([^"]*)" href="\/duel\/(\d+)">([\s\S]*?)<\/a>/g)].map(m => [m[2], m[3]]));
+  assert.deepEqual(Object.keys(rows).map(Number).sort((x, y) => x - y), mine.recent.map(x => x.id).sort((x, y) => x - y));
+  // A 2v2 won: who with, who against, the teams' points, and what it was where a ranked duel has its rating change.
+  assert.ok(rows[400].includes('<span class="duel-result duel-result-w">Won</span>'));
+  assert.ok(rows[400].includes(`with ${esc(B)} vs ${esc(`${C} & ${D}`)} <b>3–1</b>`));
+  assert.ok(rows[400].includes('<span class="row-meta"><span>2v2 · Unranked</span><span class="sep"></span>'));
+  assert.ok(!rows[400].includes('Rating change'));
+  // A 3v3 lost by giving up.
+  assert.ok(rows[401].includes('<span class="duel-result duel-result-l">Lost</span>'));
+  assert.ok(rows[401].includes(`with ${esc(`${B} & ${C}`)} vs ${esc(`${D}, ${E} & ${F}`)} <b>0–2</b> <span class="faint">· Forfeit</span>`));
+  assert.ok(rows[401].includes('<span>3v3 · Unranked</span>'));
+  // A tournament's 2v2, from the second team's side; and its 1v1, a 1v1's row that says what it was.
+  assert.ok(rows[402].includes(`with ${esc(B)} vs ${esc(`${C} & ${D}`)} <b>3–2</b>`));
+  assert.ok(rows[402].includes('<span>2v2 · Tournament match</span>') && !rows[402].includes('Unranked'));
+  assert.ok(rows[403].includes(`vs <span class="">#${OFF}</span> <b>2–0</b>`));
+  assert.ok(rows[403].includes('<span class="row-meta"><span>Tournament match</span><span class="sep"></span>') && !rows[403].includes('Unranked'));
+  // A teammate's profile has the same duel from their side.
+  const theirs = draw(d, { duels: block.profiles.get(d) });
+  assert.ok(theirs.includes(`with ${esc(C)} vs ${esc(`${A} & ${B}`)} <b>1–3</b>`));
+  // In Portuguese.
+  const pt = ctxFor('pt');
+  const ptCard = draw1('pt');
+  assert.ok(ptCard.includes(esc(pt.t('with {mates} vs {opps}', { mates: B, opps: pt.t('{a} & {b}', { a: C, b: D }) }))));
+  assert.ok(ptCard.includes(`2v2 · ${pt.t('Tournament match')}`) && ptCard.includes(`2v2 · ${pt.t('Unranked|duel')}`));
+  assert.ok(!/Tournament match|with .* vs /.test(ptCard), 'no English left');
 });
 
 test('badges, era and signature map worked out here, as the old modules work them out', { skip }, () => {

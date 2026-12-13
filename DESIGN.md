@@ -228,7 +228,7 @@ They are tokens in `:root`, and every padding, margin and gap uses them.
 - **Breakpoints:** 480 (small phone), 600 (tables fold, `.col-opt` hides), 760 (layouts stack) and 940 (the nav
   becomes a menu). Don't add others. Written the other way, a breakpoint is `min-width` one pixel above it (761px).
   The top bar has three of its own, where its contents stop fitting (420, 1060, 1180); nothing else uses them.
-- **No sideways page scroll on phones.** Only `.table-wrap` and the `.diffs` strip may scroll sideways, and never both
+- **No sideways page scroll on phones.** Only `.table-wrap`, the `.diffs` strip and a tournament's bracket (`.tn-bracket`, its rounds as columns) may scroll sideways, and never both
   ways at once.
 - **No box inside a box.**
 

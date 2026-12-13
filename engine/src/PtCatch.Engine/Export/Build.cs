@@ -270,6 +270,7 @@ public sealed partial class Build
         Step("player files", BuildPlayerFiles);
         Step("hill", BuildHill);
         Step("duels", BuildDuels);
+        Step("pools", BuildPools);
         Step("map buckets", BuildMapBuckets);
         Step("mod rankings", BuildModRankings);
         Step("top plays", BuildTopPlays);

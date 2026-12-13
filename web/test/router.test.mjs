@@ -50,7 +50,8 @@ test('the page table: every address the old app loads, with the same new entry a
     assert.ok(fs.existsSync(path.join(repo, 'web', 'src', 'entries', `${entry}.ts`)), `web/src/entries/${entry}.ts`);
     assert.ok(fs.existsSync(path.join(repo, 'assets', 'js', 'pages', `${page}.js`)), `assets/js/pages/${page}.js`);
   }
-  assert.deepEqual(SUB_VIEWS, old.SUB_VIEWS);
+  // The new client's own pages (tournaments) have sub-views the old app never loads.
+  assert.deepEqual(Object.fromEntries(Object.entries(SUB_VIEWS).filter(([pattern]) => old.LOADERS[pattern])), old.SUB_VIEWS);
 });
 
 const ADDRESSES = [

@@ -21,7 +21,7 @@ import { passCounts, topStage } from '../ui/ladder.ts';
 import { danName } from '../ui/events.ts';
 import { timeLeft } from '../ui/hill.ts';
 import { runningNow, challengeChips, type Running } from '../ui/challenge-chips.ts';
-import { experimentalTag, type DuelsBrief, type DuelsFile } from '../ui/duels.ts';
+import type { DuelsBrief, DuelsFile } from '../ui/duels.ts';
 import * as dan from './dan.ts';
 import * as hill from './hill.ts';
 import * as duels from './duels.ts';
@@ -287,7 +287,7 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   return html`
     ${pageHead({ title: t('Challenges') })}
     ${tabs(state.shown.map(slug => ({
-      href: `/challenges/${slug}`, label: slug === 'duels' ? html`${names[slug]} ${experimentalTag(ctx)}` : names[slug], count: counts[slug], active: slug === state.tab,
+      href: `/challenges/${slug}`, label: names[slug], count: counts[slug], active: slug === state.tab,
     })), t('Challenges'))}
     <p class="muted tabs-intro">${intro(ctx, state.tab)}</p>
     <div id="panel">${panel(ctx, data, state, running(ctx, data))}</div>

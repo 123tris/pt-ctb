@@ -358,7 +358,6 @@ html[data-motion='reduce'] .nav-toggle span { transition: none; }
 }
 .you-menu a:hover, .you-forget:hover { background: var(--surface-2); text-decoration: none; }
 .you-forget { color: var(--text-dim); }
-.you-note { margin: var(--sp-1) var(--sp-4) var(--sp-2); color: var(--text-faint); font-size: var(--fs-xs); }
 /* The avatar and name at the top link to your profile, with the profile page avatar's quiet hover and focus ring. */
 .you-menu a.you-head { display: flex; width: auto; padding: var(--sp-2) var(--sp-4) var(--sp-3); font-size: var(--fs-md); border-radius: var(--r-sm) var(--r-sm) 0 0; }
 .you-menu a.you-head:hover { background: none; }
@@ -378,7 +377,7 @@ html[data-motion='reduce'] .nav-toggle span { transition: none; }
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); position: static; width: auto; padding: 0;
     background: none; border: 0;
   }
-  .you-head, .you-note { grid-column: 1 / -1; }
+  .you-head { grid-column: 1 / -1; }
   .you-head { border-bottom: 0; }
 }
 
@@ -845,6 +844,60 @@ td.hill-king { color: var(--text); font-weight: 700; }
   .duel-rounds .map-cover { display: none; }
 }
 
+/* Team duels (2v2, 3v3) and tournaments' matches. A side of the scoreboard is a team: its name when it has one (a
+   tournament's team) over its players, else the players themselves. In the rounds each team's cell has its total and
+   every player's score under it; on a phone a round stacks, the map on a line of its own and the two teams side by
+   side under it, each cell carrying its team's name (the table's head is out of sight there). A tournament's round
+   wears its slot in the pool (.tn-slot: the mod's badge with the slot's number, the tiebreaker with a look of its
+   own) and says who picked it; the bans are a plain list. */
+.tn-slot { min-width: 34px; }
+.mod-tb { background: var(--surface-3); color: var(--text); }
+.duel-side-team { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+.duel-team { display: grid; gap: var(--sp-2); min-width: 0; max-width: 100%; }
+.duel-team-name { font-size: var(--fs-lg); font-weight: 600; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duel-winner .duel-team-name { color: var(--text); }
+.duel-team-players { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); min-width: 0; max-width: 100%; }
+.duel-board-side:last-child .duel-team-players { justify-content: flex-end; }
+.duel-team-players .player { min-width: 0; max-width: 100%; font-size: var(--fs-sm); font-weight: 500; }
+.duel-rounds.duel-teams .col-p { width: 16.5rem; }
+.duel-score-team { display: none; }
+.duel-player-score {
+  display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); margin-top: 2px;
+  font-size: var(--fs-xs); color: var(--text-faint); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.duel-player-score .avatar { width: 16px; height: 16px; }
+.duel-player-score b { min-width: 0; color: var(--text-dim); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.duel-player-score .miss-n { min-width: 1.6em; text-align: right; }
+.duel-pick { display: block; margin-top: var(--sp-1); color: var(--text-dim); font-size: var(--fs-xs); }
+.duel-bans { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-1); color: var(--text-dim); font-size: var(--fs-sm); }
+.duel-bans b { color: var(--text); font-weight: 600; }
+.duel-bans + p { margin: var(--sp-3) 0 0; }
+@media (max-width: 940px) {
+  .duel-rounds.duel-teams .col-p { width: 11.5rem; }
+  .duel-player-score b { display: none; }
+}
+@media (max-width: 760px) { .duel-rounds.duel-teams .map-cover { display: none; } }
+@media (max-width: 600px) {
+  .duel-team { justify-items: center; }
+  .duel-team-name { font-size: var(--fs-md); max-width: 100%; }
+  .duel-board .duel-team-players { flex-direction: column; align-items: center; }
+  .duel-team-players .avatar-md { width: 22px; height: 22px; }
+  .duel-team-players .player { gap: var(--sp-2); }
+  .duel-rounds.duel-teams, .duel-rounds.duel-teams tbody { display: block; }
+  .duel-rounds.duel-teams thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .duel-rounds.duel-teams tr { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--border); }
+  .duel-rounds.duel-teams tr:last-child { border-bottom: 0; }
+  .duel-rounds.duel-teams td { border-bottom: 0; }
+  .duel-rounds.duel-teams td.col-n { grid-row: 1 / span 2; padding-right: 0; }
+  .duel-rounds.duel-teams td.duel-map { grid-column: 2 / -1; padding-bottom: 0; }
+  .duel-rounds.duel-teams td.duel-score { text-align: left; }
+  .duel-rounds.duel-teams td.duel-score:last-child { text-align: right; }
+  .duel-rounds.duel-teams td.duel-score .duel-player-score { justify-content: flex-start; }
+  .duel-rounds.duel-teams td.duel-score:last-child .duel-player-score { justify-content: flex-end; }
+  .duel-score-team { display: block; color: var(--text-faint); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .duel-player-acc { display: none; }
+}
+
 /* A profile's duels (pages/player.js): the rating line, then the latest duels as rows, the rest folded away. */
 .duel-standing { margin: 0 0 var(--sp-3); color: var(--text-dim); }
 .duel-big { font-size: var(--fs-2xl); font-weight: 700; color: var(--text); }
@@ -854,8 +907,8 @@ td.hill-king { color: var(--text); font-weight: 700; }
 .duel-result-w { color: var(--text); }
 .duel-more > summary { margin-top: var(--sp-2); color: var(--accent); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .duel-more[open] > summary { margin-bottom: var(--sp-1); }
-/* "Experimental" beside Duels' name while they're new (core/duels.js experimentalTag): the legend tag, sized to sit in
-   a tab, a heading or a card title. */
+/* "Experimental" beside the name of something new while it's being tried out: the legend tag, sized to sit in a tab,
+   a heading or a card title, and the line under it that says what that means. */
 .exp-tag { font-family: var(--font); font-size: var(--fs-xs); font-weight: 500; vertical-align: middle; }
 h1 .exp-tag { font-size: var(--fs-sm); }
 .exp-note { margin: 0 0 var(--sp-4); font-size: var(--fs-sm); }
@@ -1921,6 +1974,188 @@ html[data-motion='reduce'] .saved { transition: none; }
 /* The volume is the star filter's slider with one thumb, which takes the pointer itself: the filter's two leave it to
    their strip (client/star-slider.ts). */
 .range-one input { pointer-events: auto; }
+
+/* ---- Tournaments ------------------------------------------------------------------------------------ */
+
+/* The list, a tournament's page and its tabs, a match, the organiser's form and the pool builder (views/tournament*.ts,
+   ui/tournaments.ts). A pool's slot badge (.tn-slot) and a team duel's board are with the duels' styles. */
+
+.tn-facts { margin: var(--sp-2) 0 0; color: var(--text-dim); font-size: var(--fs-sm); }
+.tn-facts b { color: var(--text); font-weight: 600; }
+.tn-note { margin: var(--sp-3) 0 0; max-width: 75ch; color: var(--text-dim); white-space: pre-line; overflow-wrap: anywhere; }
+.tn-stats { margin-bottom: var(--sp-8); }
+.section + .tn-stats { margin-top: var(--sp-6); }
+.tn-rules { margin: 0; padding-left: 1.25em; display: grid; gap: var(--sp-2); color: var(--text-dim); font-size: var(--fs-sm); }
+.chips + .tn-facts { margin-top: var(--sp-4); }
+/* A prize that is a sentence, not a number, in a figure's place. */
+.tn-extra { display: block; font-size: var(--fs-md); font-weight: 600; letter-spacing: 0; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+
+/* A team in a line: its players' avatars overlapping, then its name. */
+.tn-team { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; color: var(--text); font-weight: 500; }
+.tn-team-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tn-faces { display: inline-flex; flex: none; }
+.tn-faces .avatar + .avatar { margin-left: -6px; }
+.tn-faces .avatar { box-shadow: 0 0 0 1px var(--surface); }
+.tn-seed { min-width: 1.4em; color: var(--text-faint); font-size: var(--fs-xs); font-weight: 600; text-align: right; }
+.tn-member { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; white-space: nowrap; }
+.tn-won { font-weight: 700; }
+.tn-lost { color: var(--text-dim); }
+.tn-tbd { color: var(--text-faint); }
+
+/* The list's rows, and a match as a row. */
+.tn-row-main { display: grid; gap: 2px; min-width: 0; }
+.tn-row-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tn-row-sub { color: var(--text-dim); font-size: var(--fs-sm); }
+.tn-match-row .duel-line { flex-wrap: nowrap; }
+.tn-match-row .tn-team { flex: 0 1 auto; }
+.tn-podium { display: inline-flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.tn-place { min-width: 2.4em; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+/* Your place in a tournament: one object with its state and its actions. A step that needs a word first (a team's
+   name, who to invite) opens inside it, and the object then gives it the full width. */
+.tn-you { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3) var(--sp-6); align-items: center; padding: var(--sp-4); margin-bottom: var(--sp-8); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); }
+.tn-you:has(.tn-inline) { grid-template-columns: minmax(0, 1fr); }
+.tn-you-text { display: grid; gap: var(--sp-2); min-width: 0; }
+.tn-you h2 { margin: 0; font: 600 var(--fs-md)/1.4 var(--font); }
+.tn-you p { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); }
+.tn-you b { color: var(--text); font-weight: 600; }
+.tn-you .kv { margin: 0; }
+.tn-you > .btn-row { justify-content: flex-end; }
+.tn-you:has(.tn-inline) > .btn-row { justify-content: flex-start; }
+.tn-roster { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.tn-roster li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
+.tn-inline { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.tn-inline > label, .tn-inline > .small { flex: 1 1 100%; }
+.tn-inline .input { flex: 1 1 12rem; max-width: 22rem; height: 30px; font-size: var(--fs-sm); }
+.tn-inline-wide textarea.input { flex-basis: 100%; max-width: 40rem; height: auto; }
+@media (max-width: 600px) {
+  .tn-you { grid-template-columns: minmax(0, 1fr); }
+  .tn-you > .btn-row { justify-content: flex-start; }
+}
+
+/* The admin's approval and the organiser's own tools. */
+.tn-admin-card { padding: var(--sp-4); margin-bottom: var(--sp-8); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); display: grid; gap: var(--sp-3); }
+.tn-admin-card h2, .tn-admin-card h3 { margin: 0; font: 600 var(--fs-md)/1.4 var(--font); }
+.tn-admin-card p { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); }
+.tn-admin-card .kv { padding: var(--sp-3) 0; border-block: 1px solid var(--border); }
+.tn-admin-card .kv dd { font-size: var(--fs-md); }
+.tn-tools { margin-top: var(--sp-8); }
+.tn-tools .history-body { display: grid; gap: var(--sp-3); justify-items: start; }
+.tn-tools .history-body > p { margin: 0; }
+
+/* The rounds as a table; the one being played stands out. */
+.tn-stages td { vertical-align: middle; white-space: normal; }
+.tn-stages tr.tn-now td { background: var(--surface-2); }
+.tn-stages tr.tn-now td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+
+/* The bracket: rounds as columns, each match an object that links to its page. A long bracket scrolls sideways inside
+   its strip (DESIGN.md §9), never the page. */
+.tn-bracket { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: var(--sp-6); overflow-x: auto; padding: var(--sp-1) 0 var(--sp-3); }
+.tn-bracket:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tn-bracket + .tn-bracket, .section-head + .tn-bracket { margin-top: 0; }
+.tn-round { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.tn-round-name { color: var(--text-dim); font-size: var(--fs-sm); font-weight: 500; }
+.tn-round-name small { display: block; color: var(--text-faint); font-size: var(--fs-xs); font-weight: 400; }
+.tn-round-matches { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: var(--sp-3); }
+.tn-match { display: grid; gap: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); color: inherit; overflow: hidden; }
+a.tn-match { transition: border-color .12s, background-color .12s; }
+a.tn-match:hover { border-color: var(--border-strong); background: var(--surface-2); text-decoration: none; }
+.tn-match.me { box-shadow: inset 2px 0 0 var(--accent); background: var(--accent-bg); }
+.tn-match-head { display: flex; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); background: var(--bg-2); color: var(--text-faint); font-size: var(--fs-xs); }
+.tn-match.me .tn-match-head { background: none; }
+.tn-match.tn-live .tn-match-head > span:last-child { color: var(--text); font-weight: 600; }
+.tn-match-side { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.tn-match-side .tn-team { font-size: var(--fs-sm); }
+.tn-match-pts { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tn-match-side.tn-lost .tn-match-pts { font-weight: 500; }
+.tn-match-side.tn-lost .tn-team { color: var(--text-dim); }
+.tn-bye .tn-team { color: var(--text-dim); }
+
+/* A pool as a table; the builder adds why each map is there and its buttons. */
+.tn-pool { table-layout: fixed; }
+.tn-pool .col-slot { width: 4.25rem; }
+.tn-pool .col-stars { width: 5.5rem; }
+.tn-pool .col-len { width: 4.5rem; }
+.tn-pool .col-bpm { width: 4rem; }
+.tn-pool .col-from { width: 11rem; }
+.tn-pool .col-act { width: 17rem; }
+.tn-pool .btn-row { flex-wrap: nowrap; }
+.tn-pool td { vertical-align: middle; white-space: normal; }
+.tn-pool tr.tn-group-start td { border-top-color: var(--border-strong); }
+.tn-pool .tn-empty-slot { color: var(--text-faint); }
+.tn-approx { margin-right: 3px; color: var(--text-faint); cursor: help; }
+@media (max-width: 940px) { .tn-pool .col-from { display: none; } }
+@media (max-width: 760px) {
+  .tn-pool .col-bpm, .tn-pool .col-len, .tn-pool .map-cover { display: none; }
+  .tn-pool .col-slot { width: 3.5rem; }
+  .tn-pool .col-stars { width: 4.75rem; }
+  /* The builder's rows stack: slot, map and stars on a line, the slot's three buttons under the map. */
+  .tn-pool-edit, .tn-pool-edit tbody { display: block; }
+  .tn-pool-edit thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tn-pool-edit tr { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) 4.75rem; align-items: center; border-bottom: 1px solid var(--border); }
+  .tn-pool-edit tr:last-child { border-bottom: 0; }
+  .tn-pool-edit td { border-bottom: 0; }
+  .tn-pool-edit td.col-act { grid-column: 2 / -1; padding-top: 0; }
+}
+
+/* Teams and players as a table. */
+.tn-teams td { vertical-align: middle; white-space: normal; }
+.tn-teams .duel-team-players { justify-content: flex-start; }
+.tn-move { white-space: nowrap; text-align: right; }
+.tn-move .btn { min-width: 30px; padding-inline: var(--sp-2); }
+
+/* When a match is: the agreed time, and proposing another. */
+.tn-when { display: grid; gap: var(--sp-2); padding: var(--sp-4) 0; border-block: 1px solid var(--border); margin-top: var(--sp-6); }
+.tn-when-time { font-size: var(--fs-2xl); font-weight: 700; line-height: 1.2; }
+.tn-when p { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); }
+.tn-when b { color: var(--text); font-weight: 600; }
+.tn-propose { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--sp-3); }
+.tn-propose .field { margin: 0; }
+.tn-propose .select, .tn-propose .input { width: auto; }
+.tn-field-grow { flex: 1 1 14rem; min-width: 0; }
+.tn-propose .tn-field-grow .input { width: 100%; }
+
+/* The organiser's form (extends .challenge-form), and the pool builder, whose table needs the page's width while its
+   other parts keep the form's measure. */
+.tn-form-wide { max-width: none; }
+.tn-form-wide > .challenge-part:not(.tn-part-wide) { max-width: 860px; }
+.tn-form:not(.tn-form-wide) { max-width: 1040px; }
+.tn-form:not(.tn-form-wide) > .challenge-part:not(.tn-part-wide) { max-width: 760px; }
+.tn-field-row { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-6); align-items: end; }
+.tn-field-row .input, .tn-field-row .select { width: auto; min-width: 9rem; }
+.tn-form .input.tn-num, .tn-propose .input.tn-num { width: 5.5rem; min-width: 0; }
+/* A time field carries the browser's clock button beside its four digits. */
+.tn-form .input.tn-num[type='time'], .tn-propose .input.tn-num[type='time'] { width: 7.5rem; }
+.tn-stages .select, .tn-stages .input { height: 30px; min-width: 0; width: auto; font-size: var(--fs-sm); }
+.tn-stages-edit td { vertical-align: top; }
+.tn-stages-edit .tn-round-input { width: 100%; min-width: 11rem; }
+.tn-stages-edit .select { display: block; }
+.tn-stages-edit .select + .select { margin-top: var(--sp-1); }
+.tn-dates { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.tn-round-shape { margin-top: var(--sp-1); }
+.tn-round-maps { min-width: 11rem; }
+.tn-round-maps .btn { margin-top: var(--sp-1); }
+@media (max-width: 760px) {
+  /* The rounds stack: each round a block, its name, dates, format and maps under one another. */
+  .tn-stages-edit, .tn-stages-edit tbody { display: block; }
+  .tn-stages-edit thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tn-stages-edit tr { display: grid; gap: var(--sp-2); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+  .tn-stages-edit tr:last-child { border-bottom: 0; }
+  .tn-stages-edit td { padding-block: 0; border-bottom: 0; }
+  .tn-stages-edit .select { display: inline-block; }
+  .tn-stages-edit .select + .select { margin-top: 0; }
+}
+.tn-sum { display: grid; gap: var(--sp-3); }
+.tn-sum p, .tn-sum .checks-list, .tn-sum .kv { margin: 0; }
+.tn-counts { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.tn-count { display: grid; gap: var(--sp-1); justify-items: start; color: var(--text-dim); font-size: var(--fs-sm); font-weight: 500; }
+.tn-count .input { width: 4.25rem; }
+.tn-switches { display: grid; gap: var(--sp-2); justify-items: start; }
+.tn-paste { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-top: var(--sp-2); }
+.tn-paste > label { flex: 1 1 100%; }
+.tn-paste .input { flex: 1; min-width: 14rem; max-width: 36rem; height: 30px; font-size: var(--fs-sm); }
+.tn-otr { display: grid; gap: var(--sp-2); }
+.tn-otr .select { max-width: 100%; }
 
 /* ---- Utilities ------------------------------------------------------------------------------------ */
 

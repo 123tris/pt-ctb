@@ -26,6 +26,8 @@ export const PAGES = [
   'settings',
   'top10/:view?/:id?/:year?',
   'challenge/:id',
+  'tournaments',
+  'tournament/:id/:tab?/:sub?',
 ];
 
 /** Old addresses that moved: the Dan course is now a tab of Challenges (/dan?stage=3 → /challenges/dan?stage=3). */

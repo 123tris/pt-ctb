@@ -1,9 +1,10 @@
 // The Duels tab of Challenges (duels.json, tools/lib/duels.mjs): the duels being played as of the last update, the
-// ladder, and the latest duels, each linking to its own page (pages/duel.js).
+// ladder, and the latest duels (1v1s, team duels and tournaments' matches alike), each linking to its own page
+// (pages/duel.js).
 
 import { html } from '../core/html.js';
 import { playerLink, empty, emptyFiltered, paginate, writeQuery, announce, resultCount, chipGroup, setPressed, avatar, nameClass } from '../core/ui.js';
-import { experimentalNote, matchUrl, provisionalTag, ratingText, recordText, streakText, streakWords, formatText, duelRow, duelist } from '../core/duels.js';
+import { matchUrl, provisionalTag, ratingText, recordText, streakText, streakWords, formatText, duelRow, duelist, sidesOf } from '../core/duels.js';
 import * as fmt from '../core/fmt.js';
 import { t, th } from '../core/i18n.js';
 
@@ -16,13 +17,18 @@ const KINDS = [
   ['unranked', t('Unranked|duel'), d => !d.ranked],
 ];
 
-/** A duel in progress: both players and the points so far, its format, when it started and its lobby on osu!. */
+/**
+ * A duel in progress: both sides and the points so far, its format, when it started and its lobby on osu!. A side is
+ * a player, or a team: its name when it has one, then its players.
+ */
 function liveRow(d, index) {
-  const [a, b] = d.players;
-  const side = s => {
+  const [a, b] = sidesOf(d, index);
+  const one = s => {
     const p = duelist(s, index);
     return html`<a class="player duel-side" href="/player/${s.u}">${avatar(s.u, 'avatar-sm')}<span class="duel-name ${nameClass(p)}">${p.name}</span></a>`;
   };
+  const side = p => (p.players.length === 1 ? one(p.players[0])
+    : html`<span class="duel-side duel-side-team">${p.named ? html`<span class="duel-name">${p.name}</span>` : ''}${p.players.map(s => playerLink(duelist(s, index), null, 'avatar-sm'))}</span>`);
   return html`<div class="row duel-row duel-live">
     <span class="duel-line">${side(a)}<span class="duel-points">${fmt.num(a.pts)}<span class="duel-dash">–</span>${fmt.num(b.pts)}</span>${side(b)}</span>
     <span class="row-meta">
@@ -62,7 +68,6 @@ export function renderDuels(root, { duels, index, me, query, generatedAt }) {
   const save = () => writeQuery({ duels: kind, page: page + 1 }, { duels: 'all', page: 1 });
 
   root.innerHTML = String(html`
-    ${experimentalNote()}
     ${live.length ? html`<section class="section">
       <div class="section-head"><h2>${t('Being played now')}</h2><span class="muted small">${t('As of the last data update, {ago}', { ago: fmt.ago(generatedAt) })}</span></div>
       <div class="rows">${live.map(d => liveRow(d, index))}</div>

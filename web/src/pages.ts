@@ -46,6 +46,10 @@ export const PAGE_MODULES: Readonly<Record<string, { entry: string; old?: string
   'top10/:view?/:id?/:year?': { entry: 'top10' },
   // A community challenge's page and the form that makes one (/challenge/new), from the site's endpoints: no old page.
   'challenge/:id': { entry: 'challenge' },
+  // Tournaments: the list, and everything under /tournament (a tournament and its tabs, a match, the form that makes
+  // one and its pool builder), from the site's endpoints: no old page.
+  'tournaments': { entry: 'tournaments' },
+  'tournament/:id/:tab?/:sub?': { entry: 'tournament' },
 };
 
 // Every address routes.js knows has its modules here, and nothing else: a page added there and not here would match
@@ -65,7 +69,7 @@ export const moved = (path: string): string => unmoved(path);
  * loader, and focus back on the tab that was picked. The profile redraws just its list (views/player.mount.ts); the
  * others redraw the page.
  */
-export const SUB_VIEWS: Readonly<Record<string, readonly string[]>> = { 'player/:id/:tab?': ['tab'], 'rankings/:board?/:year?': ['board', 'year'], 'challenges/:tab?': ['tab'] };
+export const SUB_VIEWS: Readonly<Record<string, readonly string[]>> = { 'player/:id/:tab?': ['tab'], 'rankings/:board?/:year?': ['board', 'year'], 'challenges/:tab?': ['tab'], 'tournament/:id/:tab?/:sub?': ['tab'] };
 
 /** Which page an address's path shows, the same for two paths that differ only in a sub-view. */
 export function pageOf(pathname: string | null | undefined): string {

@@ -24,7 +24,7 @@ const BOARDS = {
 const CHALLENGES = {
   week: ['This week · Challenges', 'A new osu!catch map every Monday for Portugal’s players: this week’s plays and the all-time top 10.'],
   hill: ['King of the hill · Challenges', 'A pool of osu!catch maps each month, one per mod slot, in an Open and a Challenger tier. Hold a map’s best play when the month ends to keep its crown.'],
-  duels: ['Duels · Challenges', 'Rated 1v1 osu!catch duels between Portuguese players, played in osu! lobbies: the ladder, the duels being played and the latest results.'],
+  duels: ['Duels · Challenges', 'osu!catch duels between Portuguese players, played in osu! lobbies: the rated 1v1 ladder, team duels, the duels being played and the latest results.'],
   dan: ['Dan course · Challenges', 'Portugal’s osu!catch Dan course: stages of maps to pass in order, each harder than the last.'],
   targets: ['Snipe targets · Challenges', '#1s that are begging to be sniped, maps with a single Portuguese player, and maps nobody in Portugal has played yet.'],
   bounties: ['Bounties · Challenges', 'Prizes Portugal’s osu!catch community puts up for hard maps: full combo one, pass it first or take its #1.'],
@@ -57,7 +57,7 @@ const PAGES = {
   privacy: ['Privacy', 'What PT Catch counts about visits, what it never records, and how to see or delete it.'],
   settings: ['Settings', 'Where the bot’s map links open, the language, song preview volume, motion, your osu! sign-in and usage counting, for this browser.'],
   recap: ['Recap', 'A Portuguese osu!catch player’s year in plays, #1s and milestones.'],
-  duel: ['Duel', 'A rated 1v1 osu!catch duel between two Portuguese players, round by round.'],
+  duel: ['Duel', 'An osu!catch duel between Portuguese players, map by map.'],
 };
 
 // The Top 10 (/top10, /top10/<view>, /top10/<year>, the new web client's pages): the bot's announcement links /top10,
@@ -126,6 +126,17 @@ export function describe(pathname) {
     if (params.id === 'new') return pair(['Create a challenge', 'Make a challenge for Portugal’s osu!catch players: pick the maps, set the points for each grade and the target, and put up a prize.']);
     return isId(params.id) && Number(params.id) > 0 ? pair(['Community challenge', 'A challenge set by a Portuguese osu!catch player: points for your grade on each of its maps, and prizes for the first to reach the target.']) : null;
   }
+  // Tournaments: the list, and everything under /tournament. A tournament is the endpoints' to say (tournaments/api.js),
+  // not the data's, so the preview names what the page is, not which tournament.
+  if (section === 'tournaments') return pair(['Tournaments', 'osu!catch tournaments made by Portugal’s players: 1v1, 2v2 and 3v3 brackets with map pools, bans and picks, refereed by the bot.']);
+  if (section === 'tournament') {
+    if (params.id === 'new') return params.tab === undefined ? pair(['Create a tournament', 'Make an osu!catch tournament for Portugal’s players: pick the bracket, the rounds and their dates, and build each round’s map pool.']) : null;
+    if (!isId(params.id) || !(Number(params.id) > 0)) return null;
+    if (params.tab === 'match') return isId(params.sub) ? pair(['Tournament match', 'A match of an osu!catch tournament: the two sides, when they play, and the bans, picks and scores once it’s played.']) : null;
+    if (params.tab === 'pool') return isId(params.sub) ? pair(['Map pool builder', 'An osu!catch tournament round’s map pool, as its organiser builds it: slots by mod, dealt from tournament maps or picked by hand.']) : null;
+    if (params.sub !== undefined || !(params.tab === undefined || ['bracket', 'pools', 'teams'].includes(params.tab))) return null;
+    return pair(['Tournament', 'An osu!catch tournament of Portugal’s players: its bracket, map pools, teams and results.']);
+  }
   if (section === 'games') return pair(GAMES[params.game ?? ''] ?? GAMES['']);
   if (section === 'player') {
     return { ...pair(['Player', 'A Portuguese osu!catch player’s profile: ranks, pp, best plays and #1s.']), ...(isId(params.id) && { kind: 'player', id: Number(params.id) }) };
@@ -189,18 +200,28 @@ export function withData(embed, { players = null, map = null, duel = null } = {}
       out.image = avatarUrl(a.id);
     }
   }
-  if (embed.kind === 'duel' && Array.isArray(duel?.players) && duel.players.length === 2) {
-    const [a, b] = duel.players.map(s => byId.get(s.u)?.name ?? s.name);
-    const [pa, pb] = duel.players.map(s => s.pts);
+  // A duel's two sides: a player each, or a team in a team duel (2v2, 3v3) and a tournament's match, called by its name
+  // (tournaments) or its players' ("A & B", "A, B & C"), with the team's points.
+  const size = duel?.size > 1 ? duel.size : 1;
+  const sides = embed.kind === 'duel' && Array.isArray(duel?.players) ? [0, 1].map(i => {
+    const own = size > 1 ? duel.players.filter(s => s?.team === i) : [duel.players[i]].filter(Boolean);
+    const names = own.map(s => byId.get(s.u)?.name ?? s.name);
+    return { own, name: (size > 1 && duel.teams?.[i]?.name) || [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' & '), pts: duel.teams?.[i]?.pts ?? own[0]?.pts ?? 0 };
+  }) : [];
+  if (sides.length === 2 && sides.every(s => s.own.length === size) && duel.players.length === 2 * size) {
+    const [a, b] = sides.map(s => s.name);
+    const [pa, pb] = sides.map(s => s.pts);
     out.title = `${a} vs ${b} · ${SITE}`;
-    const format = [duel.ranked ? 'ranked' : 'unranked', duel.bestOf ? `best of ${duel.bestOf}` : ''].filter(Boolean).join(' ');
+    const format = [duel.tn ? 'tournament' : duel.ranked ? 'ranked' : 'unranked', size > 1 ? `${size}v${size}` : '', duel.bestOf ? `best of ${duel.bestOf}` : ''].filter(Boolean).join(' ');
     const stars = Array.isArray(duel.stars) ? ` at ${num(duel.stars[0], 1)}–${num(duel.stars[1], 1)}★` : '';
-    const winner = duel.players.find(s => s.u === duel.winner);
+    // The winning side: by its team where the duel says one, by the player in a plain 1v1.
+    const won = duel.won === 0 || duel.won === 1 ? duel.won : size === 1 ? sides.findIndex(s => s.own[0].u === duel.winner) : -1;
     const result = duel.status === 'abandoned' ? `${a} and ${b}’s ${format} osu!catch duel${stars} was abandoned at ${pa}–${pb}.`
-      : winner ? `${winner === duel.players[0] ? a : b} beat ${winner === duel.players[0] ? b : a} ${Math.max(pa, pb)}–${Math.min(pa, pb)}${duel.status === 'forfeit' ? ' by forfeit' : ''} in a ${format} osu!catch duel${stars}.`
+      : won >= 0 ? `${sides[won].name} beat ${sides[1 - won].name} ${Math.max(pa, pb)}–${Math.min(pa, pb)}${duel.status === 'forfeit' ? ' by forfeit' : ''} in a ${format} osu!catch duel${stars}.`
         : `${a} against ${b}, ${pa}–${pb}, in a ${format} osu!catch duel${stars}.`;
     out.description = `${result} Every round, map by map.`;
-    if (winner) out.image = avatarUrl(winner.u);
+    // A player's face for a 1v1 they won; a team has no one face.
+    if (won >= 0 && size === 1) out.image = avatarUrl(sides[won].own[0].u);
   }
   if (embed.kind === 'map' && map?.m) {
     const [artist, title, version, set, stars, , , , , , , , , , creator] = map.m;

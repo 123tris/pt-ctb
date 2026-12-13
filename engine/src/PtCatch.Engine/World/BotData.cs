@@ -192,6 +192,8 @@ public sealed class BotData
     public readonly List<DumpRecord> PtCatch = new();
     public string LastImportedDump;
     public readonly HashSet<int> Banned = new();
+    /// <summary>BannedMaps.json's numbers as they are, in the file's order (pools.json lists them).</summary>
+    public readonly List<double> BannedIds = new();
     public JsNode WeeklyWeeks = JsNode.Array();
     public JsNode WeeklyCurrent = JsNode.NullValue;
     /// <summary>King of the hill (Hill/), or null when the bot has no Hill folder.</summary>
@@ -205,6 +207,8 @@ public sealed class BotData
     public JsNode AdminPanel;
     /// <summary>Duels (Duels/), or null when the bot has no Duels folder.</summary>
     public DuelsData Duels;
+    /// <summary>Hill/tournament-maps.json as it is (an object), or null when the bot has none: then there's no pools.json.</summary>
+    public JsNode TournamentMaps;
 }
 
 /// <summary>The bot's duel files as source.mjs loadDuels reads them; tools/lib/duels.mjs's port copies what the site shows.</summary>
