@@ -1,5 +1,5 @@
 // node --test web/test/tournament.test.mjs
-// The tournaments' pages, drawn in Node over the core pack (skipped without, as the other view tests are) with made-up
+// The tournaments' pages, drawn in Node over the core pack (or sample players when it isn't here) with made-up
 // tournaments in the endpoints' shapes (tournament-data.mjs, whose brackets are the real ones): the list, a
 // tournament's overview, bracket, pools and teams at each point of its life and for each kind of visitor, a match
 // before, during and after, the organiser's form and its checks, the pool builder and a deal, and Portuguese.
@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { readCore } from '../src/gen/packs.ts';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
+import { whenParts } from '../src/ui/tournaments.ts';
 import { firstData } from '../src/routes.ts';
 import { match as matchPage, pageOf } from '../src/pages.ts';
 import * as list from '../src/views/tournaments.ts';
@@ -21,13 +22,11 @@ import * as creator from '../src/views/tournament-new.ts';
 import * as builder from '../src/views/tournament-pool.ts';
 import { PT } from '../../assets/js/core/pt.js';
 import { deal } from '../../tournaments/pools.js';
-import { tournamentData, NAME, TEAM_NAMES } from './tournament-data.mjs';
+import { sampleCore, tournamentData, NAME, TEAM_NAMES } from './tournament-data.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const dir = path.resolve(process.env.PTCATCH_DATA ?? path.join(repo, 'data'));
-const skip = !fs.existsSync(path.join(dir, 'packs', 'core.ptcb')) && `no packs in ${dir}`;
-
-let core = null;
+let core = fs.existsSync(path.join(dir, 'packs', 'core.ptcb')) ? null : sampleCore();
 const coreOf = () => {
   if (core) return core;
   const bytes = fs.readFileSync(path.join(dir, 'packs', 'core.ptcb'));
@@ -44,8 +43,8 @@ const players = () => coreOf().players;
 const ESCAPED = 'Taça de &lt;Inverno&gt; 2v2';
 
 /** A tournament's page for a visitor. */
-const page = (tn, { me = null, tab = 'overview', visitor = null, round = null, open = null, lang = 'en' } = {}) => String(view.render(ctxFor(lang, { me }), {
-  players: players(), id: tn.id, body: data().one(tn, visitor), trouble: null, tab, round, signInHere: true, wallet: me === null ? null : { b: 500 }, open,
+const page = (tn, { me = null, tab = 'overview', visitor = null, round = null, open = null, lang = 'en', matches } = {}) => String(view.render(ctxFor(lang, { me }), {
+  players: players(), id: tn.id, body: data().one(tn, visitor), trouble: null, tab, round, signInHere: true, wallet: me === null ? null : { b: 500 }, open, matches,
 }));
 const matchOf = (tn, n, { me = null, visitor = null, open = null, duel = null, lang = 'en' } = {}) => String(matchView.render(ctxFor(lang, { me }), {
   players: players(), id: tn.id, n, body: data().one(tn, visitor), trouble: null, duel, maps: {}, open,
@@ -64,7 +63,7 @@ test('the routes: the list, a tournament and its tabs, a match, the form and the
   }
 });
 
-test('the list: sections by where each tournament stands, what waits for the visitor, and a copy without the endpoints', { skip }, () => {
+test('the list: sections by where each tournament stands, what waits for the visitor, and a copy without the endpoints', () => {
   const d = data();
   const out = String(list.render(ctxFor(), { players: players(), list: d.list(null), trouble: null }));
   assert.match(out, /Experimental/);
@@ -72,7 +71,7 @@ test('the list: sections by where each tournament stands, what waits for the vis
   assert.ok(out.includes(ESCAPED) && !out.includes(NAME), 'names are escaped');
   assert.match(out, /href="\/tournament\/7"/);
   assert.match(out, /Autumn &lt;cup&gt;/);
-  assert.doesNotMatch(out, /Draft cup|Waiting cup|Waiting for you/);
+  assert.doesNotMatch(out, /Draft cup|Opening cup|Waiting for you/);
   assert.match(out, /href="\/tournament\/new"/);
 
   const invited = String(list.render(ctxFor('en', { me: d.ids[7] }), { players: players(), list: d.list(d.ids[7]), trouble: null }));
@@ -80,7 +79,7 @@ test('the list: sections by where each tournament stands, what waits for the vis
   assert.ok(invited.includes('Banana Split'), 'the invite names the team');
 
   const admin = String(list.render(ctxFor('en', { me: d.ids[12] }), { players: players(), list: d.list(d.ids[12], { admin: true }), trouble: null }));
-  assert.match(admin, /Waiting cup/);
+  assert.match(admin, /Opening cup/);
 
   const organiser = String(list.render(ctxFor('en', { me: d.creator }), { players: players(), list: d.list(d.creator), trouble: null }));
   assert.match(organiser, /Draft cup/);
@@ -89,7 +88,7 @@ test('the list: sections by where each tournament stands, what waits for the vis
   assert.match(String(list.render(ctxFor(), { players: players(), list: { now: d.now, bananas: false, tournaments: [], you: null }, trouble: null })), /Create a tournament/);
 });
 
-test('sign-ups: the visitor’s place follows who they are', { skip }, () => {
+test('sign-ups: the visitor’s place follows who they are', () => {
   const d = data();
   const tn = d.signups;
   const out = page(tn);
@@ -118,6 +117,17 @@ test('sign-ups: the visitor’s place follows who they are', { skip }, () => {
   const invited = page(tn, { me: d.ids[7], visitor: d.you(d.ids[7], { state: 'invited', invites: [4] }) });
   assert.match(invited, /data-act="answer-yes"[^>]*data-value="4"/);
   assert.match(invited, /data-act="answer-no"/);
+  assert.match(invited, /Join for 100/);
+  assert.match(invited, /<h2 id="tn-you-title"[^>]*>[^<]*invited you to Banana Split<\/h2>/);
+  const invites = page(tn, { me: d.ids[7], visitor: d.you(d.ids[7], { state: 'invited', invites: [3, 4] }) });
+  assert.match(invites, /You have 2 invites/);
+  assert.equal(invites.match(/data-act="answer-yes"/g)?.length, 2);
+  const full = page({ ...tn, places: 3 }, { me: d.ids[7], visitor: d.you(d.ids[7], { state: 'invited', invites: [4] }) });
+  assert.match(full, /bracket is full/);
+  assert.match(full, /data-act="answer-yes"[^>]*disabled/);
+  const start = page(tn, { me: d.ids[7], visitor: d.you(d.ids[7], { state: 'invited', invites: [4] }), open: 'start' });
+  assert.match(start, /id="tn-team-name"/);
+  assert.doesNotMatch(start, /data-act="answer-yes"/);
 
   // Someone who can't enter is told why.
   assert.match(page(tn, { me: 999000111, visitor: d.you(999000111, { eligible: false, why: 'not_pt' }) }), /Portuguese players/);
@@ -131,19 +141,83 @@ test('sign-ups: the visitor’s place follows who they are', { skip }, () => {
   assert.match(free, /🍌|bananas/i);
 });
 
-test('an admin approves a tournament that waits, or sends it back with a note', { skip }, () => {
+test('the directory combines reminders for one match, keeps other matches and links to a draft', () => {
   const d = data();
-  const out = page(d.waiting, { me: d.ids[12], visitor: d.you(d.ids[12], { admin: true }) });
-  assert.match(out, /data-act="approve"/);
-  assert.match(out, /data-act="open"[^>]*data-value="return"/);
-  assert.match(page(d.waiting, { me: d.ids[12], visitor: d.you(d.ids[12], { admin: true }), open: 'return' }), /id="tn-note"/);
-  // Its organiser only sees that it waits.
-  const mine = page(d.waiting, { me: d.creator, visitor: d.you(d.creator, { organiser: true }) });
-  assert.doesNotMatch(mine, /data-act="approve"/);
-  assert.match(mine, /admin/i);
+  const directory = d.list(d.creator);
+  const common = { tournament: 8, match: 3, title: 'Cup', versus: 'Mango' };
+  directory.you.waiting.push(
+    { ...common, kind: 'match', time: d.now + 7200 },
+    { ...common, kind: 'proposal', time: d.now + 3600 },
+    { ...common, tournament: 7, kind: 'match', time: null },
+  );
+  const out = String(list.render(ctxFor('en', { me: d.creator }), { players: players(), list: directory }));
+  assert.equal(out.match(/href="\/tournament\/8\/match\/3"/g)?.length, 1);
+  assert.match(out, /Proposed for/);
+  assert.match(out, /Scheduled for/);
+  assert.match(out, /href="\/tournament\/7\/match\/3"/);
+  assert.match(out, /href="\/tournament\/9">Continue draft/);
+  assert.doesNotMatch(out, /href="\/tournament\/new"/);
 });
 
-test('being played: the bracket, the pools, the teams', { skip }, () => {
+test('the visitor sees the local calendar day across midnight, including Lisbon’s change to summer time', () => {
+  const now = Date.parse('2026-03-28T23:45:00Z') / 1000;
+  const ctx = { ...ctxFor(), now: () => now };
+  const parts = whenParts(ctx, now + 23 * 3600, 'Asia/Tokyo');
+  assert.match(parts.lisbon, /Tomorrow, 23:45/);
+  assert.match(parts.local, /30 Mar.*07:45/);
+  assert.equal(whenParts(ctx, now + 23 * 3600, 'Europe/Lisbon').local, null);
+});
+
+test('pending fees do not count as confirmed entries or unlock an early draw', () => {
+  const d = data();
+  const me = d.creator, visitor = d.you(me, { organiser: true });
+  const solo = { ...d.solo, solo: d.ids.slice(0, 12).map((u, i) => ({ u, state: i === 11 ? 'paying' : 'in' })) };
+  const out = page(solo, { me, visitor });
+  assert.match(out, /11 of 24/);
+  assert.doesNotMatch(out, /12 of 24/);
+  assert.match(out, /data-value="draw" disabled/);
+  assert.match(out, /at least 12 players/);
+  const full = page({ ...solo, places: 4, solo: solo.solo.map(p => ({ ...p, state: 'in' })) }, { me, visitor });
+  assert.doesNotMatch(full, /data-act="enter"/);
+  assert.match(full, /Every place is taken/);
+});
+
+test('match filters link to the relevant games, including live games and personal results', () => {
+  const d = data(), tab = 'bracket';
+  const live = page(d.playing, { tab, matches: 'live' });
+  assert.equal(live.match(/tn-match-row/g)?.length, 1);
+  assert.ok(live.includes(`href="/tournament/7/match/${d.liveMatch}"`));
+  assert.match(live, /data-matches="live" aria-pressed="true"/);
+  const mine = page(d.playing, { tab, matches: 'mine', me: d.ids[0], visitor: d.you(d.ids[0], { team: 1, state: 'in' }) });
+  assert.equal(mine.match(/tn-match-row/g)?.length, 2);
+  assert.ok(mine.includes(`href="/tournament/7/match/${d.proposedMatch}"`));
+  assert.match(mine, /Forfeit/);
+  assert.match(page(d.playing, { tab, matches: 'mine' }), /data-jump-round/);
+  assert.equal(page(d.playing, { tab, matches: 'results' }).match(/tn-match-row/g)?.length, 3);
+  assert.doesNotMatch(page(d.finished, { tab }), /data-matches="live"/);
+  const cancelled = { ...d.playing, status: 'cancelled' };
+  assert.doesNotMatch(page(cancelled, { tab }), /Being played now|tn-live|Only if needed/);
+  assert.doesNotMatch(page(cancelled), /class="tn-now"/);
+});
+
+test('an organiser can change the order of complete teams, and edit unreleased pools before sign-ups open', () => {
+  const d = data(), me = d.creator, visitor = d.you(me, { organiser: true });
+  const teams = [...d.signups.teams].reverse();
+  const table = page({ ...d.signups, teams, seeding: 'manual' }, { me, visitor, tab: 'teams' });
+  assert.ok(table.indexOf('Os Apanhadores') < table.indexOf('Fruta da Época'));
+  assert.match(table, /data-act="seed-down" data-value="1"[^>]*disabled/);
+  assert.doesNotMatch(table, /data-act="seed-up" data-value="4"/);
+  assert.match(page(d.opening, { me, visitor, tab: 'pools' }), /href="\/tournament\/10\/pool\//);
+});
+
+test('pending payment explains the next step without an admin review', () => {
+  const d = data();
+  const out = page(d.opening, { me: d.creator, visitor: d.you(d.creator, { organiser: true }) });
+  assert.match(out, /Sign-ups open once the bot collects/);
+  assert.doesNotMatch(out, /data-act="approve"|approval|Approved|Waiting for an admin/);
+});
+
+test('being played: the bracket, the pools, the teams', () => {
   const d = data();
   const tn = d.playing;
   const bracket = page(tn, { tab: 'bracket' });
@@ -163,6 +237,7 @@ test('being played: the bracket, the pools, the teams', { skip }, () => {
   assert.match(pools, /data-copy-pool/);
   // A round whose pool players can't see yet says when they will; its organiser sees it.
   const later = page(tn, { tab: 'pools', round: 2 });
+  assert.match(later, /Unreleased/);
   assert.doesNotMatch(later, /Title &lt;NM1&gt;/);
   assert.match(later, /Shown when/);
   assert.ok(page(tn, { tab: 'pools', round: 1, me: d.creator, visitor: d.you(d.creator, { organiser: true }) }).includes('Title &lt;NM1&gt;'));
@@ -175,7 +250,7 @@ test('being played: the bracket, the pools, the teams', { skip }, () => {
   assert.match(overview, /class="tn-row|tn-match-row/);
 });
 
-test('finished: the final standings', { skip }, () => {
+test('finished: the final standings', () => {
   const d = data();
   const out = page(d.finished);
   assert.match(out, /Final standings/);
@@ -184,7 +259,7 @@ test('finished: the final standings', { skip }, () => {
   assert.match(page(d.finished, { tab: 'bracket' }), /Third place|third place/);
 });
 
-test('a match: before it, while it’s played and after', { skip }, () => {
+test('a match: before it, while it’s played and after', () => {
   const d = data();
   const tn = d.playing;
   const m = tn.matches.find(x => x.n === d.proposedMatch);
@@ -241,7 +316,7 @@ test('a match: before it, while it’s played and after', { skip }, () => {
   assert.match(matchOf(tn, 999), /no such match/);
 });
 
-test('the organiser’s form: new, a draft, and its checks', { skip }, () => {
+test('the organiser’s form: new, a draft, and its checks', () => {
   const d = data();
   const fresh = { players: players(), signInHere: true, trouble: null, bananas: true, draft: null, other: null, wallet: { b: 5000 }, now: d.now };
   assert.match(String(creator.render(ctxFor(), fresh)), /Sign in/);
@@ -290,7 +365,7 @@ test('the organiser’s form: new, a draft, and its checks', { skip }, () => {
   assert.doesNotMatch(teamsOut, /data-toggle="third"/);
 });
 
-test('the pool builder: a round’s start, a deal, the checks, and who may change a pool', { skip }, () => {
+test('the pool builder: a round’s start, a deal, the checks, and who may change a pool', () => {
   const d = data();
   const ctx = ctxFor('en', { me: d.creator });
   // Made-up tournament maps: enough of every kind for a standard pool, between 5 and 6.2 stars with each mod on.
@@ -350,7 +425,7 @@ test('the pool builder: a round’s start, a deal, the checks, and who may chang
   assert.match(String(builder.render(ctx, { ...at, n: 99 })), /no such round/);
 });
 
-test('a tournament whose teams are drawn, and Portuguese', { skip }, () => {
+test('a tournament whose teams are drawn, and Portuguese', () => {
   const d = data();
   const solo = page(d.solo, { me: d.ids[9], visitor: d.you(d.ids[9]) });
   assert.match(solo, /data-act="enter"/);

@@ -100,7 +100,10 @@ const parse = (text, fallback) => { try { return text === null || text === undef
 /** Statuses a tournament has left for good. */
 export const OVER = ['finished', 'cancelled'];
 /** Statuses only the organiser and admins see. */
-export const PRIVATE = ['draft', 'waiting', 'opening'];
+export const PRIVATE = ['draft', 'opening'];
+// Pre-release submissions awaiting review stay private. Their organisers can edit and publish
+// explicitly, so reading an old submission never queues a charge.
+const statusOf = status => status === 'waiting' ? 'draft' : status;
 const UNDECIDED = ['waiting', 'ready', 'live'];
 
 // ---- Rows -----------------------------------------------------------------------------------------------------------
@@ -169,6 +172,7 @@ export async function load(db, id) {
   const row = head.results[0];
   if (!row) return null;
   const { request_status: status, request_reason: reason, request_decided: decided, ...t } = row;
+  t.status = statusOf(t.status);
   for (const c of HEAD_JSON) t[c] = parse(t[c], c === 'seeds' ? [] : null);
   const state = { t, open: status ? { status, reason, decided } : null, requests: [] };
   for (const kind of Object.keys(KIDS)) state[kind] = [];
@@ -302,7 +306,7 @@ export async function list(db, { viewer = null, admin = false, limit = 100 } = {
   ]);
   const yours = { players: [], invites: [], matches: [] };
   for (const { k, v } of own.results) yours[k].push(JSON.parse(v));
-  return { tournaments: rows.results.map(r => ({ ...r, brief: parse(r.brief, {}) })), yours };
+  return { tournaments: rows.results.map(r => ({ ...r, status: statusOf(r.status), brief: parse(r.brief, {}) })), yours };
 }
 
 /** What the list shows of a tournament that its row doesn't say: worked out on every write, kept in `brief`. */
@@ -553,7 +557,7 @@ export function setMaps(state, round, { rolled = null, rules = null, show = null
 }
 
 /**
- * Shows the pools whose time has come, once the tournament is past its opening: at approval, when the round before
+ * Shows the pools whose time has come, once the tournament is past its opening: when sign-ups open, when the round before
  * has no match left to play (the first round: when the bracket is drawn), or when the round's first day begins in
  * Lisbon. Once shown, a pool stays shown.
  */

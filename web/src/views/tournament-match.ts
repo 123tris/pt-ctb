@@ -7,7 +7,7 @@
 import { html, raw, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { Full, Match, OneBody, Round, Team } from '../client/tournaments.ts';
-import { addDays, dayOf, LIMITS as RULES } from '../../../tournaments/rules.js';
+import { addDays, dayOf, lisbonTime, LIMITS as RULES } from '../../../tournaments/rules.js';
 import { slotsNeeded } from '../../../tournaments/pools.js';
 import { empty } from '../ui/page.ts';
 import { playerLinkId, type Players } from '../ui/players.ts';
@@ -15,8 +15,8 @@ import type { MapMeta } from '../ui/maps.ts';
 import { matchUrl, type Duel } from '../ui/duels.ts';
 import { bansSection, board as duelBoard, roundsSection } from './duel.ts';
 import {
-  bansText, bestOfText, bracketRoundName, clockText, dayText, daysText, experimentalTag, isDecided, isMine, mapsLine, matchLabel, membersOf, roundName, sizeText,
-  slotBadge, teamOf, troubleText, waitingSide, whenText, type Trouble,
+  bansText, bestOfText, bracketRoundName, clockText, dayText, daysText, experimentalTag, isDecided, isMine, isReal, mapsLine, matchLabel, membersOf, roundName, sizeText,
+  slotBadge, teamOf, troubleText, waitingSide, whenParts, whenText, type Trouble,
 } from '../ui/tournaments.ts';
 
 export interface Data {
@@ -58,61 +58,75 @@ const problemLine = (): Safe => html`<p class="challenge-warn small" role="alert
 function board(ctx: Ctx, data: Data, tn: Full, m: Match, teams: readonly (Team | null)[]): Safe {
   const { t, fmt } = ctx;
   const done = isDecided(m);
-  const points = done && m.points ? m.points : m.status === 'live' && m.live ? m.live.points : [0, 0];
+  const points = done ? m.points : m.status === 'live' ? m.live?.points : null;
   const side = (i: 0 | 1) => {
     const team = teams[i];
     const won = done && m.won === i;
     return html`<div class="duel-board-side ${won ? 'duel-winner' : ''} ${isMine(ctx, team) ? 'me' : ''}">
       ${team ? html`<div class="duel-team">${tn.size > 1 ? html`<span class="duel-team-name">${team.seed ? html`<span class="tn-seed">${team.seed}</span> ` : ''}${team.name}</span>` : ''}
           <span class="duel-team-players">${membersOf(team).map(u => playerLinkId(ctx, data.players, u, tn.size === 1 ? 'avatar-md' : 'avatar-sm'))}</span></div>`
-        : html`<span class="tn-tbd">${waitingSide(ctx, m, i)}</span>`}
+        : m.from[i] && m.status === 'waiting' ? html`<a href="/tournament/${tn.id}/match/${m.from[i].match}">${waitingSide(ctx, m, i)}</a>`
+          : html`<span class="tn-tbd">${waitingSide(ctx, m, i)}</span>`}
       ${won ? html`<span class="badge badge-gold">${tn.size > 1 ? t('Winners') : t('Winner')}</span>` : ''}
     </div>`;
   };
-  return html`<section class="duel-board" aria-label="${done ? t('Final score') : t('Score')}">
+  return html`<section class="duel-board" aria-label="${done ? t('Final score') : points ? t('Score') : tn.size === 1 ? t('Players') : t('Teams')}">
       ${side(0)}
-      <div class="duel-board-score"><span>${fmt.num(points[0]!)}</span><span class="duel-dash" aria-label="${t('to')}">–</span><span>${fmt.num(points[1]!)}</span></div>
+      ${points ? html`<div class="duel-board-score"><span>${fmt.num(points[0])}</span><span class="duel-dash" aria-label="${t('to')}">–</span><span>${fmt.num(points[1])}</span></div>`
+        : html`<span class="duel-dash">${t('vs')}</span>`}
       ${side(1)}
     </section>`;
 }
 
 /** What the result means for the bracket: who goes where next. */
 function outcome(ctx: Ctx, tn: Full, m: Match, teams: readonly (Team | null)[]): Value {
-  const { t } = ctx;
+  const { t, th } = ctx;
   if (!isDecided(m) || m.won === null) return '';
   const winner = teams[m.won], loser = teams[1 - m.won];
   if (!winner || !loser) return '';
   const next = (took: 'winner' | 'loser') => tn.matches.find(x => x.from.some(f => f?.match === m.n && f.took === took) && x.status !== 'skipped');
   const up = next('winner'), down = next('loser');
   const lower = (s: string) => s.charAt(0).toLocaleLowerCase(ctx.locale) + s.slice(1);
-  const first = up ? t('{team} go on to the {round}.', { team: winner.name, round: lower(bracketRoundName(ctx, up.br, tn)) })
+  const destination = (target: Match) => html`<a href="/tournament/${tn.id}/match/${target.n}">${lower(bracketRoundName(ctx, target.br, tn))} (${matchLabel(target)})</a>`;
+  const first = up ? th('{team} go on to the {round}.', { team: winner.name, round: destination(up) })
     : m.br === '3rd' ? t('{team} take third place.', { team: winner.name }) : t('{team} win the tournament.', { team: winner.name });
-  const second = down ? t('{team} drop to the {round}.', { team: loser.name, round: lower(bracketRoundName(ctx, down.br, tn)) })
+  const second = down ? th('{team} drop to the {round}.', { team: loser.name, round: destination(down) })
     : loser.place ? t('{team} finish in {place}.', { team: loser.name, place: lower(ctx.t('{nth} place', { nth: ctx.fmt.ordinal(loser.place) })) }) : t('{team} are out.', { team: loser.name });
   return html`<p class="notice mt-3">${m.status === 'forfeit' ? html`${t('Decided by forfeit.')} ` : ''}${m.reason ? html`${m.reason} ` : ''}${first} ${second}</p>`;
 }
 
-/** The days a time can be proposed on: the round's, from today, as [day, words]. */
-function dayOptions(ctx: Ctx, round: Round | null, now: number): [string, string][] {
-  if (!round?.first || !round.last) return [];
-  const out: [string, string][] = [];
-  const today = dayOf(now) as string;
-  for (let day = round.first > today ? round.first : today, i = 0; day <= round.last && i < 40; day = addDays(day, 1) as string, i++) out.push([day, dayText(ctx, day)]);
-  return out;
+/** First valid five-minute slot on or after the start of a round. Staff can also reschedule after the round. */
+function earliestTime(round: Round | null, now: number, setting: boolean): number | null {
+  const first = Math.ceil((now + (setting ? 0 : RULES.hourAhead)) / 300) * 300;
+  if (setting) return first;
+  if (!round?.first || !round.last || dayOf(first) > round.last) return null;
+  return Math.max(first, lisbonTime(round.first));
 }
 
-/** The day-and-time fields a proposal or a set time is typed into. */
-function timeFields(ctx: Ctx, data: Data, round: Round | null, m: Match, action: string, label: string, primary: boolean): Value {
+/** Players can only propose inside their round. Staff can use any future day. */
+function timeFields(ctx: Ctx, data: Data, round: Round | null, m: Match, action: 'propose' | 'set', earliest: number): Safe {
   const { t } = ctx;
-  const days = dayOptions(ctx, round, data.body!.now);
-  if (!days.length) return html`<p class="small muted">${t('The round’s dates are over. The organiser or an admin can still set a time.')}</p>`;
-  const current = m.time ? (dayOf(m.time) as string) : '';
-  return html`<div class="tn-propose" data-box="${action}">
-      <div class="field"><label for="mk-day">${t('Day')}</label><select class="select" id="mk-day">${days.map(([day, words]) => html`<option value="${day}" ${day === current ? raw('selected') : ''}>${words}</option>`)}</select></div>
-      <div class="field"><label for="mk-time">${t('Time (Lisbon)')}</label><input class="input tn-num" id="mk-time" type="time" value="${m.time ? clockText(ctx, m.time) : '21:00'}" step="300"></div>
-      ${act(`${action}-send`, label, { primary })}${act('close', t('Cancel'))}
-    </div>
-    ${data.free?.length ? html`<p class="small">${t('Two matches start around then already. Free times near it:')}</p>
+  const setting = action === 'set';
+  const first = dayOf(earliest);
+  const last = round?.last ?? first;
+  const days: string[] = [];
+  if (!setting) {
+    for (let day = first; day <= last && days.length < RULES.roundMaxDays; day = addDays(day, 1)) days.push(day);
+  }
+  const suggested = m.time && m.time >= earliest && (setting || dayOf(m.time) <= last)
+    ? m.time : Math.max(earliest, lisbonTime(first, 21));
+  const current = dayOf(suggested);
+  return html`<p id="mk-hint">${setting ? t('Choose a 5-minute slot. This sets the time immediately for both sides.')
+    : t('Choose a 5-minute slot at least an hour ahead. The other side must agree.')}</p>
+    <form class="tn-propose" data-box="${action}" aria-describedby="mk-hint">
+      <div class="field"><label for="mk-day">${t('Day')}</label>
+        ${setting ? html`<input class="input" id="mk-day" type="date" required min="${first}" value="${current}">`
+          : html`<select class="select" id="mk-day">${days.map(day => html`<option value="${day}" ${day === current ? raw('selected') : ''}>${dayText(ctx, day)}</option>`)}</select>`}
+      </div>
+      <div class="field"><label for="mk-time">${t('Time (Lisbon)')}</label><input class="input tn-num" id="mk-time" type="time" required aria-describedby="mk-hint" value="${clockText(ctx, suggested)}" step="300"></div>
+      <div class="btn-row"><button class="btn btn-primary" type="submit" data-act="${action}-send">${setting ? t('Set this time') : t('Propose a time')}</button>${act('close', t('Cancel'))}</div>
+    </form>
+    ${data.free?.length ? html`<p role="alert" tabindex="-1" data-alternatives>${setting ? t('That slot is taken. Set a nearby time instead.') : t('That slot is taken. Propose a nearby time instead.')}</p>
       <div class="btn-row">${data.free.map(time => act(`${action}-at`, whenText(ctx, time), { small: true, value: time }))}</div>` : ''}`;
 }
 
@@ -124,7 +138,7 @@ function when(ctx: Ctx, data: Data, tn: Full, m: Match, round: Round | null, tea
   const privileged = Boolean(you && (you.organiser || you.admin));
   if (m.status === 'waiting') {
     return html`<section class="tn-when" aria-label="${t('When it’s played')}"><div class="tn-when-time">${t('Waiting for its teams')}</div>
-      <p>${t('It gets a time as soon as both sides are known: the round’s last evening at 21:00, Lisbon time, until the two agree another.')}</p></section>`;
+      <p>${t('The match gets a time once both sides are known. The players can then agree on a different time.')}</p></section>`;
   }
   if (m.status === 'live') {
     const live = m.live;
@@ -139,39 +153,52 @@ function when(ctx: Ctx, data: Data, tn: Full, m: Match, round: Round | null, tea
       const s = round?.pool?.find(x => x.slot === slot);
       return s?.map && s.title ? html` <a class="small" href="/map/${s.map}">${s.title}</a>` : '';
     };
-    return html`<section class="tn-when" aria-label="${t('When it’s played')}"><div class="tn-when-time">${t('Being played now')}</div>
-      <p>${phase} ${t('This page fills in as the bot reports; it asks again every minute.')}</p>
+    return html`<section class="tn-when" aria-label="${t('Being played now')}">
+      <p>${t('Being played now')} · ${live ? t('Updated {ago}', { ago: ctx.fmt.ago(live.at) }) : t('Waiting for the bot')}</p>
+      <div class="tn-when-time" data-phase>${phase}</div>
       ${live && (live.bans.length || live.picks.length) ? html`<ul class="duel-bans">
         ${live.bans.map(b => html`<li>${th('{team} banned {slot}', { team: html`<b>${name(b.team)}</b>`, slot: slotBadge(ctx, b.slot) })}${title(b.slot)}</li>`)}
         ${live.picks.map(p => html`<li>${p.team === null ? th('Tiebreaker {slot}', { slot: slotBadge(ctx, p.slot) }) : th('{team} picked {slot}', { team: html`<b>${name(p.team)}</b>`, slot: slotBadge(ctx, p.slot) })}${title(p.slot)}${
           p.winnerTeam !== null ? html` · ${t('won by {team}', { team: name(p.winnerTeam) })}` : ''}</li>`)}
       </ul>` : ''}
-      ${m.mp ? html`<div class="btn-row"><a class="btn" href="${matchUrl(m.mp)}" target="_blank" rel="noopener">${t('Match on osu!')}</a></div>` : ''}</section>`;
+      <p>${t('This page refreshes every minute.')}</p>
+    </section>`;
   }
-  // Ready: a time (or none, after a match that didn't happen), a proposal perhaps, and the buttons of whoever may use them.
+  // The proposed time is never the scheduled one until the other side accepts it.
   const proposal = m.proposal;
   const theirs = proposal && mySide >= 0 && proposal.by !== mySide;
   const mine = proposal && mySide >= 0 && proposal.by === mySide;
-  const asker = proposal ? teams[proposal.by]?.name ?? '' : '';
-  const timeLine = m.time ? whenText(ctx, m.time) : t('No time yet');
-  const words = !m.time ? t('The match didn’t happen at its time, so it needs a new one. Propose one inside the round’s dates ({days}), at least an hour away.', { days: daysText(ctx, round?.first ?? null, round?.last ?? null) })
-    : proposal ? th('{team} asked to play on {when} instead. Until the other side answers, the current time stands.', { team: html`<b>${asker}</b>`, when: html`<b>${whenText(ctx, proposal.time)}</b>` })
-      : t('The bot opens the lobby at {time} and invites everyone in osu!. A side that isn’t all there 15 minutes after the time loses the match.', { time: clockText(ctx, m.time - RULES.lobbyOpens) });
+  const now = data.body!.now;
+  const expired = Boolean(proposal && proposal.time < now + RULES.lobbyOpens);
+  const first = earliestTime(round, now, false);
+  const editing = data.open === 'propose' || data.open === 'set';
+  const stamp = (time: number) => {
+    const { lisbon, local } = whenParts(ctx, time);
+    return html`<time datetime="${new Date(time * 1000).toISOString()}">${lisbon}${local ? html`<span class="status-date">${t('{time} your time', { time: local })}</span>` : ''}</time>`;
+  };
   const buttons: Value[] = [];
   if (mySide >= 0) {
-    if (theirs) buttons.push(act('answer-yes', t('Accept {when}', { when: whenText(ctx, proposal!.time) }), { primary: true }), act('answer-no', m.time ? t('Keep {when}', { when: whenText(ctx, m.time) }) : t('Decline')));
-    if (mine) buttons.push(html`<span class="small muted">${t('Waiting for the other side’s answer.')}</span>`);
-    if (data.open !== 'propose') buttons.push(act('open', proposal ? t('Propose another time…') : m.time ? t('Propose another time…') : t('Propose a time…'), { value: 'propose', primary: !theirs && !m.time }));
+    if (theirs) {
+      if (!expired) buttons.push(act('answer-yes', t('Accept proposal'), { primary: true }));
+      buttons.push(act('answer-no', m.time ? t('Keep current time') : t('Decline')));
+    }
+    if (first !== null) buttons.push(act('open', proposal || m.time ? t('Propose another time…') : t('Propose a time…'), { value: 'propose', primary: (!theirs || expired) && !m.time }));
   }
-  if (privileged && data.open !== 'set') buttons.push(act('open', t('Set the time…'), { value: 'set' }));
-  return html`<section class="tn-when" aria-label="${t('When it’s played')}">
-      <div class="tn-when-time">${timeLine}</div>
-      <p>${words}</p>
-      ${mySide < 0 && !privileged ? html`<p class="small muted">${tn.size === 1 ? t('Only the two players can propose another time.') : t('Only the two teams’ players can propose another time.')}</p>` : ''}
-      ${data.open === 'propose' ? timeFields(ctx, data, round, m, 'propose', t('Propose it'), true) : ''}
-      ${data.open === 'set' ? timeFields(ctx, data, round, m, 'set', t('Set this time'), false) : ''}
+  if (privileged) buttons.push(act('open', t('Set the time…'), { value: 'set' }));
+  return html`<section class="tn-when" aria-label="${t('When it’s played')}" tabindex="-1">
+      <dl class="kv tn-times">
+        <div><dt>${t('Scheduled (Lisbon)')}</dt><dd>${m.time ? stamp(m.time) : t('No time yet')}</dd></div>
+        ${proposal ? html`<div><dt>${t('Proposed by {team}', { team: teams[proposal.by]?.name ?? '' })}</dt><dd>${stamp(proposal.time)}</dd></div>` : ''}
+      </dl>
+      ${proposal ? html`<p>${expired ? t('This proposal has expired.') : mine ? t('Waiting for the other side’s answer.')
+        : m.time ? t('The scheduled time stands until both sides agree.') : t('The match has no start time until both sides agree.')}</p>`
+        : m.time ? html`<p>${t('The bot opens the lobby at {time} and invites everyone in osu!. A side that isn’t all there 15 minutes after the time loses the match.', { time: clockText(ctx, m.time - RULES.lobbyOpens) })}</p>` : ''}
+      ${first === null && !privileged && (!proposal || expired) ? html`<p>${t('Only the organiser or an admin can set a new time now.')}</p>`
+        : mySide < 0 && !privileged ? html`<p>${tn.size === 1 ? t('Only the two players can propose another time.') : t('Only the two teams’ players can propose another time.')}</p>` : ''}
+      ${data.open === 'propose' && first !== null ? timeFields(ctx, data, round, m, 'propose', first) : ''}
+      ${data.open === 'set' ? timeFields(ctx, data, round, m, 'set', earliestTime(round, now, true)!) : ''}
       ${problemLine()}
-      ${buttons.length ? html`<div class="btn-row">${buttons}</div>` : ''}
+      ${!editing && buttons.length ? html`<div class="btn-row">${buttons}</div>` : ''}
     </section>`;
 }
 
@@ -187,23 +214,27 @@ function lobby(ctx: Ctx, tn: Full, round: Round | null): Value {
       <p class="notice">${t('No bans or picks in this round: the bot rolls each map with its mod when the one before ends, as it does in a duel. First to {n} wins.', { n: target })}</p>
     </section>`;
   }
-  const captain = tn.size === 1 ? t('Each player types {roll}. The higher roll picks first; the other bans first.') : t('Each captain types {roll}. The higher roll picks first; the other team bans first.');
+  const roll = tn.size === 1 ? th('Each player types {roll}.', { roll: kbd('!roll') }) : th('Each captain types {roll}.', { roll: kbd('!roll') });
+  const slots = round.pool?.filter(s => s.slot !== 'TB').map(s => s.slot);
+  const pick = slots?.[0] ?? 'NM1';
+  const ban = slots?.includes('DT2') ? 'DT2' : slots?.at(-1) ?? 'DT2';
   return html`<section class="section">
       <div class="section-head"><h2>${t('In the lobby')}</h2></div>
       <div class="steps">
-        <div class="step"><div><b>${t('Roll')}</b><p>${th(captain, { roll: kbd('!roll') })}</p></div></div>
-        ${round.bans ? html`<div class="step"><div><b>${t('Ban')}</b><p>${th('{n}, by its slot: {ban}.', { n: bansText(ctx, round.bans), ban: kbd('!ban DT2') })}</p></div></div>` : ''}
-        <div class="step"><div><b>${t('Pick')}</b><p>${th('Take turns: {pick}. The bot puts the map and its mods up and starts when everyone is ready, or on {start}.', { pick: kbd('!pick NM1'), start: kbd('!start') })}</p></div></div>
+        <div class="step"><div><b>${t('Roll')}</b><p>${roll} ${t('The higher roll picks first.')} ${round.bans ? t('The other side bans first.') : ''}</p></div></div>
+        ${round.bans ? html`<div class="step"><div><b>${t('Ban')}</b><p>${th('{n}, by its slot: {ban}.', { n: bansText(ctx, round.bans), ban: kbd(`!ban ${ban}`) })}</p></div></div>` : ''}
+        <div class="step"><div><b>${t('Pick')}</b><p>${th('Take turns: {pick}. The bot puts the map and its mods up and starts when everyone is ready, or on {start}.', { pick: kbd(`!pick ${pick}`), start: kbd('!start') })}</p></div></div>
         <div class="step"><div><b>${t('Tiebreaker')}</b><p>${t('At {n}–{n} the bot puts the tiebreaker up by itself.', { n: target - 1 })}</p></div></div>
       </div>
-      <p class="small muted mt-3">${tn.size === 1 ? t('Two minutes for each ban and pick; after that the bot picks at random from what’s left.')
-        : th('Two minutes for each ban and pick; after that the bot picks at random from what’s left. If the captain isn’t in the lobby, a teammate’s {ban} and {pick} count.', { ban: kbd('!ban'), pick: kbd('!pick') })}
-        ${t('First to {n} wins; bans and picks can use up to {maps} of the pool’s maps.', { n: target, maps: slotsNeeded(round.bestOf, round.bans) as number })}</p>
+      <p class="small muted mt-3">${t('You have two minutes per turn. After that the bot chooses at random.')}
+        ${tn.size > 1 ? t('If the captain is absent, a teammate can take their turn.') : ''}
+        ${t('First to {n} wins.', { n: target })}
+        ${round.bans ? t('Bans and picks can use up to {maps} maps before the tiebreaker.', { maps: slotsNeeded(round.bestOf, round.bans) as number }) : ''}</p>
     </section>`;
 }
 
 /** The organiser's and an admin's way to settle a match by hand. */
-function resultTools(ctx: Ctx, data: Data, tn: Full, m: Match, round: Round | null, teams: readonly (Team | null)[]): Value {
+function resultTools(ctx: Ctx, data: Data, m: Match, round: Round | null, teams: readonly (Team | null)[]): Value {
   const { t } = ctx;
   const you = data.body!.you;
   if (!you || !(you.organiser || you.admin) || m.status !== 'ready' || !teams[0] || !teams[1]) return '';
@@ -212,11 +243,11 @@ function resultTools(ctx: Ctx, data: Data, tn: Full, m: Match, round: Round | nu
       <div class="history-body">
         <p class="small muted">${t('For a match the bot didn’t see: a no-show it missed, or one settled by agreement. It moves the bracket on at once and can’t be undone here.')}</p>
         ${data.open === 'result' ? html`<div class="tn-propose" data-box="result">
-            <div class="field"><label for="mk-won">${t('Who won')}</label><select class="select" id="mk-won"><option value="0">${teams[0].name}</option><option value="1">${teams[1].name}</option></select></div>
-            <div class="field"><label for="mk-a">${t('Points: {team}', { team: teams[0].name })}</label><input class="input tn-num" id="mk-a" type="number" min="0" max="${target}" step="1" value="${target}"></div>
-            <div class="field"><label for="mk-b">${t('Points: {team}', { team: teams[1].name })}</label><input class="input tn-num" id="mk-b" type="number" min="0" max="${target}" step="1" value="0"></div>
+            <div class="field"><label for="mk-won">${t('Who won')}</label><select class="select" id="mk-won" required><option value="">${t('Choose a winner…')}</option><option value="0">${teams[0].name}</option><option value="1">${teams[1].name}</option></select></div>
+            <div class="field"><label for="mk-a">${t('Points: {team}', { team: teams[0].name })}</label><input class="input tn-num" id="mk-a" type="number" min="0" max="${target}" step="1" required></div>
+            <div class="field"><label for="mk-b">${t('Points: {team}', { team: teams[1].name })}</label><input class="input tn-num" id="mk-b" type="number" min="0" max="${target}" step="1" required></div>
             <div class="field tn-field-grow"><label for="mk-reason">${t('Why (players see this)')}</label><input class="input" id="mk-reason" maxlength="200" autocomplete="off"></div>
-            ${act('result-send', t('Set this result'))}${act('close', t('Cancel'))}
+            <div class="btn-row">${act('result-send', t('Set this result'))}${act('close', t('Cancel'))}</div>
           </div>` : html`<div class="btn-row">${act('open', t('Set the result by hand…'), { small: true, value: 'result' })}</div>`}
         ${problemLine()}
       </div></details>`;
@@ -233,9 +264,9 @@ export function inner(ctx: Ctx, data: Data): Safe {
   }
   const { tn, m, round, teams } = found;
   const done = isDecided(m);
-  const head = html`<header class="page-head">
-      <span class="eyebrow"><a href="/tournament/${tn.id}">${tn.name}</a> · ${bracketRoundName(ctx, m.br, tn)} · ${t('Match {n}', { n: m.n })}</span>
-      <h1>${t('{a} vs {b}', { a: sideName(ctx, m, teams, 0), b: sideName(ctx, m, teams, 1) })} ${experimentalTag(ctx)}</h1>
+  const head = html`<header class="page-head tn-head">
+      <span class="eyebrow"><a href="/tournament/${tn.id}">${tn.name}</a> · ${bracketRoundName(ctx, m.br, tn)} · ${t('Match {n}', { n: m.n })} ${experimentalTag(ctx)}</span>
+      <h1>${t('{a} vs {b}', { a: sideName(ctx, m, teams, 0), b: sideName(ctx, m, teams, 1) })}</h1>
     </header>`;
   const pool = round ? html`<a href="/tournament/${tn.id}/pools?round=${round.n}">${round.maps === 'pool' ? t('{round} pool', { round: roundName(ctx, round, tn) }) : mapsLine(ctx, round)}</a>` : '';
   const facts: Value[] = [
@@ -244,7 +275,7 @@ export function inner(ctx: Ctx, data: Data): Safe {
   ].filter(Boolean);
   const factsLine = html`<p class="duel-facts">${facts.map((f, i) => html`${i ? html`<span class="sep-dot" aria-hidden="true"> · </span>` : ''}${f}`)}</p>`;
   const links = html`<div class="btn-row mt-3">
-      ${m.mp && m.status !== 'live' ? html`<a class="btn" href="${matchUrl(m.mp)}" target="_blank" rel="noopener">${t('Match on osu!')}</a>` : ''}
+      ${m.mp ? html`<a class="btn ${m.status === 'live' ? 'btn-primary' : ''}" href="${matchUrl(m.mp)}" target="_blank" rel="noopener">${t('Match on osu!')}</a>` : ''}
       <a class="btn" href="/tournament/${tn.id}/bracket">${t('The bracket')}</a>
       ${data.duel ? html`<a class="btn" href="/duel/${data.duel.id}">${t('Duel {code}', { code: data.duel.code ?? `#${data.duel.id}` })}</a>` : ''}
     </div>`;
@@ -259,13 +290,16 @@ export function inner(ctx: Ctx, data: Data): Safe {
       ${duel ? html`${bansSection(ctx, duel, data.maps, data.players)}${roundsSection(ctx, duel, data.maps, data.players)}`
         : m.duel ? html`<p class="small muted mt-3">${t('Each map’s scores show here once the bot’s next update has the duel.')}</p>` : ''}`;
   }
+  if (!isReal(m) || tn.status === 'cancelled') {
+    return html`${head}${empty(tn.status === 'cancelled' ? t('Called off') : m.status === 'bye' ? t('Bye') : t('The first grand final settled the tournament.'))}${links}`;
+  }
   return html`${head}
     ${board(ctx, data, tn, m, teams)}
     ${factsLine}
     ${when(ctx, data, tn, m, round, teams)}
     ${links}
-    ${lobby(ctx, tn, round)}
-    ${resultTools(ctx, data, tn, m, round, teams)}`;
+    ${resultTools(ctx, data, m, round, teams)}
+    ${lobby(ctx, tn, round)}`;
 }
 
 export const render = (ctx: Ctx, data: Data): Safe => html`<div id="tn-page">${inner(ctx, data)}</div>`;

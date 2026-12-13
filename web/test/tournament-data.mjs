@@ -6,6 +6,19 @@ import { drawBracket, advance, standings } from '../../tournaments/bracket.js';
 import { addDays, dayOf, defaultStages, defaultTime, roundOf } from '../../tournaments/rules.js';
 import { SHAPES, modOf, slotsOf } from '../../tournaments/pools.js';
 
+// The views only need these player columns. Keep previews and tests usable on a checkout without exported packs.
+export function sampleCore() {
+  const name = ['Eclipse', 'Kiwi', 'Alfama', 'Figo', 'Moonlit', 'Zero', 'Rosa', 'Mirtilo', 'Manga', 'Lime',
+    'Rain', 'Blueberry', 'Norte', 'Laranja', 'Peach', 'Maracujá'];
+  return {
+    info: { generatedAt: [Date.parse('2026-12-13T18:00:00Z') / 1000] },
+    players: {
+      rows: name.length, id: name.map((_, i) => 100 + i), name, pp: name.map((_, i) => 800000 - i * 23000),
+      colour: [], colourUntil: [], avatar64: [], avatar128: [],
+    },
+  };
+}
+
 export const NAME = 'Taça de <Inverno> 2v2';
 export const TEAM_NAMES = ['Prato <Cheio>', 'Fruta da Época', 'Os Apanhadores', 'Banana Split', 'Salada Mista', 'Cesto Roto', 'Quinta Feira', 'Último Fruto'];
 
@@ -34,7 +47,7 @@ const base = (over = {}) => ({
 const you = (id, over = {}) => ({ id, admin: false, organiser: false, eligible: true, why: null, team: null, state: 'none', invites: [], refused: null, ...over });
 
 /**
- * { now, ids, signups, playing, finished, draft, waiting, solo, list, you }: tournaments at each point of their life,
+ * { now, ids, signups, playing, finished, draft, opening, solo, list, you }: tournaments at each point of their life,
  * the list's answer, and `you(id, over)` for a visitor.
  *   signups   a 2v2, captains' teams: three complete, one forming (ids[6] invited ids[7], who hasn't answered), and
  *             ids[14] asking for a team
@@ -117,7 +130,7 @@ export function tournamentData(ids, now) {
     id: 9, name: 'Draft cup', note: '', creator, status: 'draft', size: 1, bracket: 'se', places: 8, close: now + 7 * 86400, fee: 0, prize: 0, split: 1, extra: '', pot: 0, created: now - 3600, opened: null,
     rounds: draftRounds,
   });
-  const waiting = { ...draft, id: 10, name: 'Waiting cup', status: 'waiting', rounds: roundsFor('se', 8, addDays(today, 7), { shown: 0 }) };
+  const opening = { ...draft, id: 10, name: 'Opening cup', status: 'opening', rounds: roundsFor('se', 8, addDays(today, 7), { shown: 0 }) };
   const solo = base({
     id: 11, name: 'Drawn trios', creator, size: 3, mode: 'draw', close, created: now - 86400, opened: now - 3600, fee: 0, prize: 0, split: 1, extra: '', pot: 0,
     rounds: roundsFor('de', 8, dayOf(close), { shown: 0 }), solo: ids.slice(0, 5).map(u => ({ u, state: 'in' })),
@@ -126,21 +139,20 @@ export function tournamentData(ids, now) {
   const brief = (tn, over = {}) => ({
     id: tn.id, name: tn.name, creator: tn.creator, status: tn.status, size: tn.size, bracket: tn.bracket, places: tn.places, mode: tn.mode, close: tn.close, fee: tn.fee, prize: tn.prize,
     pot: tn.pot, extra: tn.extra, first: tn.rounds[0]?.first ?? null, last: tn.rounds.at(-1)?.last ?? null,
-    entered: tn.teams.filter(t => t.status === 'in').length + tn.solo.length, forming: tn.teams.filter(t => t.status === 'forming').length,
+    entered: tn.teams.filter(t => t.status === 'in').length + tn.solo.filter(p => p.state === 'in').length, forming: tn.teams.filter(t => t.status === 'forming').length,
     round: tn.status === 'playing' ? 1 : null, rounds: tn.rounds.length, done: tn.matches.filter(m => m.status === 'done' || m.status === 'forfeit').length,
-    total: tn.matches.filter(m => m.status !== 'bye' && m.status !== 'skipped').length,
+    total: tn.matches.filter(m => m.status !== 'bye' && m.status !== 'skipped' && !(m.br === 'gf2' && m.status === 'waiting')).length,
     winner: tn.status === 'finished' ? (() => { const w = tn.teams.find(t => t.place === 1); return w ? { name: w.name, players: w.players.map(p => p.u) } : null; })() : null, yours: false, ...over,
   });
   /** The list as a visitor gets it: `me` null for signed out. */
   const list = (me = null, { admin = false } = {}) => ({
     now, bananas: true,
     tournaments: [brief(signups), brief({ ...playing, id: 8, name: 'Autumn <cup>' }), brief(finished), brief(solo),
-      ...(me === creator || admin ? [brief(draft, { yours: me === creator }), brief(waiting, { yours: me === creator })] : [])],
+      ...(me === creator || admin ? [brief(draft, { yours: me === creator }), brief(opening, { yours: me === creator })] : [])],
     you: me === null ? null : {
       id: me, admin, pt: true, draft: me === creator ? draft.id : null,
       waiting: [
         ...(me === ids[7] ? [{ kind: 'invite', tournament: signups.id, title: signups.name, team: 4, name: TEAM_NAMES[3], by: ids[6] }] : []),
-        ...(admin ? [{ kind: 'approve', tournament: waiting.id, title: waiting.name }] : []),
       ],
     },
   });
@@ -150,5 +162,5 @@ export function tournamentData(ids, now) {
     tournament: visitor?.organiser || visitor?.admin ? tn : { ...tn, rounds: tn.rounds.map(r => (r.shown ? r : { ...r, pool: null })) },
   });
 
-  return { now, ids, creator, signups, playing, finished, draft, waiting, solo, list, one, you, liveMatch: live.n, proposedMatch: next?.n ?? null, forfeitMatch: w1[0], duelMatch: w1[1] };
+  return { now, ids, creator, signups, playing, finished, draft, opening, solo, list, one, you, liveMatch: live.n, proposedMatch: next?.n ?? null, forfeitMatch: w1[0], duelMatch: w1[1] };
 }

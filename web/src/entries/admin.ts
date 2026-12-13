@@ -6,7 +6,6 @@
 import { page, type RouterPage } from '../client/page.ts';
 import { store } from '../client/boot.ts';
 import { signInHere } from '../client/bananas.ts';
-import { tournamentsApi, type Brief } from '../client/tournaments.ts';
 import { readCore } from '../gen/packs.ts';
 import { CORE } from '../routes.ts';
 import type { Panel } from '../ui/admin.ts';
@@ -22,16 +21,14 @@ const bot = page<Data>({
   load: async ctx => {
     const here = Boolean(signInHere());
     if (ctx.me === null) return { signInHere: here, loaded: null };
-    const [mine, panel, core, hill, board, waiting] = await Promise.all([
+    const [mine, panel, core, hill, board] = await Promise.all([
       myAdminRequests(),
       ifListed<Panel>('admin.json'),
       store.pack(CORE, readCore),
       ifListed<Loaded['hill']>('hill.json'),
       store.json<Loaded['board']>('bounties.json').catch(() => null),
-      // The tournaments an organiser has sent for approval: an admin's list has them.
-      tournamentsApi('/api/tournaments').then(res => (res.ok && Array.isArray(res.body?.tournaments) ? (res.body.tournaments as Brief[]).filter(b => b.status === 'waiting') : [])).catch(() => []),
     ]);
-    return { signInHere: here, loaded: { mine, panel, core, hill, board, tournaments: waiting } };
+    return { signInHere: here, loaded: { mine, panel, core, hill, board } };
   },
   title: ctx => ctx.t('Admin'),
   render: (ctx, data) => render(ctx, data),

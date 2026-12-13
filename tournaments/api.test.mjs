@@ -147,13 +147,12 @@ function form(extra = {}) {
 }
 const rolledAll = async (env, id, as) => { for (const r of (await tournament(env, id, as)).rounds) await ok(call(env, api.savePool, { as, body: { maps: 'rolled', rolled: {} }, method: 'PUT' }, id, r.n)); };
 
-/** A tournament with sign-ups open: made by `organiser`, every round on rolled maps, sent, approved, and the bot's yes taken in. */
+/** A tournament with sign-ups open: made by `organiser`, every round on rolled maps, published, and the bot's yes taken in. */
 async function opened(env, organiser, extra = {}) {
   const made = await ok(call(env, api.create, { as: organiser, body: { draft: form(extra) } }));
   const id = made.tournament.id;
   await rolledAll(env, id, organiser);
   await ok(post(env, api.send, organiser, id));
-  await ok(post(env, api.approve, ADMIN, id));
   await asked(env);
   const t = await tournament(env, id, organiser);
   assert.equal(t.status, 'signups');
@@ -218,29 +217,11 @@ test('a draft: made by a signed-in PT player, theirs alone until it opens, one u
   assert.deepEqual([failed.status, failed.body.code], [400, 'checks_fail']);
   assert.deepEqual(failed.body.checks.filter(c => !c.ok).map(c => [c.code, c.rounds]), [['maps', [1, 2, 3]]]);
   await rolledAll(env, t.id, A);
-  assert.deepEqual(await refused(post(env, api.approve, ADMIN, t.id)), [409, 'wrong_state']);
-  const sent = await ok(post(env, api.send, A, t.id));
-  assert.equal(sent.tournament.status, 'waiting');
-  // Waiting: its organiser can't change it any more, an admin can; it waits in the admins' list.
-  assert.deepEqual(await refused(put(A, form())), [409, 'not_draft']);
+  // Only the creator can publish. Without a posting fee the tournament opens in the same request.
+  assert.deepEqual(await refused(post(env, api.send, ADMIN, t.id)), [403, 'not_yours']);
+  const open = await ok(post(env, api.send, A, t.id));
+  assert.deepEqual((await listed(env, ADMIN)).you.waiting, []);
   assert.deepEqual(await refused(post(env, api.send, A, t.id)), [409, 'not_draft']);
-  assert.deepEqual(await refused(call(env, api.savePool, { as: A, body: { maps: 'rolled' }, method: 'PUT' }, t.id, 1)), [409, 'not_draft']);
-  assert.deepEqual((await listed(env, ADMIN)).you.waiting, [{ kind: 'approve', tournament: t.id, title: 'Taça da Primavera' }]);
-  assert.deepEqual((await listed(env, A)).you.draft, null);
-  assert.equal((await ok(put(ADMIN, form({ name: 'Taça da Primavera', size: 2, mode: 'draw', places: 8 })))).tournament.rankLimit, null);
-  assert.equal((await call(env, api.one, { as: B }, t.id)).status, 404);
-
-  // Sent back with a note: a draft again, and it waits for its organiser.
-  assert.deepEqual(await refused(post(env, api.giveBack, A, t.id, { note: 'x' })), [403, 'not_admin']);
-  assert.deepEqual(await refused(post(env, api.approve, A, t.id)), [403, 'not_admin']);
-  const back = await ok(post(env, api.giveBack, ADMIN, t.id, { note: 'Datas   demasiado cedo.' }));
-  assert.deepEqual([back.tournament.status, back.tournament.reason], ['draft', 'Datas demasiado cedo.']);
-  assert.deepEqual(await refused(post(env, api.giveBack, ADMIN, t.id, { note: 'x' })), [409, 'wrong_state']);
-  assert.deepEqual((await listed(env, A)).you, { id: A, admin: false, pt: true, draft: t.id, waiting: [{ kind: 'returned', tournament: t.id, title: 'Taça da Primavera' }] });
-
-  // Sent again and approved: with no bananas here sign-ups open at once, nothing is asked of the bot, and it's public.
-  await ok(post(env, api.send, A, t.id));
-  const open = await ok(post(env, api.approve, ADMIN, t.id));
   assert.deepEqual([open.tournament.status, open.tournament.opened, open.tournament.reason], ['signups', NOW, null]);
   assert.deepEqual(await asked(env), []);
   assert.equal((await read(env, t.id)).you, null);
@@ -270,6 +251,20 @@ test('a round keeps its maps through a saved form only while it covers the same 
   assert.deepEqual((await put(form({ bracket: 'se', places: 4 }))).tournament.rounds.map(r => [r.covers, r.maps]), [[['w1'], null], [['w2'], null]]);
 });
 
+test('legacy submissions stay private and uncharged until the organiser publishes', async () => {
+  const env = envWith({ TOURNAMENT_BANANAS: '1' });
+  const { tournament: { id } } = await ok(call(env, api.create, { as: A, body: { draft: form() } }));
+  await rolledAll(env, id, A);
+  await env.ECONOMY.prepare("UPDATE tournaments SET status = 'waiting' WHERE id = ?1").bind(id).run();
+  assert.equal((await tournament(env, id, A)).status, 'draft');
+  assert.equal((await listed(env, A)).you.draft, id);
+  assert.deepEqual((await listed(env, ADMIN)).you.waiting, []);
+  assert.deepEqual((await listed(env)).tournaments, []);
+  assert.deepEqual(await asked(env), []);
+  assert.equal((await ok(post(env, api.send, A, id))).tournament.status, 'opening');
+  assert.equal((await asked(env)).length, 1);
+});
+
 test('deleting: a draft or one that waits is gone for good, and its organiser can make another', async () => {
   const env = envWith();
   const t = (await ok(call(env, api.create, { as: A, body: { draft: form() } }))).tournament;
@@ -280,7 +275,7 @@ test('deleting: a draft or one that waits is gone for good, and its organiser ca
   // One that waits, too; and an admin's cancel of someone's draft keeps it, called off, out of every list.
   const second = (await ok(call(env, api.create, { as: A, body: { draft: form() } }))).tournament;
   await rolledAll(env, second.id, A);
-  await ok(post(env, api.send, A, second.id));
+  await env.ECONOMY.prepare("UPDATE tournaments SET status = 'waiting' WHERE id = ?1").bind(second.id).run();
   assert.deepEqual((await post(env, api.cancel, A, second.id)).body, { ok: true, deleted: true });
   for (const table of ['tournaments', 'tournament_rounds', 'tournament_teams', 'tournament_players', 'tournament_matches']) {
     assert.equal((await env.ECONOMY.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n, 0, table);
@@ -453,14 +448,12 @@ test('with bananas: the posting fee and the prize money, entry fees, refunds, an
   assert.deepEqual([made.bananas, made.tournament.fee, made.tournament.prize, made.tournament.split, made.tournament.pot], [true, 100, 1000, 3, 0]);
   await rolledAll(env, id, A);
   // The form's checks leave the wallet to the bot.
-  const sent = await ok(post(env, api.send, A, id));
-  assert.equal(sent.tournament.status, 'waiting');
-  // Approved: the bot is asked for the posting fee and the prize money, and sign-ups wait for its yes.
-  const waiting = await ok(post(env, api.approve, ADMIN, id));
+  const waiting = await ok(post(env, api.send, A, id));
+  assert.deepEqual((await listed(env, ADMIN)).you.waiting, []);
   assert.deepEqual([waiting.tournament.status, waiting.tournament.opened, waiting.tournament.pot], ['opening', null, 0]);
   assert.equal((await call(env, api.one, { as: B }, id)).status, 404);
   assert.deepEqual((await listed(env, B)).tournaments, []);
-  assert.deepEqual(await refused(post(env, api.approve, ADMIN, id)), [409, 'wrong_state']);
+  assert.deepEqual(await refused(post(env, api.send, A, id)), [409, 'not_draft']);
   NOW += 60;
   assert.deepEqual(await asked(env), [[A, 'tournament.open', { tournamentId: id, fee: 2000, prize: 1000, name: NAME }]]);
   const open = await tournament(env, id, B);
@@ -554,16 +547,14 @@ test('with bananas: an opening the bot refuses is a draft again; calling off sen
   const id = (await ok(call(env, api.create, { as: A, body: { draft: form({ name: NAME, fee: 50, prize: 500 }) } }))).tournament.id;
   await rolledAll(env, id, A);
   await ok(post(env, api.send, A, id));
-  await ok(post(env, api.approve, ADMIN, id));
   NOW += 60;
   await asked(env, () => 'You don’t have 2,500 bananas.');
   const back = await read(env, id, A);
   assert.deepEqual([back.tournament.status, back.tournament.reason, back.tournament.opened, back.tournament.pot], ['draft', 'You don’t have 2,500 bananas.', null, 0]);
   assert.deepEqual((await listed(env, A)).you, { id: A, admin: false, pt: true, draft: id, waiting: [{ kind: 'returned', tournament: id, title: NAME }] });
-  // Sent and approved again, then called off before the bot answered: the prize money's way back is queued behind
+  // Published again, then called off before the bot answered: the prize money's way back is queued behind
   // the request that takes it, and nobody else ever saw it.
   await ok(post(env, api.send, A, id));
-  await ok(post(env, api.approve, ADMIN, id));
   const off = await ok(post(env, api.cancel, A, id, { reason: 'Mudei de ideias.' }));
   assert.deepEqual([off.tournament.status, off.tournament.reason, off.tournament.pot], ['cancelled', 'Mudei de ideias.', 0]);
   assert.deepEqual(await asked(env), [[A, 'tournament.open', { tournamentId: id, fee: 2000, prize: 500, name: NAME }], [A, 'tournament.refund', { tournamentId: id, amount: 500, what: 'prize', name: NAME }]]);
@@ -752,7 +743,9 @@ test('seeding: by duel rating, by hand, and at random; byes when the bracket isn
   assert.deepEqual(await refused(post(env, api.seeds, A, second.id, { order: [3, 1] })), [403, 'not_yours']);
   assert.deepEqual(await refused(post(env, api.seeds, B, second.id, { order: 'x' })), [400, 'bad_tournament']);
   assert.deepEqual(await refused(post(env, api.seeds, A, rated.id, { order: [1] })), [409, 'wrong_state']);
-  await ok(post(env, api.seeds, B, second.id, { order: [3, 99, 1, 3] }));
+  const saved = await ok(post(env, api.seeds, B, second.id, { order: [3, 99, 1, 3] }));
+  assert.deepEqual(saved.tournament.teams.map(team => team.id), [3, 1, 2, 4]);
+  assert.ok(saved.tournament.teams.every(team => team.seed === null));
   const manual = (await ok(post(env, api.close, ADMIN, second.id))).tournament;
   assert.deepEqual(manual.teams.map(x => [x.id, x.captain, x.seed]), [[3, C, 1], [1, A, 2], [2, B, 3], [4, D, 4]]);
   assert.deepEqual(await refused(post(env, api.seeds, B, second.id, { order: [1] })), [409, 'wrong_state']);
@@ -1016,7 +1009,7 @@ test('a pool: its maps read from the site’s data or from osu!, checked, and ke
   assert.equal((await env.ECONOMY.prepare('SELECT COUNT(*) AS n FROM tournament_pool_maps WHERE round = 2').first()).n, 0);
 });
 
-test('a pool is shown to players at approval, when the round before ends, or when its round starts, and is its organiser’s until then', async () => {
+test('a pool is shown to players when sign-ups open, when the round before ends, or when its round starts, and is its organiser’s until then', async () => {
   const env = envWith();
   publish(d => { d.pools = poolsFile(); });
   const three = (a, b, c) => [{ slot: 'NM1', map: a }, { slot: 'NM2', map: b }, { slot: 'TB', map: c }];
@@ -1029,13 +1022,11 @@ test('a pool is shown to players at approval, when the round before ends, or whe
   await ok(put(A, one.id, 1, 'before', three(101, 102, 104)));
   await ok(put(A, one.id, 2, 'start', three(105, 106, 107)));
   await ok(post(env, api.send, A, one.id));
-  // The other shows its first at approval, its second when the first round has no match left.
+  // The other shows its first when sign-ups open, its second when the first round has no match left.
   const two = (await ok(call(env, api.create, { as: B, body: { draft: form({ name: 'Outra Taça' }) } }))).tournament;
   await ok(put(B, two.id, 1, 'approval', three(101, 102, 104)));
   await ok(put(B, two.id, 2, 'before', three(105, 106, 107)));
   await ok(post(env, api.send, B, two.id));
-  await ok(post(env, api.approve, ADMIN, one.id));
-  await ok(post(env, api.approve, ADMIN, two.id));
 
   // Sign-ups: players see only what's shown; the rules a pool was built by are no secret. Its organiser and admins see all.
   const hidden = [[false, null], [false, null]];
@@ -1210,7 +1201,8 @@ test('the routes: every file under functions/api/tournaments passes its call on 
   const env = envWith();
   const root = new URL('../functions/api/tournaments/', import.meta.url);
   const files = fs.readdirSync(root, { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => f.endsWith('.js')).sort();
-  assert.equal(files.length, 25);
+  assert.equal(files.length, 23);
+  assert.ok(!files.includes('[id]/approve.js') && !files.includes('[id]/return.js'));
   const used = new Set();
   const hit = async (file, method, as, body, params = {}) => {
     const handler = (await import(new URL(file, root).href))[`onRequest${method[0]}${method.slice(1).toLowerCase()}`];
@@ -1226,10 +1218,7 @@ test('the routes: every file under functions/api/tournaments passes its call on 
   const id = String(body.tournament.id);
   assert.equal((await hit('[id]/index.js', 'PUT', A, { draft: { ...draft, size: 1 } }, { id }))[1].tournament.size, 1);
   for (const round of ['1', '2']) assert.equal((await hit('[id]/pool/[round].js', 'PUT', A, { maps: 'rolled', rolled: {} }, { id, round }))[1].round.maps, 'rolled');
-  assert.equal((await hit('[id]/send.js', 'POST', A, {}, { id }))[1].tournament.status, 'waiting');
-  assert.equal((await hit('[id]/return.js', 'POST', ADMIN, { note: 'Outra vez.' }, { id }))[1].tournament.reason, 'Outra vez.');
-  await hit('[id]/send.js', 'POST', A, {}, { id });
-  assert.equal((await hit('[id]/approve.js', 'POST', ADMIN, {}, { id }))[1].tournament.status, 'signups');
+  assert.equal((await hit('[id]/send.js', 'POST', A, {}, { id }))[1].tournament.status, 'signups');
   for (const p of [A, B, C, D, E]) assert.equal((await hit('[id]/enter.js', 'POST', p, {}, { id }))[0], p === E ? 409 : 200);
   assert.equal((await hit('[id]/withdraw.js', 'POST', E, {}, { id }))[1].code, 'not_in');
   assert.deepEqual((await hit('lookup.js', 'POST', A, { maps: [999] }))[1], { maps: [{ id: 999, tuple: null, why: 'not_found' }] });

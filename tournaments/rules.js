@@ -226,7 +226,7 @@ export function cleanDraft(body, { bananas = true } = {}) {
 }
 
 /**
- * What a draft has to pass before it can be sent for approval, as a list the form shows with ✓ and ✕:
+ * What a draft has to pass before it can be published, as a list the form shows with ✓ and ✕:
  *   name     3 characters or more
  *   close    sign-ups close between LIMITS.signupDays and LIMITS.signupMaxDays from now            { days }
  *   rounds   the rounds cover the bracket

@@ -7,7 +7,7 @@
 import type { Ctx } from '../kernel/ctx.ts';
 import { tournamentsApi, problemText, type Answer, type OneBody } from '../client/tournaments.ts';
 import { toast } from '../client/fun.ts';
-import { go, writeQuery } from '../client/ui.ts';
+import { announce, go, writeQuery } from '../client/ui.ts';
 import { pickedRow } from '../ui/pickers.ts';
 import { poolText } from '../../../tournaments/pools.js';
 import { currentRound, roundName, teamOf } from '../ui/tournaments.ts';
@@ -25,8 +25,15 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
 
   const draw = (focus?: string) => {
     if (!isCurrent()) return;
+    const toolsOpen = page.querySelector<HTMLDetailsElement>('.tn-tools')?.open;
+    const scroll = [...page.querySelectorAll<HTMLElement>('.tn-bracket')].map(el => el.scrollLeft);
+    const active = document.activeElement;
+    const focusedLink = active instanceof HTMLAnchorElement && page.contains(active) ? active.getAttribute('href') : null;
     page.innerHTML = String(inner(ctx, data));
+    if (toolsOpen) page.querySelector('.tn-tools')?.setAttribute('open', '');
+    page.querySelectorAll<HTMLElement>('.tn-bracket').forEach((el, i) => { el.scrollLeft = scroll[i] ?? 0; });
     if (focus) page.querySelector<HTMLElement>(focus)?.focus();
+    else if (focusedLink) [...page.querySelectorAll('a')].find(a => a.getAttribute('href') === focusedLink)?.focus({ preventScroll: true });
   };
 
   /** Sends a change; on a yes the page is drawn from the answer, on a no the reason shows by the button. */
@@ -40,13 +47,15 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
     // A tournament that never opened is deleted outright when it's called off: nothing is left to show.
     if (res.ok && res.body?.deleted) { toast(t('The tournament was deleted.')); go('/tournaments', { replace: true }); return true; }
     if (res.ok && res.body?.tournament) {
-      const was = data.body?.tournament.status;
       data.body = res.body as unknown as OneBody;
       data.open = null;
       if (done) toast(done);
-      // Sent back to its organiser, it is a draft again: the organiser's page for one is the form.
-      if (data.body.tournament.status !== was && data.body.tournament.status === 'draft' && data.body.you?.organiser) { reload(); return true; }
-      draw();
+      if (path === '/seeds') {
+        const team = button.dataset.value;
+        draw();
+        const controls = `.tn-move [data-value="${team}"]:enabled`;
+        (page!.querySelector<HTMLElement>(`${controls}[data-act="${button.dataset.act}"]`) ?? page!.querySelector<HTMLElement>(controls))?.focus();
+      } else draw('#tn-you-title');
       schedule();
       return true;
     }
@@ -58,34 +67,58 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
 
   const typed = (selector: string): string => page.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)?.value.trim() ?? '';
 
+  page.addEventListener('change', e => {
+    const select = (e.target as Element).closest<HTMLSelectElement>('[data-jump-round]');
+    if (!select?.value) return;
+    const column = document.getElementById(`tn-${select.value}`);
+    select.value = '';
+    if (!column) return;
+    column.scrollIntoView({ block: 'start', inline: 'start', behavior: 'instant' });
+    const first = column.querySelector<HTMLElement>('a') ?? column.closest<HTMLElement>('.tn-bracket');
+    first?.focus({ preventScroll: true });
+    if (first && first.getBoundingClientRect().bottom > window.innerHeight) first.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  });
+
   page.addEventListener('click', e => {
     const target = e.target as Element;
     const body = data.body!;
     const tn = body.tournament;
 
+    const filter = target.closest<HTMLElement>('[data-matches]');
+    if (filter) {
+      data.matches = filter.dataset.matches;
+      writeQuery({ matches: data.matches }, { matches: 'all' });
+      draw('[data-matches][aria-pressed="true"]');
+      announce(filter.textContent ?? '');
+      return;
+    }
     const chip = target.closest<HTMLElement>('[data-round]');
     if (chip) {
       data.round = Number(chip.dataset.round);
       writeQuery({ round: data.round }, { round: currentRound(tn)?.n ?? tn.rounds[0]?.n });
       draw(`[data-round="${data.round}"]`);
+      announce(page.querySelector('#tn-pool .tn-facts')?.textContent ?? '');
       return;
     }
     const copy = target.closest<HTMLButtonElement>('[data-copy-pool]');
     if (copy) {
       const round = tn.rounds.find(r => r.n === data.round) ?? currentRound(tn) ?? tn.rounds[0];
       const lines = `${tn.name} · ${round ? roundName(ctx, round, tn) : ''}\n${poolText(round?.pool ?? [])}`;
-      navigator.clipboard.writeText(lines).then(() => { copy.textContent = t('Copied!'); }, () => { copy.textContent = t('Couldn’t copy'); });
+      const feedback = (message: string) => { copy.textContent = message; announce(message); };
+      if (!navigator.clipboard) { feedback(t('Couldn’t copy')); return; }
+      navigator.clipboard.writeText(lines).then(() => feedback(t('Copied!')), () => feedback(t('Couldn’t copy')));
       return;
     }
 
     const button = target.closest<HTMLButtonElement>('[data-act]');
-    if (!button || button.disabled) return;
+    if (!button || button.disabled || busy) return;
     const value = button.dataset.value ?? '';
     switch (button.dataset.act) {
       case 'open':
         data.open = value;
         draw();
-        (page.querySelector<HTMLElement>(`[data-box="${value}"] input, [data-box="${value}"] textarea`) ?? page.querySelector<HTMLElement>(`[data-box="${value}"] button`))?.focus();
+        // A second Enter on a confirmation should keep the team or the sign-ups intact.
+        page.querySelector<HTMLElement>(`[data-box="${value}"] :is(input, textarea, [data-act="close"])`)?.focus();
         return;
       case 'close': {
         const was = data.open;
@@ -118,8 +151,6 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
       case 'answer-yes': void send(button, '/team/answer', { team: Number(value), accept: true }, t('You joined {team}.', { team: teamOf(tn, Number(value))?.name ?? '' })); return;
       case 'answer-no': void send(button, '/team/answer', { team: Number(value), accept: false }); return;
       case 'looking': void send(button, '/looking', { on: value === '1' }); return;
-      case 'approve': void send(button, '/approve', {}, t('Approved.')); return;
-      case 'return-send': void send(button, '/return', { note: typed('#tn-note') }, t('Sent back to its organiser.')); return;
       case 'draw': void send(button, '/close', {}, t('Sign-ups are closed and the bracket is drawn.')); return;
       case 'cancel-send': void send(button, '/cancel', { reason: typed('#tn-reason') }, t('The tournament was called off.')); return;
       case 'seed-up':
@@ -140,6 +171,7 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
   // Enter in a box's field presses its first button; Escape closes it.
   page.addEventListener('keydown', e => {
     const field = (e.target as Element).closest?.('[data-box] input');
+    if (busy || e.isComposing) return;
     if (e.key === 'Enter' && field) {
       e.preventDefault();
       field.closest('[data-box]')?.querySelector<HTMLButtonElement>('button[data-act]')?.click();
@@ -157,8 +189,10 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
     const body = data.body;
     if (!body) return false;
     const tn = body.tournament;
-    return tn.status === 'opening' || body.you?.state === 'paying' || tn.teams.some(team => team.players.some(p => p.state === 'paying'))
-      || (tn.status === 'signups' && tn.close !== null && tn.close - ctx.now() < 3600) || tn.matches.some(m => m.status === 'live');
+    if (tn.status === 'opening') return true;
+    if (tn.status === 'playing') return tn.matches.some(m => m.status === 'live');
+    return tn.status === 'signups' && (body.you?.state === 'paying' || tn.teams.some(team => team.players.some(p => p.state === 'paying'))
+      || tn.solo.some(p => p.state === 'paying') || (tn.close !== null && tn.close - ctx.now() < 3600));
   };
   function schedule() {
     window.clearTimeout(timer);
@@ -167,9 +201,16 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
       if (!isCurrent()) return;
       // Not while a box is open (something may be half typed) or the tab is out of sight.
       if (!data.open && !busy && document.visibilityState === 'visible') {
+        const previous = data.body;
         const res = await tournamentsApi(base);
         if (!isCurrent()) return;
-        if (res.ok && res.body?.tournament && !data.open && !busy) { data.body = res.body as OneBody; draw(); }
+        if (res.ok && res.body?.tournament && !data.open && !busy && previous === data.body) {
+          data.body = res.body as OneBody;
+          // A declined payment restores the editable draft, with the bot’s reason.
+          if (data.body.tournament.status === 'draft' && data.body.you?.organiser) { reload(); return; }
+          const active = document.activeElement;
+          draw(active?.matches('[data-matches]') ? '[data-matches][aria-pressed="true"]' : active?.matches('[data-round]') ? '[data-round][aria-pressed="true"]' : undefined);
+        }
       }
       schedule();
     }, REFRESH);

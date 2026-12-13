@@ -17,13 +17,14 @@ import * as creator from '../src/views/tournament-new.ts';
 import * as builder from '../src/views/tournament-pool.ts';
 import { PT } from '../../assets/js/core/pt.js';
 import { deal } from '../../tournaments/pools.js';
-import { tournamentData } from './tournament-data.mjs';
+import { sampleCore, tournamentData } from './tournament-data.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const dir = path.resolve(process.env.PTCATCH_DATA ?? path.join(repo, 'data'));
 const out = path.resolve(process.argv[2] ?? path.join(repo, 'mockups', 'tn-preview'));
-const bytes = fs.readFileSync(path.join(dir, 'packs', 'core.ptcb'));
-const core = readCore(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+const pack = path.join(dir, 'packs', 'core.ptcb');
+const bytes = fs.existsSync(pack) ? fs.readFileSync(pack) : null;
+const core = bytes ? readCore(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) : sampleCore();
 const now = core.info.generatedAt[0];
 const ctxFor = (me = null, lang = 'en') => {
   const text = makeText(lang, lang === 'pt' ? PT : {});
@@ -39,7 +40,6 @@ const matchOf = (tn, n, { me = null, visitor = null, open = null, lang = 'en' } 
   players, id: tn.id, n, body: d.one(tn, visitor), trouble: null, duel: null, maps: {}, open,
 });
 const organiser = d.you(d.creator, { organiser: true });
-const admin = d.you(d.ids[12], { admin: true });
 const fresh = { players, signInHere: true, trouble: null, bananas: true, draft: null, other: null, wallet: { b: 5000 }, now };
 
 // The pool builder with a dealt pool, from made-up tournament maps.
@@ -77,9 +77,7 @@ const PAGES = {
   'signups-pools': () => page(d.signups, { tab: 'pools' }),
   'solo-free': () => page(d.solo, { me: d.ids[9], visitor: d.you(d.ids[9]) }),
   'solo-in': () => page(d.solo, { me: d.ids[0], visitor: d.you(d.ids[0], { state: 'solo' }) }),
-  'waiting-admin': () => page(d.waiting, { me: d.ids[12], visitor: admin }),
-  'waiting-admin-return': () => page(d.waiting, { me: d.ids[12], visitor: admin, open: 'return' }),
-  'waiting-organiser': () => page(d.waiting, { me: d.creator, visitor: organiser }),
+  'opening-organiser': () => page(d.opening, { me: d.creator, visitor: organiser }),
   'playing': () => page(d.playing),
   'playing-mine': () => page(d.playing, { me: a.captain, visitor: sideA }),
   'playing-bracket': () => page(d.playing, { tab: 'bracket', me: a.captain, visitor: sideA }),

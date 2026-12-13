@@ -6,8 +6,8 @@
 //   GET  /api/tournaments                    ListBody: the tournaments, newest first, and what waits for the visitor
 //   POST /api/tournaments        { draft }   a signed-in PT player makes a draft (one unfinished tournament each)
 //   GET  /api/tournaments/:id                OneBody; a draft is its organiser's and admins' alone (404 for others)
-//   PUT  /api/tournaments/:id    { draft }   the organiser changes a draft (an admin also one that waits)
-//   POST …/:id/send | approve | return { note } | cancel { reason } | close | seeds { order }
+//   PUT  /api/tournaments/:id    { draft }   the organiser changes a draft
+//   POST …/:id/send | cancel { reason } | close | seeds { order }
 //   PUT  …/:id/pool/:round       a round's maps: { maps: 'rolled', rolled } or { maps: 'pool', rules, show, pool }
 //   POST /api/tournaments/lookup { maps: [beatmap ids] }   each as a pools.json tuple, or why it can't be in a pool
 //   POST …/:id/enter | withdraw | team { name } | team/rename | team/invite | team/remove | team/answer | looking
@@ -48,8 +48,7 @@ const no = {
   bad: () => refuse('bad_tournament', 'That wasn’t sent in a form the site reads. Reload the page and try again.', 400),
   dataDown: () => refuse('data_unavailable', 'The site’s data couldn’t be read just now. Try again in a minute.', 503),
   notYours: () => refuse('not_yours', 'Only the tournament’s organiser can do that.', 403),
-  notAdmin: () => refuse('not_admin', 'Only an admin can do that.', 403),
-  notDraft: () => refuse('not_draft', 'It has been sent already, so it can’t be changed here. An admin can send it back to you.', 409),
+  notDraft: () => refuse('not_draft', 'This tournament has already been published.', 409),
   wrongState: (why = 'That can’t be done at this point of the tournament.') => refuse('wrong_state', why, 409),
   closed: () => refuse('closed', 'Sign-ups have closed.', 409),
   full: () => refuse('full', 'Every place is taken. One opens if someone leaves before sign-ups close.', 409),
@@ -154,13 +153,17 @@ function teamOut(state, team) {
 function fullOf(state, who) {
   const { t } = state;
   const drawing = t.mode === 'draw' && t.size > 1 && !t.drawn;
+  // Before the draw, show organisers their saved order without assigning or publishing provisional seeds.
+  const manual = t.status === 'signups' && t.seeding === 'manual' && insider(t, who)
+    ? new Map(t.seeds.map((id, i) => [id, i])) : null;
+  const position = team => team.seed ?? manual?.get(team.id) ?? Infinity;
   return {
     id: t.id, name: t.name, note: t.note, creator: t.creator, status: t.status, reason: t.reason ?? null,
     size: t.size, bracket: t.bracket, places: t.places, third: Boolean(t.third), seeding: t.seeding, mode: t.mode, rankLimit: t.rank_limit ?? null,
     close: t.close ?? null, fee: t.fee, prize: t.prize, split: t.split, extra: t.extra, pot: store.potOf(state),
     created: t.created, opened: t.opened ?? null, drawn: t.drawn ?? null, ended: t.ended ?? null,
     rounds: state.rounds.map(r => roundOut(state, r, who)),
-    teams: [...state.teams].sort((a, b) => (a.seed ?? 1e9) - (b.seed ?? 1e9) || a.id - b.id).map(team => teamOut(state, team)),
+    teams: [...state.teams].sort((a, b) => position(a) - position(b) || a.id - b.id).map(team => teamOut(state, team)),
     solo: drawing ? state.players.filter(p => p.team === null && (p.status === 'in' || p.status === 'paying')).map(p => ({ u: p.osu_id, state: p.status })) : [],
     looking: state.players.filter(p => p.status === 'looking').map(p => p.osu_id),
     matches: state.matches.map(matchOut),
@@ -222,7 +225,6 @@ export async function list(request, env, now = nowSec()) {
   for (const m of [...yours.matches].sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity) || a.n - b.n)) if (!next.has(m.tournament)) next.set(m.tournament, m);
   for (const m of next.values()) waiting.push({ kind: 'match', tournament: m.tournament, title: m.title, match: m.n, time: m.time ?? null, versus: m.versus ?? '' });
   for (const r of tournaments) if (r.creator === who.osuId && r.status === 'draft' && r.reason) waiting.push({ kind: 'returned', tournament: r.id, title: r.name });
-  if (who.admin) for (const r of tournaments) if (r.status === 'waiting') waiting.push({ kind: 'approve', tournament: r.id, title: r.name });
   const people = await peopleOf(env);
   return json({
     now, bananas: who.bananas, tournaments: briefs,
@@ -302,7 +304,7 @@ export const save = (request, env, id, now = nowSec()) => changing(request, env,
   const { t } = state;
   if (!insider(t, who)) return no.notYours();
   if (!sent.draft || typeof sent.draft !== 'object') return no.bad();
-  if (t.status !== 'draft' && !(who.admin && t.status === 'waiting')) return no.notDraft();
+  if (t.status !== 'draft') return no.notDraft();
   store.applyDraft(state, cleanDraft(sent.draft, { bananas: who.bananas }));
   return null;
 }, { body: 'needed' });
@@ -316,22 +318,15 @@ const draftOf = ({ t, rounds }) => ({
 
 export const send = (request, env, id, now = nowSec()) => changing(request, env, id, now, async (state, who) => {
   const { t } = state;
-  if (!insider(t, who)) return no.notYours();
+  if (t.creator !== who.osuId) return no.notYours();
   if (t.status !== 'draft') return no.notDraft();
   // The wallet is the bot's to judge, when it's asked for the posting fee and the prize money.
   const checks = draftChecks(draftOf(state), {
     ready: state.rounds.filter(r => r.ready).map(r => r.n), now, bananas: who.bananas, wallet: null, other: await store.otherOf(who.db, t.creator, t.id),
   });
-  if (!passes(checks)) return refuse('checks_fail', 'It can’t be sent yet: something on the list still has a ✕. Fix those and send it again.', 400, { checks });
-  Object.assign(t, { status: 'waiting', sent: now, reason: null });
-  return null;
-});
-
-export const approve = (request, env, id, now = nowSec()) => changing(request, env, id, now, (state, who) => {
-  const { t } = state;
-  if (!who.admin) return no.notAdmin();
-  if (t.status !== 'waiting') return no.wrongState('It isn’t waiting for approval.');
-  if (t.close === null || t.close <= now) return no.wrongState('Its sign-ups would have closed already. Send it back for new dates.');
+  if (!passes(checks)) return refuse('checks_fail', 'Fix the marked items before publishing.', 400, { checks });
+  // Publish in the same revision as the checks. Only the organiser can authorise a charge.
+  t.sent = now;
   t.reason = null;
   if (who.bananas) {
     // Sign-ups open when the bot has taken the posting fee and the prize money (store.js catchUp reads its answer).
@@ -342,14 +337,6 @@ export const approve = (request, env, id, now = nowSec()) => changing(request, e
   return null;
 });
 
-export const giveBack = (request, env, id, now = nowSec()) => changing(request, env, id, now, (state, who, sent) => {
-  const { t } = state;
-  if (!who.admin) return no.notAdmin();
-  if (t.status !== 'waiting') return no.wrongState('It isn’t waiting for approval.');
-  Object.assign(t, { status: 'draft', reason: line(sent.note, 300) ?? 'An admin sent it back.' });
-  return null;
-}, { body: 'optional' });
-
 export const cancel = (request, env, id, now = nowSec()) => changing(request, env, id, now, async (state, who, sent) => {
   const { t } = state;
   const organiser = t.creator === who.osuId;
@@ -359,7 +346,7 @@ export const cancel = (request, env, id, now = nowSec()) => changing(request, en
     return refuse('not_admin', 'Its first match has started, so only an admin can call it off now.', 403);
   }
   // Nothing has been asked of the bot for one that never left its organiser's or the admins' hands: it just goes.
-  if (organiser && (t.status === 'draft' || t.status === 'waiting')) {
+  if (organiser && t.status === 'draft') {
     return (await store.remove(who.db, state)) ? json({ ok: true, deleted: true }) : no.wrongState('Someone else changed the tournament at the same moment. Try again.');
   }
   store.cancel(state, line(sent.reason, 300) ?? (organiser ? 'Called off by its organiser.' : 'Called off by an admin.'), now);
@@ -412,7 +399,6 @@ export const savePool = (request, env, id, roundN, now = nowSec()) => changing(r
   const round = state.rounds.find(r => r.n === idOf(roundN));
   if (!round) return refuse('not_found', 'That tournament has no such round.', 404);
   if (store.OVER.includes(t.status)) return no.wrongState();
-  if (t.status === 'waiting' && !who.admin) return no.notDraft();
   if (t.status !== 'draft' && round.shown !== null && !who.admin) return refuse('pool_shown', 'Players can see that pool already, so only an admin can change it.', 403);
   const shown = s => roundOut(s, s.rounds.find(r => r.n === round.n), who);
 

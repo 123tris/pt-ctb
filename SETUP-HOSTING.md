@@ -541,7 +541,7 @@ on the site. Same `ptctb-economy` database and the same needs as Bananas (§5). 
    npx wrangler d1 execute ptctb-economy --remote --file=economy/migrations/0006_tournaments.sql
    ```
 2. **Matches.** A tournament's matches are played only when the bot runs with `Duels:Tournaments` on (it's off by
-   default). Until then players can make, approve and fill tournaments, but nobody's lobby opens.
+   default). Until then players can create, publish and fill tournaments, but nobody's lobby opens.
 3. **Bananas** (the posting fee, entry fees and the prize pool) stay off until `TOURNAMENT_BANANAS` = `1` (Text) is
    set under **Settings → Variables and Secrets (Production)**, then **Retry deployment**. Set it only once the bot
    takes `tournament.open`, `tournament.enter`, `tournament.refund` and `tournament.pay`. Without it the form has
