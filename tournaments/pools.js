@@ -171,12 +171,13 @@ export function deal(data, { counts, rules, keep = [], only = null, pool = [], a
   // A reroll doesn't hand back the map it's replacing.
   const notAgain = new Set(only ? only.map(slot => before.get(slot)?.map).filter(Boolean) : []);
   for (const slot of slots) {
-    if (out.has(slot)) continue;
+    // An unselected empty slot must not use up a map the requested slot could take.
+    if (out.has(slot) || (only && !only.includes(slot))) continue;
     const group = groupOf(slot);
     const options = candidates(data, slot, rules).filter(t => !usedSets.has(t[P.SET]) && !notAgain.has(t[P.ID]));
     // With nothing else left, a reroll may hand the same map back rather than empty the slot.
     const list = options.length ? options : candidates(data, slot, rules).filter(t => !usedSets.has(t[P.SET]));
-    if (!list.length) { out.set(slot, { slot, mod: modOf(slot), map: null }); continue; }
+    if (!list.length) continue;
     const weights = list.map(t => weightOf(t, group, rules, rules.stars));
     let at = rand() * weights.reduce((a, b) => a + b, 0);
     let pick = list.length - 1;
@@ -185,7 +186,7 @@ export function deal(data, { counts, rules, keep = [], only = null, pool = [], a
     usedSets.add(chosen.set);
     out.set(slot, chosen);
   }
-  return slots.map(slot => out.get(slot));
+  return slots.map(slot => out.get(slot) ?? { slot, mod: modOf(slot), map: null });
 }
 
 // ---- The check ----------------------------------------------------------------------------------------------------------

@@ -14,12 +14,11 @@ export type { Answer };
 // ---- What the endpoints answer ---------------------------------------------------------------------------------------
 
 /**
- * Where a tournament stands. `draft` is its organiser's alone (sent back by an admin, it is a draft again with
- * `reason`); `waiting` is for an admin; `opening` is approved and waiting for the bot to take the posting fee and the
+ * A draft stays private until published. During opening the bot takes the posting fee and the
  * prize money (only where bananas are on); `signups`; `playing` from the draw to the last match; `finished`;
  * `cancelled` (called off, at any point; `reason` says why).
  */
-export type Status = 'draft' | 'waiting' | 'opening' | 'signups' | 'playing' | 'finished' | 'cancelled';
+export type Status = 'draft' | 'opening' | 'signups' | 'playing' | 'finished' | 'cancelled';
 
 /** A map in a pool's slot, as tournaments/pools.js slotFrom makes it. An empty slot is { slot, mod, map: null }. */
 export interface PoolSlot {
@@ -59,7 +58,7 @@ export interface Round {
   maps: 'pool' | 'rolled' | null;
   /** Its maps are saved and fit its format. */
   ready: boolean;
-  /** When players see its pool: at approval, when the round before ends, or when its own round starts. */
+  /** When players see its pool: when sign-ups open, when the round before ends, or when its own round starts. */
   show: 'approval' | 'before' | 'start';
   /** Players can see its pool now. */
   shown: boolean;
@@ -190,12 +189,11 @@ export type Waiting =
   | { kind: 'invite'; tournament: number; title: string; team: number; name: string; by: number }
   | { kind: 'match'; tournament: number; title: string; match: number; time: number | null; versus: string }
   | { kind: 'proposal'; tournament: number; title: string; match: number; time: number; versus: string }
-  | { kind: 'returned'; tournament: number; title: string }
-  | { kind: 'approve'; tournament: number; title: string };
+  | { kind: 'returned'; tournament: number; title: string };
 
 export interface ListBody {
   now: number; bananas: boolean;
-  /** Drafts and ones waiting for an admin are only in their organiser's list, and an admin's. */
+  /** Drafts and tournaments awaiting payment are only in their organiser's list, and an admin's. */
   tournaments: Brief[];
   you: { id: number; admin: boolean; pt: boolean; draft: number | null; waiting: Waiting[] } | null;
 }
@@ -214,10 +212,8 @@ export interface LookupBody { maps: { id: number; tuple: unknown[] | null; why: 
 //   GET  /api/tournaments                              ListBody
 //   GET  /api/tournaments/:id                          OneBody (404 for a draft that isn't yours)
 //   POST /api/tournaments                 { draft }    makes a draft                         → OneBody
-//   PUT  /api/tournaments/:id             { draft }    changes a draft (or, by an admin, one that waits)
-//   POST /api/tournaments/:id/send                     draft → waiting; 400 checks_fail with { checks } otherwise
-//   POST /api/tournaments/:id/approve                  admin: waiting → opening or signups
-//   POST /api/tournaments/:id/return      { note }     admin: waiting → draft, with the note as `reason`
+//   PUT  /api/tournaments/:id             { draft }    changes a draft
+//   POST /api/tournaments/:id/send                     organiser: draft → opening or signups, 400 checks_fail with { checks } otherwise
 //   POST /api/tournaments/:id/cancel      { reason }   organiser until the first match starts, an admin after
 //   POST /api/tournaments/:id/close                    organiser or admin: close sign-ups now and draw the bracket
 //   POST /api/tournaments/:id/seeds       { order: [team ids] }   organiser, seeding 'manual', before the draw
@@ -250,7 +246,7 @@ const CODES: Readonly<Record<string, string>> = /* i18n */ {
   not_yours: 'Only the tournament’s organiser can do that.',
   not_admin: 'Only an admin can do that.',
   one_at_a_time: 'You have a tournament that isn’t finished yet. One at a time.',
-  not_draft: 'It has been sent already, so it can’t be changed here.',
+  not_draft: 'This tournament has already been published.',
   checks_fail: 'Something on the list still has a ✕.',
   wrong_state: 'That can’t be done at this point of the tournament.',
   closed: 'Sign-ups have closed.',

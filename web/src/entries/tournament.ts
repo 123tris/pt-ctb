@@ -45,7 +45,7 @@ const idOf = (v: string | undefined, what: string): number => {
 /** A tournament as the endpoints have it: the body, or what kept it from loading (a 404 is "none to show you"). */
 async function one(id: number): Promise<{ body: OneBody | null; trouble: Trouble }> {
   const res = await tournamentsApi(`/api/tournaments/${id}`);
-  // None by that number, or none this visitor may see (a draft, or one waiting for an admin): the page says so itself.
+  // None by that number, or none this visitor may see (a draft, or one waiting for the bot): the page says so itself.
   if (res.status === 404) return { body: null, trouble: 'none' };
   if (!res.ok || !res.body?.tournament) return { body: null, trouble: res.status === 503 ? 'off' : 'down' };
   return { body: res.body as unknown as OneBody, trouble: null };
@@ -65,7 +65,8 @@ const tournament = page<Shown>({
     const id = idOf(params.id, 'tournament');
     if (params.tab !== undefined && !TABS.includes(params.tab)) throw new NotFound(`tournament ${id}/${params.tab}`);
     if (params.sub !== undefined) throw new NotFound(`tournament ${id}/${params.tab}/${params.sub}`);
-    const [list, { body, trouble }, purse] = await Promise.all([players(), one(id), wallet(ctx.me)]);
+    // Only entry and draft actions use the wallet. Don't wait for economy.json to switch tabs.
+    const [list, { body, trouble }, purse] = await Promise.all([players(), one(id), params.tab ? null : wallet(ctx.me)]);
     if (body && body.tournament.status === 'draft' && body.you?.organiser) {
       // Its organiser's draft: the form. The list says whether another tournament of theirs is still going.
       const all = await tournamentsApi('/api/tournaments');
@@ -73,7 +74,7 @@ const tournament = page<Shown>({
         form: true,
         data: {
           players: list, signInHere: Boolean(signInHere()), trouble: null, bananas: body.bananas, draft: body.tournament,
-          other: otherOf(all.ok ? (all.body as unknown as ListBody) : null, ctx.me, id), wallet: purse, now: body.now,
+          other: otherOf(all.ok ? (all.body as unknown as ListBody) : null, ctx.me, id), wallet: params.tab ? await wallet(ctx.me) : purse, now: body.now,
         },
       };
     }
@@ -82,7 +83,7 @@ const tournament = page<Shown>({
       form: false,
       data: {
         players: list, id, body, trouble, tab: (params.tab ?? 'overview') as Tab, round: Number.isSafeInteger(round) && round > 0 ? round : null,
-        signInHere: Boolean(signInHere()), wallet: purse,
+        signInHere: Boolean(signInHere()), wallet: purse, matches: query.matches,
       },
     };
   },

@@ -6,8 +6,8 @@
 
 import { html, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
-import type { Brief, Check, Full, Match, PoolSlot, Round, Status, Team } from '../client/tournaments.ts';
-import { depthOf, prizesFor, sharesOf, LIMITS } from '../../../tournaments/rules.js';
+import type { Brief, Check, Full, Match, PoolSlot, Round, Status, Team, You } from '../client/tournaments.ts';
+import { addDays, depthOf, prizesFor, sharesOf, LIMITS } from '../../../tournaments/rules.js';
 import { groupOf, inSlotOrder } from '../../../tournaments/pools.js';
 import { avatar, avatarUrl, nameClass, playerName, rowOf, type Players } from './players.ts';
 import { setCover, starsBadge } from './maps.ts';
@@ -39,7 +39,6 @@ export const bestOfText = ({ t }: Ctx, n: number): string => t('Best of {n}', { 
 export function statusText({ t }: Ctx, status: Status): string {
   switch (status) {
     case 'draft': return t('Draft');
-    case 'waiting': return t('Waiting for an admin');
     case 'opening': return t('Waiting for the bot');
     case 'signups': return t('Sign-ups open');
     case 'playing': return t('Being played');
@@ -95,15 +94,21 @@ export const clockText = (ctx: Ctx, t: number): string => format(ctx.locale, 'cl
  * A match's time on Lisbon's clock, which the whole tournament runs on: "Today, 21:30", "Sun 20 Dec, 21:00". A visitor
  * in another time zone gets their own clock after it.
  */
-export function whenText(ctx: Ctx, t: number): string {
-  const { t: tr } = ctx;
+export function whenParts(ctx: Ctx, t: number, timeZone?: string): { lisbon: string; local: string | null } {
   const date = new Date(t * 1000);
   const clock = clockText(ctx, t);
-  const day = lisbonDay(t), today = lisbonDay(ctx.now()), tomorrow = lisbonDay(ctx.now() + 86400);
-  const main = day === today ? tr('Today, {time}', { time: clock }) : day === tomorrow ? tr('Tomorrow, {time}', { time: clock })
+  const day = lisbonDay(t), today = lisbonDay(ctx.now()), tomorrow = addDays(today, 1);
+  const main = day === today ? ctx.t('Today, {time}', { time: clock }) : day === tomorrow ? ctx.t('Tomorrow, {time}', { time: clock })
     : `${format(ctx.locale, 'date', { timeZone: LISBON, weekday: 'short', day: 'numeric', month: 'short' }).format(date)}, ${clock}`;
-  const own = format(ctx.locale, 'own', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
-  return own === clock ? main : tr('{when} ({time} your time)', { when: main, time: own });
+  const own = format(ctx.locale, `own-${timeZone}`, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+  if (own === clock) return { lisbon: main, local: null };
+  const localDay = format('en-CA', `localDay-${timeZone}`, { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  return { lisbon: main, local: localDay === day ? own : `${dayText(ctx, localDay)}, ${own}` };
+}
+
+export function whenText(ctx: Ctx, t: number): string {
+  const { lisbon, local } = whenParts(ctx, t);
+  return local ? ctx.t('{when} Lisbon ({time} your time)', { when: lisbon, time: local }) : lisbon;
 }
 
 const dayDate = (day: string) => new Date(`${day}T12:00:00Z`);
@@ -148,7 +153,7 @@ function face(ctx: Ctx, players: Players, id: number): Safe {
 
 /** A team in a line: its players' faces, then its name. `cls` marks a winner or a loser (tn-won, tn-lost). */
 export const teamLine = (ctx: Ctx, players: Players, team: Team, cls = ''): Safe =>
-  html`<span class="tn-team ${cls}"><span class="tn-faces">${membersOf(team).map(u => face(ctx, players, u))}</span><span class="tn-team-name">${team.name}</span></span>`;
+  html`<span class="tn-team ${cls}"><span class="tn-faces">${membersOf(team).map(u => face(ctx, players, u))}</span><span class="tn-team-name" title="${team.name}">${team.name}</span></span>`;
 
 /** A player with avatar and name, by osu! id, linking to their page; `tag` rides after the name (captain, invited). */
 export function member(ctx: Ctx, players: Players, id: number, tag: Value = ''): Safe {
@@ -174,8 +179,11 @@ export const isUpcoming = (m: Match): boolean => m.status === 'ready' || m.statu
 export const isReal = (m: Match): boolean => m.status !== 'bye' && m.status !== 'skipped';
 
 /** When a match is, was or will be, in a few words. */
-export function matchWhen(ctx: Ctx, m: Match): string {
+export function matchWhen(ctx: Ctx, tn: Full, m: Match): string {
   const { t } = ctx;
+  if (m.status === 'bye') return t('Bye');
+  if (tn.status === 'cancelled' && !isDecided(m)) return t('Called off');
+  if (m.br === 'gf2' && m.status === 'waiting') return t('Only if needed');
   if (m.status === 'live') return t('Being played now');
   if (isDecided(m)) return m.status === 'forfeit' ? t('Forfeit') : t('Played');
   if (m.status === 'waiting') return t('Waiting for its teams');
@@ -187,12 +195,13 @@ export function matchRow(ctx: Ctx, players: Players, tn: Full, m: Match): Safe {
   const { t } = ctx;
   const teams = [teamOf(tn, m.teams[0]), teamOf(tn, m.teams[1])];
   const done = isDecided(m);
+  const live = tn.status === 'playing' && m.status === 'live';
   const side = (i: 0 | 1) => (teams[i] ? teamLine(ctx, players, teams[i]!, done ? (m.won === i ? 'tn-won' : 'tn-lost') : '') : html`<span class="tn-tbd">${waitingSide(ctx, m, i)}</span>`);
-  const score = done && m.points ? html`${m.points[0]}<span class="duel-dash">–</span>${m.points[1]}` : m.status === 'live' && m.live
+  const score = done && m.points ? html`${m.points[0]}<span class="duel-dash">–</span>${m.points[1]}` : live && m.live
     ? html`${m.live.points[0]}<span class="duel-dash">–</span>${m.live.points[1]}` : html`<span class="duel-dash">${t('vs')}</span>`;
   return html`<a class="row card-link tn-match-row ${teams.some(team => isMine(ctx, team)) ? 'me' : ''}" href="/tournament/${tn.id}/match/${m.n}">
       <span class="duel-line">${side(0)}<span class="duel-points">${score}</span>${side(1)}</span>
-      <span class="row-meta"><span>${bracketRoundName(ctx, m.br, tn)}</span><span class="sep"></span><span class="faint">${matchWhen(ctx, m)}</span></span>
+      <span class="row-meta"><span>${matchLabel(m)} · ${bracketRoundName(ctx, m.br, tn)}</span><span class="${live ? 'tn-live-label' : 'faint'}">${matchWhen(ctx, tn, m)}</span></span>
     </a>`;
 }
 
@@ -215,7 +224,7 @@ export { sharesOf, LIMITS };
 /** Why a tournament isn't on the page: the endpoints aren't here, didn't answer, or have none by that number to show this visitor. */
 export type Trouble = 'off' | 'down' | 'none' | null;
 export const troubleText = ({ t }: Ctx, trouble: Trouble): string => (trouble === 'off' ? t('Tournaments aren’t set up on this copy of the site.')
-  : trouble === 'none' ? t('There’s no tournament here. One that’s still a draft, or waiting for an admin, shows only to its organiser: sign in if it’s yours.')
+  : trouble === 'none' ? t('This tournament is private or unavailable. Sign in if it’s yours.')
     : t('The tournament couldn’t be loaded just now. Try again in a minute.'));
 
 // ---- Pools ----------------------------------------------------------------------------------------------------------------
@@ -277,7 +286,7 @@ export function mapsLine(ctx: Ctx, round: Round): string {
 /** When players get to see a round's pool, in words. */
 export function showText(ctx: Ctx, round: Round, tn: Full): string {
   const { t } = ctx;
-  if (round.show === 'approval') return t('Shown once the tournament is approved');
+  if (round.show === 'approval') return t('Shown when sign-ups open');
   if (round.show === 'start') return round.first ? t('Shown on {day}, when the round starts', { day: dayText(ctx, round.first) }) : t('Shown when the round starts');
   const before = tn.rounds.find(r => r.n === round.n - 1);
   return before ? t('Shown when {round} ends', { round: roundName(ctx, before, tn) }) : t('Shown when the bracket is drawn');
@@ -315,8 +324,24 @@ export function poolCheckText(ctx: Ctx, c: Check): string {
 
 export type Tab = 'overview' | 'bracket' | 'pools' | 'teams';
 
+/** Keep the link to the pool editor and the editor's own access check in sync. */
+export function mayEditPool(tn: Full, round: Round, you: You | null): boolean {
+  if (!you || tn.status === 'finished' || tn.status === 'cancelled') return false;
+  return you.admin || (you.organiser && (tn.status === 'draft' || !round.shown));
+}
+
 /** Complete teams, and how many matches are played of how many there are to play. */
 export const teamsIn = (tn: Pick<Full, 'teams'>): Team[] => tn.teams.filter(team => team.status === 'in');
+/** A drawn team doesn't exist until the bracket is drawn. Count confirmed solo entries until then. */
+export function signupsOf(tn: Full) {
+  const individual = tn.mode === 'draw' && tn.size > 1 && !tn.matches.length;
+  return {
+    individual,
+    entered: individual ? tn.solo.filter(p => p.state === 'in').length : teamsIn(tn).length,
+    capacity: individual ? tn.places * tn.size : tn.places,
+    minimum: individual ? LIMITS.minTeams * tn.size : LIMITS.minTeams,
+  };
+}
 export const progress = (tn: Pick<Full, 'matches'>): { done: number; total: number } => {
   // The grand final's second match counts only once it's known to be played (the losers' side won the first).
   const real = tn.matches.filter(m => isReal(m) && !(m.br === 'gf2' && m.status === 'waiting'));
@@ -340,26 +365,25 @@ export function standsLine(ctx: Ctx, tn: Full): Value {
   return html`<b>${statusText(ctx, tn.status)}</b>`;
 }
 
-/** The head every tab of a tournament shares: where it is in the site, its name and note, where it stands, its tabs. */
+/** The head every tab of a tournament shares: where it is in the site, its name, where it stands, its tabs. */
 export function tournamentHead(ctx: Ctx, players: Players, tn: Full, active: Tab): Safe {
   const { t, th, fmt } = ctx;
   const base = `/tournament/${tn.id}`;
   const shown = tn.rounds.filter(r => r.maps === 'pool' && r.shown).length;
   const pools = tn.rounds.filter(r => r.maps === 'pool').length;
-  const complete = teamsIn(tn).length;
-  const drawn = tn.matches.length > 0;
-  return html`<header class="page-head">
-      <span class="eyebrow"><a href="/tournaments">${t('Tournaments')}</a> · ${sizeText(tn.size)} · ${bracketText(ctx, tn.bracket)}</span>
-      <h1>${tn.name} ${experimentalTag(ctx)}</h1>
-      ${tn.note ? html`<p class="tn-note">${tn.note}</p>` : ''}
-      <p class="tn-facts">${standsLine(ctx, tn)} · ${th('Organised by {player}', { player: member(ctx, players, tn.creator) })}</p>
+  const { individual, entered, capacity } = signupsOf(tn);
+  const signups = tn.status === 'signups';
+  return html`<header class="page-head tn-head">
+      <span class="eyebrow"><a href="/tournaments">${t('Tournaments')}</a> · ${sizeText(tn.size)} · ${bracketText(ctx, tn.bracket)} ${experimentalTag(ctx)}</span>
+      <h1>${tn.name}</h1>
+      <p class="tn-facts"><span>${standsLine(ctx, tn)}</span><span>${th('Organised by {player}', { player: member(ctx, players, tn.creator) })}</span></p>
     </header>
     ${tabs([
       { href: base, label: t('Overview'), active: active === 'overview' },
       { href: `${base}/bracket`, label: t('Bracket'), active: active === 'bracket' },
       { href: `${base}/pools`, label: t('Map pools'), active: active === 'pools', ...(pools ? { count: t('{n} of {of}', { n: shown, of: pools }) } : {}) },
-      { href: `${base}/teams`, label: tn.size === 1 ? t('Players') : t('Teams'), active: active === 'teams',
-        count: drawn || tn.status !== 'signups' ? fmt.num(complete) : t('{n} of {of}', { n: complete, of: tn.places }) },
+      { href: `${base}/teams`, label: tn.size === 1 || (individual && signups) ? t('Players') : t('Teams'), active: active === 'teams',
+        count: signups ? t('{n} of {of}', { n: entered, of: capacity }) : entered ? fmt.num(entered) : undefined },
     ], t('This tournament'))}`;
 }
 

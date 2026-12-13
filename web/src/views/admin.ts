@@ -20,9 +20,7 @@ import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { HILL_SLOTS, HILL_TIERS } from '../kernel/model.ts';
 import { empty, pageHead } from '../ui/page.ts';
-import { playerName, rowOf, type Players } from '../ui/players.ts';
-import type { Brief as TournamentBrief } from '../client/tournaments.ts';
-import { formatLine } from '../ui/tournaments.ts';
+import { rowOf, type Players } from '../ui/players.ts';
 import { playerPicker, pickedRow } from '../ui/pickers.ts';
 import { mapLabel, type MapMeta } from '../ui/maps.ts';
 import { bananas, mapIdFrom, signInButton } from '../ui/bananas.ts';
@@ -53,8 +51,6 @@ export interface Loaded {
   hill: Pick<Hill, 'current'> | null;
   /** bounties.json, or null in data from before it. */
   board: Pick<Board, 'open' | 'maps'> | null;
-  /** Tournaments waiting for an admin (the tournaments' endpoints); none where they aren't set up. */
-  tournaments?: readonly TournamentBrief[];
 }
 
 export interface Data {
@@ -360,19 +356,6 @@ function bountyRow(ctx: Ctx, m: Admin, r: OpenBounty): Safe {
       </div></li>`;
 }
 
-/** Tournaments an organiser has sent: each is looked over, then approved or sent back, on its own page. */
-function tournamentsCard(ctx: Ctx, players: Players, waiting: readonly TournamentBrief[]): Value {
-  const { t } = ctx;
-  if (!waiting.length) return '';
-  return html`<section class="section card admin-card" id="admin-tournaments" aria-labelledby="admin-tournaments-h">
-    <h2 class="card-h" id="admin-tournaments-h">${t('Tournaments waiting for approval')} <span class="faint">${waiting.length}</span></h2>
-    <ul class="admin-bounties">${waiting.map(b => html`<li class="admin-bounty"><span class="admin-bounty-what"><span><b>${b.name}</b></span>
-        <span class="small muted">${formatLine(ctx, b)} · ${t('by {name}', { name: playerName(players, b.creator) })}</span></span>
-      <a class="btn btn-small" href="/tournament/${b.id}">${t('Review')}</a></li>`)}</ul>
-    <p class="small muted">${t('Approve it or send it back on its own page.')}</p>
-  </section>`;
-}
-
 function bountyCard(ctx: Ctx, m: Admin): Safe {
   const { t } = ctx;
   return html`<section class="section card admin-card" id="admin-bounties" aria-labelledby="admin-bounties-h">
@@ -531,7 +514,6 @@ export function render(ctx: Ctx, data: Data): Safe {
   }
   const m = adminOf(data.loaded!);
   return html`${head}
-    ${tournamentsCard(ctx, data.loaded!.core.players, data.loaded!.tournaments ?? [])}
     ${poolCard(ctx, m)}
     ${bountyCard(ctx, m)}
     ${toolsCard(ctx, m)}
