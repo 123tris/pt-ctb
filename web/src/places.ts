@@ -17,7 +17,7 @@ export const CHALLENGE_TABS: readonly string[] = ['week', 'hill', 'duels', 'boun
 /** The place of each page by the first part of its address; /challenges is split by its tab (placeOf). */
 const BY_SECTION: Readonly<Record<string, Place>> = {
   rankings: 'leaderboards', records: 'leaderboards', players: 'leaderboards', player: 'leaderboards', recap: 'leaderboards', compare: 'leaderboards',
-  duel: 'challenges', challenge: 'challenges',
+  duel: 'challenges', challenge: 'challenges', tournaments: 'challenges', tournament: 'challenges',
   activity: 'activity',
   top10: 'top10',
   maps: 'maps', map: 'maps', calculator: 'maps',

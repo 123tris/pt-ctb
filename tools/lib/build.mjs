@@ -13,6 +13,7 @@ import { starKings } from './star-kings.mjs';
 import { hillBlock, hillNow } from './hill.mjs';
 import { bountyBoard } from './bounties.mjs';
 import { duelsBlock, duelMapIds } from './duels.mjs';
+import { poolsBlock } from './pools.mjs';
 import { economyBlock, unlocks } from './economy.mjs';
 import { adminFile } from './admin.mjs';
 
@@ -525,6 +526,22 @@ export function build({ bot, beatmaps, homeCountry, now, state: previous, pastOf
   if (duels.file) for (const id in duels.file.maps) duels.file.maps[id] = mapTuple(Number(id));
   for (const page of Object.values(duels.pages)) for (const id in page.maps) page.maps[id] = mapTuple(Number(id));
   for (const [id, slice] of duels.profiles) if (playerFiles[id]) playerFiles[id].duels = slice;
+
+  // ---- Tournament map pools ------------------------------------------------------------------------------------------
+  // pools.json (tools/lib/pools.mjs), for the tournament organisers' pool builder: the maps osu!catch tournaments played
+  // and the tournaments' own pools, from the bot's Hill/tournament-maps.json. Nothing until the bot keeps one. A map is
+  // in it when its title is known: from the maps loaded for the rest of the export, or from the exporter's own cache of
+  // osu!'s (`extraTitles`). Pool maps aren't asked for on their own, so the export fetches nothing for them.
+
+  let mapPools = null;
+  if (bot.tournamentMaps) {
+    const cached = new Map();
+    for (const raw of extraTitles) if (!cached.has(raw.beatmap_id)) cached.set(raw.beatmap_id, raw);
+    mapPools = poolsBlock({
+      data: bot.tournamentMaps, banned, playersOn: id => boards.get(id)?.entries.length ?? 0,
+      metaOf: id => [beatmaps.get(id), cached.get(id)].find(hasTitle) ?? null,
+    });
+  }
 
   // ---- Map buckets + search index -------------------------------------------------------------------------------
 
@@ -1084,6 +1101,7 @@ export function build({ bot, beatmaps, homeCountry, now, state: previous, pastOf
       'quiz.json': quiz,
       ...(hill.file ? { 'hill.json': hill.file } : {}),
       ...(duels.file ? { 'duels.json': duels.file, ...duels.pages } : {}),
+      ...(mapPools ? { 'pools.json': mapPools } : {}),
       ...(economy.file ? { 'economy.json': economy.file } : {}),
       // The admin panel's settings and log (admin.mjs), only once the bot writes Admin/panel.json.
       ...(admin ? { 'admin.json': admin } : {}),

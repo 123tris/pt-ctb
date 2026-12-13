@@ -106,6 +106,10 @@ public sealed partial class Build
                 jobs.Add((name, w => NodeBytes(page, w)));
             }
         }
+        if (poolsFile != null)
+        {
+            jobs.Add(("pools.json", w => NodeBytes(poolsFile, w)));
+        }
         if (economyFile != null)
         {
             jobs.Add(("economy.json", w => NodeBytes(economyFile, w)));

@@ -102,6 +102,9 @@ test('the tab strips: Goals’ tabs and Challenges’, each with its figure, Kin
     assert.ok(page.includes(`<h1>${ctx.t('Challenges')}</h1>`) && strip.includes(`aria-label="${ctx.t('Challenges')}"`));
     assert.ok(goals.page.includes(`<h1>${ctx.t('Goals')}</h1>`) && stripOf(goals.page).includes(`aria-label="${ctx.t('Goals')}"`));
     assert.ok(strip.includes(`>${ctx.t('Player-made')}<`));
+    // Tournaments: the place's last tab, a page of its own, marked Experimental; Goals has none.
+    assert.match(strip, new RegExp(`<a href="/tournaments" class="" >${ctx.t('Tournaments')} <span class="legend-tag exp-tag">${ctx.t('Experimental')}</span></a>$`));
+    assert.ok(!stripOf(goals.page).includes('/tournaments'));
     // Every tab's figure, from whichever strip it's in.
     const strips = strip + stripOf(goals.page);
     const figure = slug => strips.match(new RegExp(`href="/challenges/${slug}"[^>]*>[^<]*(?:<span class="count"><span class="sr-only">, </span>([^<]*)</span>)?</a>`))?.[1];
@@ -109,10 +112,10 @@ test('the tab strips: Goals’ tabs and Challenges’, each with its figure, Kin
     if (has('bounties.json')) assert.equal(figure('bounties'), ctx.fmt.num(json('bounties.json').open.length));
     if (meta.completion?.total) assert.equal(figure('completion'), `${ctx.fmt.num(meta.completion.cleared / meta.completion.total * 100, 1)}%`);
     if (meta.files['duels.json']) {
-      // Duels: their label with the Experimental tag, and how many are being played.
-      assert.ok(strip.includes(`<a href="/challenges/duels" class="" >${ctx.t('Duels')} <span class="legend-tag exp-tag">${ctx.t('Experimental')}</span>`));
-      const live = strip.match(/href="\/challenges\/duels"[^>]*>.*?<\/span>(?:<span class="count"><span class="sr-only">, <\/span>([^<]*)<\/span>)?<\/a>/)?.[1];
-      assert.equal(live, meta.duels?.live ? ctx.t('{n} live', { n: ctx.fmt.num(meta.duels.live) }) : undefined);
+      // Duels: their label as any other tab's (no Experimental tag any more), and how many are being played.
+      assert.ok(strip.includes(`<a href="/challenges/duels" class="" >${ctx.t('Duels')}<`));
+      assert.ok(!between(strip, 'href="/challenges/duels"', '</a>').includes('exp-tag'));
+      assert.equal(figure('duels'), meta.duels?.live ? ctx.t('{n} live', { n: ctx.fmt.num(meta.duels.live) }) : undefined);
     }
     // Portugal's highest Dan, as players.json's passes have it.
     const top = Math.max(...json('players.json').flatMap(p => p.dan ?? []));
@@ -139,7 +142,10 @@ test('the tab strips: Goals’ tabs and Challenges’, each with its figure, Kin
   const withDuels = { ...meta, files: { ...meta.files, 'duels.json': 'x' }, duels: { live: 2, players: 3, total: 9, leader: null } };
   const duelsTab = draw('duels', {}, { site: withDuels, duels: madeDuels().block.file });
   assert.equal(duelsTab.state.tab, 'duels');
-  assert.match(duelsTab.page, /<a href="\/challenges\/duels" class="active" aria-current="page">Duels <span class="legend-tag exp-tag">Experimental<\/span><span class="count"><span class="sr-only">, <\/span>2 live<\/span><\/a>/);
+  assert.match(duelsTab.page, /<a href="\/challenges\/duels" class="active" aria-current="page">Duels<span class="count"><span class="sr-only">, <\/span>2 live<\/span><\/a>/);
+  // Duels aren't Experimental any more: only the Tournaments tab beside them is.
+  const panel = between(duelsTab.page, '<div id="panel">');
+  assert.ok(!panel.includes('exp-tag') && !panel.includes('Experimental'));
   assert.equal(title(duelsTab.ctx, duelsTab.state), 'Duels · Challenges');
   assert.equal(draw('nowhere').state.tab, 'completion');
   assert.equal(draw(undefined).state.tab, 'completion');
@@ -273,7 +279,9 @@ test('duels: the duels being played, the ladder a page at a time, and the latest
   const file = block.file;
   const { page, ctx } = drawDuels({}, { me: a });
   assert.match(page, /<p class="muted tabs-intro">Rated 1v1s on random maps of the right difficulty, played in an osu! lobby\. Type <code>\/duel<\/code> on the Discord/);
-  assert.match(page, /<div id="panel">\s*<p class="notice exp-note">Duels are new and still being verified; ratings and results may be reset\.<\/p>/);
+  assert.ok(!page.includes('exp-note') && !page.includes('Duels are new'), 'duels aren’t an experiment any more');
+  // The intro goes on to team duels, and links the tournaments.
+  assert.ok(between(page, '<p class="muted tabs-intro">', '</p>').endsWith('every round. 2v2 and 3v3 duels can be played too, with the size option of <code>/duel</code>, and are unranked. Brackets are in <a href="/tournaments">Tournaments</a>.'));
   // Being played: both sides linked, the points, the format, when it started and the lobby; one off the site.
   const live = between(page, '<h2>Being played now</h2>', '</section>');
   assert.ok(live.includes(ctx.t('As of the last data update, {ago}', { ago: ctx.fmt.ago(json('meta.json').generatedAt) })));
@@ -339,8 +347,89 @@ test('duels: the duels being played, the ladder a page at a time, and the latest
   // In Portuguese.
   const pt = drawDuels({}, { lang: 'pt' });
   for (const text of ['Being played now', 'Ladder', 'Latest duels', 'Lobby on osu!', 'Duel ladder']) assert.ok(pt.page.includes(pt.ctx.t(text)), text);
+  assert.ok(pt.page.includes(`<a href="/tournaments">${pt.ctx.t('Tournaments')}</a>`) && !pt.page.includes('can be played too'));
   assert.ok(pt.page.includes(pt.ctx.fmt.plural(file.recent.length, 'duel')));
   assert.equal(b > 0, true);
+  // Every duel here is a 1v1: no filter by size, and one in the address does nothing.
+  assert.ok(!page.includes('data-size=') && !page.includes('Format'));
+  assert.equal(duelsState({ size: 'teams' }).size, 'teams');
+  assert.equal(count(drawDuels({ size: 'teams' }).page, /<a class="row card-link duel-row /g), DUELS_PAGE);
+});
+
+test('duels: team duels and a tournament’s matches among them, being played and in the list, and the filter by size', { skip }, () => {
+  const made = duelData(Array.from({ length: 60 }, (_, i) => coreOf().players.id[i]), coreOf().info.generatedAt[0], { teams: true });
+  const { block, a, b, c, d, e, f } = made;
+  const file = block.file;
+  const name = id => coreOf().players.name.at([...coreOf().players.id].indexOf(id));
+  const esc = s => s.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+  const { page, ctx } = drawDuels({}, { file, me: d });
+
+  // Being played: a team's players each linked, after its name when it has one; the teams' points, not a player's.
+  const live = between(page, '<h2>Being played now</h2>', '</section>').split('<div class="row duel-row duel-live">').slice(1);
+  assert.equal(live.length, file.live.length);
+  const rowOf = id => live[file.live.findIndex(l => l.id === id)];
+  const links = text => [...text.matchAll(/href="\/player\/(\d+)"/g)].map(m => Number(m[1]));
+  assert.deepEqual(links(rowOf(302)), [a, c, b, d]);
+  assert.equal(count(rowOf(302), /<span class="duel-side duel-side-team"><a class="player" href=/g), 2, 'no name: the players themselves');
+  assert.match(rowOf(302), /<span class="duel-points">1<span class="duel-dash">–<\/span>0<\/span>/);
+  assert.ok(rowOf(302).includes('<span>2v2 · Unranked · Best of 5</span>'));
+  assert.deepEqual(links(rowOf(303)), [e, f, a, b]);
+  assert.ok(rowOf(303).includes('<span class="duel-side duel-side-team"><span class="duel-name">Prato &lt;Cheio&gt;</span><a class="player" href='));
+  assert.ok(rowOf(303).includes('<span class="duel-name">Fruta da Época</span>'));
+  assert.match(rowOf(303), /<span class="duel-points">2<span class="duel-dash">–<\/span>2<\/span>/);
+  assert.ok(rowOf(303).includes('<span>Taça de &lt;Inverno&gt; · Best of 7</span>'));
+  // A 1v1 being played is as it was.
+  assert.deepEqual(links(rowOf(300)), [a, b]);
+  assert.equal(count(rowOf(300), /<a class="player duel-side" href=/g), 2);
+
+  // The list: a team duel's sides by their names joined (no avatars), a tournament's by its teams'; the kind where a
+  // 1v1 says Ranked or Unranked; the visitor's own marked whichever team they were on.
+  const latest = between(page, '<h2>Latest duels</h2>', '</section>');
+  const row = id => between(latest, `href="/duel/${id}">`, '</a>');
+  const two = row(400);
+  assert.ok(two.includes(`<span class="duel-side duel-winner"><span class="duel-name ">${esc(`${name(a)} & ${name(b)}`)}</span><span class="sr-only"> (won)</span></span>`));
+  assert.ok(two.includes(`<span class="duel-side "><span class="duel-name ">${esc(`${name(c)} & ${name(d)}`)}</span></span>`));
+  assert.ok(!two.includes('<img'), 'names only');
+  assert.match(two, /<span class="duel-points">3<span class="duel-dash">–<\/span>1<\/span>/);
+  assert.ok(two.includes('<span>2v2 · Unranked · Best of 5</span>'));
+  assert.match(latest, /<a class="row card-link duel-row\s+me" href="\/duel\/400">/);
+  assert.match(latest, /<a class="row card-link duel-row\s+" href="\/duel\/403">/);
+  const three = row(401);
+  assert.ok(three.includes(esc(`${name(a)}, ${name(b)} & ${name(c)}`)) && three.includes(`${esc(`${name(d)}, ${name(e)} & ${name(f)}`)}</span><span class="sr-only"> (won)</span>`));
+  assert.match(three, /<span>3v3 · Unranked · Best of 3<\/span>\s*<span class="sep"><\/span><span>Forfeit<\/span>/);
+  const match = row(402);
+  assert.ok(match.includes('<span class="duel-name ">Prato &lt;Cheio&gt;</span>') && match.includes('<span class="duel-name ">Fruta da Época</span><span class="sr-only"> (won)</span>'));
+  assert.ok(match.includes('<span>Taça de &lt;Inverno&gt; · Best of 5</span>') && !match.includes('Unranked'));
+  // A tournament's 1v1 is a 1v1's row, with the tournament where its kind would be.
+  const solo = row(403);
+  assert.equal(count(solo, /<img class="avatar avatar-sm"/g), 2);
+  assert.ok(solo.includes('<span>Tournament #7 · Best of 3</span>'));
+
+  // The filter by size, beside the one by kind, now that there's a team duel to tell from the rest.
+  assert.match(latest, /<div class="toolbar" id="duel-kinds"><div class="chips" role="group" aria-label="Show">.*?<\/div><div class="chips" role="group" aria-label="Format">/s);
+  assert.match(latest, /<button class="chip active" type="button" data-size="all" aria-pressed="true">All<\/button>/);
+  assert.match(latest, /<button class="chip " type="button" data-size="1v1" aria-pressed="false">1v1<\/button>/);
+  assert.match(latest, /<button class="chip " type="button" data-size="teams" aria-pressed="false">Teams<\/button>/);
+  const ids = part => [...part.matchAll(/<a class="row card-link duel-row [^"]*" href="\/duel\/(\d+)">/g)].map(m => Number(m[1]));
+  const teams = file.recent.filter(x => x.size > 1), solos = file.recent.filter(x => !(x.size > 1));
+  assert.deepEqual(teams.map(x => x.id).sort(), [400, 401, 402]);
+  for (const [query, size, kept] of [
+    [{ size: 'teams' }, 'teams', teams], [{ size: '1v1' }, '1v1', solos], [{ size: 'x' }, 'all', file.recent], [{}, 'all', file.recent],
+    [{ size: '1v1', duels: 'unranked', page: '2' }, '1v1', solos.filter(x => !x.ranked)], [{ size: 'teams', duels: 'ranked' }, 'teams', []],
+  ]) {
+    const state = duelsState(query);
+    assert.equal(state.size, size, JSON.stringify(query));
+    const out = between(drawDuels(query, { file }).page, '<h2>Latest duels</h2>', '</section>');
+    const at = Math.min(state.page, Math.max(1, Math.ceil(kept.length / DUELS_PAGE)) - 1);
+    assert.deepEqual(ids(out), kept.slice(at * DUELS_PAGE, at * DUELS_PAGE + DUELS_PAGE).map(x => x.id), JSON.stringify(query));
+    assert.match(out, new RegExp(`<button class="chip active" type="button" data-size="${size}" aria-pressed="true">`));
+    assert.match(out, new RegExp(`id="duel-count">${kept.length === file.recent.length ? '' : `${kept.length} of `}${ctx.fmt.plural(file.recent.length, 'duel')}</p>`));
+  }
+  assert.match(drawDuels({ size: 'teams', duels: 'ranked' }, { file }).page, /<div class="empty"><p>No duels of this kind yet\.<\/p><button class="btn btn-small" type="button" data-clear>Clear filters<\/button><\/div>/);
+  // In Portuguese.
+  const pt = drawDuels({}, { file, lang: 'pt' });
+  assert.ok(pt.page.includes(`aria-label="${pt.ctx.t('Format|duels')}"`) && pt.page.includes(`>${pt.ctx.t('Teams|duels')}</button>`));
+  assert.ok(pt.page.includes(`2v2 · ${pt.ctx.t('Unranked|duel')}`) && pt.page.includes(esc(pt.ctx.t('{a} & {b}', { a: name(a), b: name(b) }))));
 });
 
 test('the export’s own duels, when it has some: the ladder and the latest duels in the file’s order', { skip }, () => {

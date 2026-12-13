@@ -1,19 +1,14 @@
 // Duels' words and pieces, shared by Challenges' Duels tab (pages/duels.js), a duel's own page (pages/duel.js), a
 // profile's duel section (pages/player.js) and the Activity feed (core/events.js): ratings, records, streaks, the format
 // line and a duel as one row. The data is duels.json and duels/<n>.json (tools/lib/duels.mjs).
+//
+// A duel is a 1v1, a team duel (2v2, 3v3) or a tournament's match, which is a duel with a team on each side, maps from
+// a pool and the tournament's tag. sidesOf() is the one place that tells them apart: everything else draws two sides.
 
 import { html } from './html.js';
-import { avatar, nameClass, tipTag } from './ui.js';
+import { avatar, modBadgesOf, modKind, nameClass, tipTag } from './ui.js';
 import * as fmt from './fmt.js';
 import { t, tn } from './i18n.js';
-
-/**
- * Duels ship as an experiment: an "Experimental" tag beside their name wherever they appear (the Challenges tab, a
- * duel's page, a profile's section) and a line saying what that means on the tab and the duel page. Remove both once
- * duels are settled.
- */
-export const experimentalTag = () => html`<span class="legend-tag exp-tag">${t('Experimental')}</span>`;
-export const experimentalNote = () => html`<p class="notice exp-note">${t('Duels are new and still being verified; ratings and results may be reset.')}</p>`;
 
 /** A duel's lobby on osu!. */
 export const matchUrl = id => `https://osu.ppy.sh/community/matches/${id}`;
@@ -35,8 +30,30 @@ export const streakText = n => (n > 0 ? html`<span title="${streakWords(n)}"><sp
 /** A rating change: "+12", "−9" (a real minus), "±0". */
 export const deltaText = d => html`<span class="duel-delta">${d > 0 ? '+' : d < 0 ? '−' : '±'}${fmt.num(Math.abs(d))}</span>`;
 
-/** "Ranked · Best of 5" (an unranked duel is a friendly). */
-export const formatText = d => [d.ranked ? t('Ranked|duel') : t('Unranked|duel'), d.bestOf ? t('Best of {n}', { n: d.bestOf }) : ''].filter(Boolean).join(' · ');
+/** Players a side: 1 for a plain 1v1, which doesn't say. */
+export const sizeOf = d => d.size ?? 1;
+/** A duel with more than one player a side. */
+export const isTeamDuel = d => sizeOf(d) > 1;
+/** "2v2": players a side, as players say it. */
+export const sizeText = d => `${sizeOf(d)}v${sizeOf(d)}`;
+/** A tournament's name, or its number when the duel has none for it. */
+export const tournamentName = tag => tag.name ?? t('Tournament #{id}', { id: tag.id });
+
+/**
+ * What kind of duel it is, in a list: "Ranked" or "Unranked" (a friendly) for a 1v1, "2v2 · Unranked" for a team duel
+ * (they're never ranked), and its tournament's name for a tournament match.
+ */
+export function kindText(d) {
+  if (d.tn) return tournamentName(d.tn);
+  const ranked = d.ranked ? t('Ranked|duel') : t('Unranked|duel');
+  return isTeamDuel(d) ? `${sizeText(d)} · ${ranked}` : ranked;
+}
+
+/** "Best of 5", or '' for a duel that doesn't say. */
+export const bestOfText = d => (d.bestOf ? t('Best of {n}', { n: d.bestOf }) : '');
+
+/** "Ranked · Best of 5", "2v2 · Unranked · Best of 5", "Taça de Inverno · Best of 7": a duel's kind and its length. */
+export const formatText = d => [kindText(d), bestOfText(d)].filter(Boolean).join(' · ');
 
 /** A duel's end in words, for the ones that didn't end on points: '' for a finished duel. */
 export const STATUS_TEXT = { finished: '', forfeit: t('Forfeit'), abandoned: t('Abandoned') };
@@ -57,23 +74,76 @@ export const voidText = reason => {
   return Object.hasOwn(VOID_TEXT, code) ? t(VOID_TEXT[code]) : reason;
 };
 
+/**
+ * The mod a round was played with ("NM", "HD", "HR" or "DT": the bot rolls each map with one), as plays show theirs;
+ * nothing for a round that has none (a wrong map, or one from before the bot wrote it).
+ */
+export const roundMods = r => (r.mods ? html`<span class="sr-only">${t('Mod')}: </span>${modBadgesOf(r.mods)}` : '');
+
+/**
+ * A pool slot's badge ("NM1", "HD2", "FM1", "TB"): its mod's own badge, with the slot's number. The tiebreaker has a
+ * look of its own (site.css .mod-tb).
+ */
+export const slotBadge = slot => html`<span class="mods"><span class="mod tn-slot mod-${slot === 'TB' ? 'tb' : modKind(slot.slice(0, 2))}">${slot}</span></span>`;
+
+/**
+ * What a round was played as, before its stars: a tournament match's round by its slot in the pool, any other by the
+ * mod the bot rolled it with; nothing for a round that has neither.
+ */
+export const roundBadge = r => (r.slot ? html`<span class="sr-only">${t('Slot')}: </span>${slotBadge(r.slot)}` : roundMods(r));
+
 /** A player in a duel: their site entry, or the name the duel has. */
 export const duelist = (side, index) => index.get(side.u) ?? { id: side.u, name: side.name };
 
-/**
- * One side of a duel as it reads in a list: avatar and name (no link: the row is one), the winner's in bold with a
- * hidden "won", and their points.
- */
-function sideText(side, index, winner) {
-  const p = duelist(side, index);
-  const won = winner === side.u;
-  return html`<span class="duel-side ${won ? 'duel-winner' : ''}">${avatar(side.u, 'avatar-sm')}<span class="duel-name ${nameClass(p)}">${p.name}</span>${won ? html`<span class="sr-only"> (${t('won')})</span>` : ''}</span>`;
+/** Names in a row, as a team without a name of its own is called: "A", "A & B", "A, B & C". */
+export function joinNames(names) {
+  if (names.length < 2) return names[0] ?? '';
+  if (names.length === 2) return t('{a} & {b}', { a: names[0], b: names[1] });
+  return t('{a}, {b} & {c}', { a: names.slice(0, -2).join(', '), b: names.at(-2), c: names.at(-1) });
 }
 
-/** "Alice 3 – 1 Bob": both sides and the points between them. */
+/** A duel's players by side: by their team when they have one, else the two of a 1v1. */
+function split(list) {
+  const [a, b] = [list.filter(p => p.team === 0), list.filter(p => p.team === 1)];
+  if (a.length && b.length && a.length + b.length === list.length) return [a, b];
+  const half = Math.ceil(list.length / 2);
+  return [list.slice(0, half), list.slice(half)];
+}
+
+/**
+ * The two sides of any duel, finished or being played, each { team, name, named, players, pts, won }: the one place
+ * that knows a 1v1 from a team duel from a tournament match. `name` is the player's name, a tournament team's own
+ * (`named`), or its players' names joined; a side of one player is called by that player's name. `team` is its place
+ * in the duel (0 or 1), which rounds, bans and the roll name it by.
+ */
+export function sidesOf(d, index) {
+  const halves = split(d.players);
+  return [0, 1].map(team => {
+    const own = halves[team];
+    const one = own.length === 1 ? own[0] : null;
+    const title = one ? null : d.teams?.[team]?.name ?? null;
+    return {
+      team, players: own, named: title !== null,
+      name: title ?? joinNames(own.map(p => duelist(p, index).name)),
+      pts: d.teams?.[team]?.pts ?? own[0]?.pts ?? 0,
+      won: d.won !== undefined ? d.won === team : one !== null && d.winner !== undefined && d.winner === one.u,
+    };
+  });
+}
+
+/**
+ * One side of a duel as it reads in a list (no link: the row is one): a player's avatar and name, or a team's name;
+ * the winner's in bold with a hidden "won".
+ */
+function sideText(side, index) {
+  const one = side.players.length === 1 ? side.players[0] : null;
+  return html`<span class="duel-side ${side.won ? 'duel-winner' : ''}">${one ? avatar(one.u, 'avatar-sm') : ''}<span class="duel-name ${one ? nameClass(duelist(one, index)) : ''}">${side.name}</span>${side.won ? html`<span class="sr-only"> (${t('won')})</span>` : ''}</span>`;
+}
+
+/** "Alice 3 – 1 Bob", "Alice & Bob 3 – 1 Carol & Dan": both sides and the points between them. */
 export function scoreline(d, index) {
-  const [a, b] = d.players;
-  return html`<span class="duel-line">${sideText(a, index, d.winner)}<span class="duel-points">${fmt.num(a.pts)}<span class="duel-dash">–</span>${fmt.num(b.pts)}</span>${sideText(b, index, d.winner)}</span>`;
+  const [a, b] = sidesOf(d, index);
+  return html`<span class="duel-line">${sideText(a, index)}<span class="duel-points">${fmt.num(a.pts)}<span class="duel-dash">–</span>${fmt.num(b.pts)}</span>${sideText(b, index)}</span>`;
 }
 
 /**

@@ -529,6 +529,29 @@ no part in it.
 **Locally,** `npm run serve -- --local-data --economy` runs these endpoints too, and
 `node tools/regions-seed.mjs --local` imports into its database.
 
+## 9. Tournaments: the tables, and switching their bananas on once the bot takes them
+
+Brackets players make for each other (`/tournaments`, `tournaments/`, `functions/api/tournaments/**`): 1v1, 2v2 or
+3v3, single or double elimination, map pools per round, matches the bot referees in osu! lobbies. Marked Experimental
+on the site. Same `ptctb-economy` database and the same needs as Bananas (§5). The bot's side is
+`Docs/tournaments-contract.md` in the bot's repo.
+
+1. **The tables**, once, before the release that brings them (the code also makes them on its first request):
+   ```
+   npx wrangler d1 execute ptctb-economy --remote --file=economy/migrations/0006_tournaments.sql
+   ```
+2. **Matches.** A tournament's matches are played only when the bot runs with `Duels:Tournaments` on (it's off by
+   default). Until then players can make, approve and fill tournaments, but nobody's lobby opens.
+3. **Bananas** (the posting fee, entry fees and the prize pool) stay off until `TOURNAMENT_BANANAS` = `1` (Text) is
+   set under **Settings → Variables and Secrets (Production)**, then **Retry deployment**. Set it only once the bot
+   takes `tournament.open`, `tournament.enter`, `tournament.refund` and `tournament.pay`. Without it the form has
+   no fee or prize fields to fill and tournaments are free.
+4. **Check:** `curl -s https://ptcatch.com/api/tournaments` answers `{"now":…,"bananas":false,"tournaments":[],"you":null}`.
+
+**Locally,** `npm run serve -- --local-data --economy` runs these endpoints too, bananas on
+(`TOURNAMENT_BANANAS=0` in the shell turns them off). Play the bot by hand through `/api/economy/inbox`,
+`/api/economy/ack` and `/api/tournaments/{due,result,live}` with the key `local`.
+
 ## Day to day
 
 **Local previews:**

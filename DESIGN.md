@@ -229,8 +229,8 @@ They are tokens in `:root`, and every padding, margin and gap uses them.
   bar's places move to a row of their own). Don't add others. Written the other way, a breakpoint is `min-width` one
   pixel above it (761px). The top bar has two of its own, where its contents stop fitting (1060, 1180); nothing else
   uses them.
-- **No sideways page scroll on phones.** Only `.table-wrap`, the `.diffs` strip, the top bar's row of places and a
-  place's tab strip (`.tabs-place`) may scroll sideways, and never both ways at once. A row that scrolls sideways
+- **No sideways page scroll on phones.** Only `.table-wrap`, the `.diffs` strip, the top bar's row of places, a
+  place's tab strip (`.tabs-place`) and a tournament's bracket (`.tn-bracket`, its rounds as columns) may scroll sideways, and never both ways at once. A row that scrolls sideways
   brings its current item into view.
 - **No box inside a box.**
 

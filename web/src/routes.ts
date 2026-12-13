@@ -87,6 +87,10 @@ const ROUTES: { pattern: RegExp; first: (m: RegExpMatchArray, query: URLSearchPa
   { pattern: /^dan$/, first: () => ({ packs: [CORE], json: challengesJson('dan') }) },
   // A community challenge and the form that makes one (entries/challenge.ts): the players; the rest is the endpoints'.
   { pattern: /^challenge\/(?:new|\d+)$/, first: () => ({ packs: [CORE], json: [] }) },
+  // Tournaments (entries/tournaments.ts, entries/tournament.ts): the players; the rest is the endpoints', and a played
+  // match's duel file or the pool builder's maps come once the tournament says which.
+  { pattern: /^tournaments$/, first: () => ({ packs: [CORE], json: [] }) },
+  { pattern: /^tournament\/(?:new|\d+)(?:\/[^/]+){0,2}$/, first: () => ({ packs: [CORE], json: [] }) },
   // A duel's own page: the players and the file with its hundred duels (model.ts duelFile).
   { pattern: /^duel\/(\d+)$/, first: m => ({ packs: [CORE], json: [duelFile(Number(m[1]))] }) },
   // The games: Guess the map (daily or practice; old /games/daily links too) from quiz.json, which the paying daily

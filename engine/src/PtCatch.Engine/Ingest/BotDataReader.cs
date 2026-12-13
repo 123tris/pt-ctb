@@ -78,10 +78,15 @@ public static class BotDataReader
             foreach (var id in ReadJson(bannedFile).Items)
             {
                 bot.Banned.Add((int)id.ToNumber());
+                if (id.IsNumber)
+                {
+                    bot.BannedIds.Add(id.Number);
+                }
             }
         }
         LoadWeekly(root, bot, warn);
         LoadHill(root, bot, warn);
+        bot.TournamentMaps = LoadTournamentMaps(root, warn);
         bot.Duels = LoadDuels(root, warn);
         LoadPlays(root, bot, warn);
         LoadBounties(root, bot, warn);
@@ -357,6 +362,29 @@ public static class BotDataReader
         hill.Current = Read("current.json");
         hill.Crowns = Read("crowns.json");
         bot.Hill = hill;
+    }
+
+    /// <summary>
+    /// The catch tournament maps the bot keeps for King of the hill (source.mjs loadTournamentMaps): Hill/tournament-maps.json
+    /// as it is. Null when the bot has no such file, or it won't parse or isn't an object: then there's no pools.json.
+    /// </summary>
+    internal static JsNode LoadTournamentMaps(string root, Action<string> warn)
+    {
+        var file = Path.Combine(root, "Hill", "tournament-maps.json");
+        if (!File.Exists(file))
+        {
+            return null;
+        }
+        try
+        {
+            var data = ParseWhole(File.ReadAllBytes(file));
+            return data.IsObject ? data : null;
+        }
+        catch (Exception e) when (e is JsonException or IOException or InvalidOperationException or FormatException or UnauthorizedAccessException)
+        {
+            warn?.Invoke($"  skipped Hill/tournament-maps.json: {e.Message}");
+            return null;
+        }
     }
 
     /// <summary>

@@ -21,7 +21,7 @@ import { danName } from '../ui/events.ts';
 import { jersey, danPasses } from '../ui/ladder.ts';
 import { slotName, tierName, titleName, titleWhen, slotTally, type HillTitle } from '../ui/hill.ts';
 import { goalLabel, type Goal } from '../ui/bounty.ts';
-import { deltaText, duelistClass, experimentalTag, provisionalTag, recordWords, streakWords, type ProfileDuel, type ProfileDuels } from '../ui/duels.ts';
+import { deltaText, duelistClass, isTeamDuel, joinNames, provisionalTag, recordWords, sizeText, streakWords, type ProfileDuel, type ProfileDuels } from '../ui/duels.ts';
 import { RULES, bananas, ledgerList, signInButton, shieldButton, shieldNote, type Wallet, type LedgerRow } from '../ui/bananas.ts';
 import { lineChart } from '../ui/charts.ts';
 import { regionLink, type Regions } from '../ui/regions.ts';
@@ -629,11 +629,20 @@ function duelSection(ctx: Ctx, duels: PlayerFile['duels'], players: Players): Sa
   // A duel's result from this player's side: won, lost, or abandoned (counted for nobody).
   const result = { w: t('Won'), l: t('Lost'), x: t('Abandoned') };
   const name = (id: number) => html`<span class="${duelistClass(ctx, players, id)}">${playerName(players, id)}</span>`;
+  const names = (ids: readonly number[]) => joinNames(ctx, ids.map(id => playerName(players, id)));
+  // Who it was against: the opponent, or in a team duel the other team, after the player's own teammates.
+  const versus = (d: ProfileDuel) => {
+    const opps = d.opps?.length ? d.opps : [d.opp];
+    if (d.mates?.length) return th('with {mates} vs {opps}', { mates: names(d.mates), opps: names(opps) });
+    return th('vs {name}', { name: opps.length > 1 ? names(opps) : name(d.opp) });
+  };
+  // What kind it was, where a ranked 1v1 has its rating change: a tournament's match, a team duel's size, a friendly.
+  const kind = (d: ProfileDuel) => [isTeamDuel(d) ? sizeText(d) : '', d.tn ? t('Tournament match') : !d.ranked ? t('Unranked|duel') : ''].filter(Boolean).join(' · ');
   const row = (d: ProfileDuel) => html`<a class="row card-link duel-mine ${d.res === 'x' ? 'duel-muted' : ''}" href="/duel/${d.id}">
     <span class="duel-mine-vs"><span class="duel-result duel-result-${d.res}">${result[d.res]}</span>
-      ${th('vs {name}', { name: name(d.opp) })} <b>${fmt.num(d.s[0])}–${fmt.num(d.s[1])}</b>${d.ff ? html` <span class="faint">· ${t('Forfeit')}</span>` : ''}</span>
+      ${versus(d)} <b>${fmt.num(d.s[0])}–${fmt.num(d.s[1])}</b>${d.ff ? html` <span class="faint">· ${t('Forfeit')}</span>` : ''}</span>
     <span class="row-meta">${d.d !== undefined ? html`<span title="${t('Rating change')}">${deltaText(ctx, d.d)}</span><span class="sep"></span>`
-      : !d.ranked ? html`<span>${t('Unranked|duel')}</span><span class="sep"></span>` : ''}<span class="faint" title="${fmt.dateTime(d.t)}">${fmt.ago(d.t)}</span></span>
+      : kind(d) ? html`<span>${kind(d)}</span><span class="sep"></span>` : ''}<span class="faint" title="${fmt.dateTime(d.t)}">${fmt.ago(d.t)}</span></span>
   </a>`;
   const standing = r && [
     html`<span><b class="duel-big">${fmt.num(r.r)}</b> ${t('rating')}</span>`,
@@ -643,7 +652,7 @@ function duelSection(ctx: Ctx, duels: PlayerFile['duels'], players: Players): Sa
     streakWords(ctx, r.streak),
   ].filter(Boolean);
   return html`<section class="section card duels-card">
-    <h2 class="card-h">${t('Duels')} ${experimentalTag(ctx)}</h2>
+    <h2 class="card-h">${t('Duels')}</h2>
     ${standing ? html`<p class="duel-standing">${standing.map((part, i) => html`${i ? html`<span class="sep-dot" aria-hidden="true"> · </span>` : ''}${part}`)}</p>`
       : html`<p class="small muted">${t('No ranked duels yet, so no rating.')}</p>`}
     <div class="rows">${recent.slice(0, DUELS_SHOWN).map(row)}</div>

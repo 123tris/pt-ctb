@@ -91,6 +91,26 @@ test('a player, a map, a recap and a comparison name their subject', () => {
   assert.equal(duelEmbed.image, 'https://a.ppy.sh/16589307');
   assert.match(withData(describe('/duel/7'), { players: PLAYERS, duel: { ...duel, status: 'abandoned', winner: null } }).description, /was abandoned at 1–3/);
   assert.equal(describe('/duel/0').kind, undefined);
+  // A team duel: each side by its players' names, the teams' points, no one face; a tournament's by its teams' names.
+  const team = {
+    id: 8, ranked: false, bestOf: 5, status: 'finished', stars: null, winner: null, size: 2, won: 1, teams: [{ name: null, pts: 1 }, { name: null, pts: 3 }],
+    players: [{ u: 19423459, name: 'old name', pts: 0, team: 0 }, { u: 5, name: 'Off', pts: 0, team: 0 }, { u: 16589307, name: 'Rosa', pts: 0, team: 1 }, { u: 6, name: 'Away', pts: 0, team: 1 }],
+  };
+  const teamEmbed = withData(describe('/duel/8'), { players: PLAYERS, duel: team });
+  assert.equal(teamEmbed.title, '_wb & Off vs Rosa & Away · PT Catch');
+  assert.match(teamEmbed.description, /^Rosa & Away beat _wb & Off 3–1 in a unranked 2v2 best of 5 osu!catch duel\. /);
+  assert.equal(teamEmbed.image, describe('/duel/8').image);
+  const match = withData(describe('/duel/8'), { players: PLAYERS, duel: { ...team, status: 'forfeit', won: 0, teams: [{ name: 'Prato Cheio', pts: 2 }, { name: 'Fruta', pts: 0 }], tn: { id: 7, match: 12, round: 'w2', name: 'Taça' } } });
+  assert.equal(match.title, 'Prato Cheio vs Fruta · PT Catch');
+  assert.match(match.description, /^Prato Cheio beat Fruta 2–0 by forfeit in a tournament 2v2 best of 5 osu!catch duel\. /);
+  assert.match(withData(describe('/duel/8'), { players: PLAYERS, duel: { ...team, status: 'abandoned', won: null } }).description, /^_wb & Off and Rosa & Away’s unranked 2v2 best of 5 osu!catch duel was abandoned at 1–3\./);
+  // A tournament's 1v1 is won by its team; a duel whose players don't make two sides keeps the address-only text.
+  const solo = withData(describe('/duel/7'), { players: PLAYERS, duel: { ...duel, ranked: false, winner: 16589307, won: 1, size: 1, teams: [{ name: 'x', pts: 1 }, { name: 'y', pts: 3 }], tn: { id: 7, match: 3, round: null, name: null } } });
+  assert.equal(solo.title, '_wb vs Rosa · PT Catch');
+  assert.match(solo.description, /^Rosa beat _wb 3–1 in a tournament best of 5 osu!catch duel at 5\.9–6\.9★\./);
+  assert.equal(solo.image, 'https://a.ppy.sh/16589307');
+  assert.deepEqual(withData(describe('/duel/8'), { players: PLAYERS, duel: { ...team, players: team.players.slice(0, 3) } }), describe('/duel/8'));
+  assert.deepEqual(withData(describe('/duel/8'), { players: PLAYERS, duel: { ...team, players: team.players.map(({ team: _, ...p }) => p) } }), describe('/duel/8'));
 
   // Unknown ids, or no data, keep the address-only text.
   assert.deepEqual(withData(describe('/player/5'), { players: PLAYERS }), describe('/player/5'));

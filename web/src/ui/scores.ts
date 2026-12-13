@@ -22,12 +22,17 @@ const MOD_KIND: Record<string, string> = {
   FL: 'increase', SD: 'increase', PF: 'increase', RX: 'auto', AU: 'auto', AP: 'auto',
 };
 
-export function modsBadges(mask: number): Safe {
-  const text = modString(mask);
+/** A mod's class (site.css .mod-*): "nm" for nomod, osu!'s own kinds for the rest, "other" for any it doesn't know (FM). */
+export const modKind = (name: string): string => (name === 'NM' ? 'nm' : MOD_KIND[name] || 'other');
+
+/** Mods by their acronyms in a row ("NM", "HR", "HDHR"), as a duel's round has them. */
+export function modBadgesOf(text: string): Safe {
   if (text === 'NM') return html`<span class="mods"><span class="mod mod-nm">NM</span></span>`;
   const names = text.match(/.{2}/g) ?? [];
   return html`<span class="mods">${names.map(n => html`<span class="mod mod-${MOD_KIND[n] || 'other'}">${n}</span>`)}</span>`;
 }
+
+export const modsBadges = (mask: number): Safe => modBadgesOf(modString(mask));
 
 const GRADE_TEXT: Record<string, string> = { X: 'SS', XH: 'SS', S: 'S', SH: 'S' };
 export const gradeBadge = (g: string): Safe => html`<span class="grade grade-${g}">${GRADE_TEXT[g] ?? g}</span>`;

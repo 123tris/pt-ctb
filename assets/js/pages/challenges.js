@@ -14,7 +14,6 @@ import { starSlider, bindStarSlider } from '../core/star-slider.js';
 import { renderDan, DAN_INTRO } from './dan.js';
 import { renderHill } from './hill.js';
 import { renderDuels } from './duels.js';
-import { experimentalTag } from '../core/duels.js';
 import { timeLeft } from '../core/hill.js';
 import { runningNow, challengeChips } from '../core/challenge-chips.js';
 import * as fmt from '../core/fmt.js';
@@ -29,7 +28,9 @@ const TABS = [
   // Only once the export has hill.json (the bot started King of the hill): see `shown` below.
   { slug: 'hill', label: t('King of the hill'), intro: th('A pool of maps each month, one per slot, in an Open and an easier Challenger tier (from November 2026: 6–9★ and 4.5–6.5★). Hold a map’s best play when the month ends to keep its crown. {more}', { more: html`<a href="/glossary?at=crown">${t('How crowns work')}</a>` }) },
   // Only once the export has duels.json (the bot started duels), like King of the hill.
-  { slug: 'duels', label: t('Duels'), intro: th('Rated 1v1s on random maps of the right difficulty, played in an osu! lobby. Type {command} on the Discord to challenge someone: the bot follows the lobby and scores every round.', { command: html`<code>/duel</code>` }) },
+  // Teams can play one too, and the brackets have their own page.
+  { slug: 'duels', label: t('Duels'), intro: html`${th('Rated 1v1s on random maps of the right difficulty, played in an osu! lobby. Type {command} on the Discord to challenge someone: the bot follows the lobby and scores every round.', { command: html`<code>/duel</code>` })} ${
+    th('2v2 and 3v3 duels can be played too, with the size option of {command}, and are unranked. Brackets are in {tournaments}.', { command: html`<code>/duel</code>`, tournaments: html`<a href="/tournaments">${t('Tournaments')}</a>` })}` },
   { slug: 'dan', label: t('Dan course'), intro: DAN_INTRO },
   { slug: 'targets', label: t('Snipe targets'), intro: t('#1s that are begging to be sniped, maps with a single Portuguese player, and maps nobody in Portugal has played yet.') },
   { slug: 'bounties', label: t('Bounties'), intro: t('Prizes the community puts up for hard maps: full combo one, pass it first or take its #1, and the bot announces the claim on Discord.') },
@@ -124,7 +125,7 @@ export default async function challengesPage(root, { params, query, isCurrent })
   root.innerHTML = String(html`
     ${pageHead({ title: t('Challenges') })}
     ${tabs(shown.map(x => ({
-      href: `/challenges/${x.slug}`, label: x.slug === 'duels' ? html`${x.label} ${experimentalTag()}` : x.label, count: figures[x.slug], active: x === tab,
+      href: `/challenges/${x.slug}`, label: x.label, count: figures[x.slug], active: x === tab,
     })), t('Challenges'))}
     <p class="muted tabs-intro">${tab.intro}</p>
     <div id="panel">${tab.slug === 'week' ? weekPanel(data, maps, index, me, now) : tab.slug === 'targets' ? targetsPanel(data, maps, index)

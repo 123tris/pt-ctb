@@ -16,6 +16,7 @@ import type { CorePack } from '../gen/packs.ts';
 import { M, S } from '../kernel/model.ts';
 import { empty, pageHead, placeTabs } from '../ui/page.ts';
 import { GOAL_TABS } from '../places.ts';
+import { challengeLabels, tournamentsTab, type Slug } from '../ui/challenge-tabs.ts';
 import { playerLinkId, ppText, type Players } from '../ui/players.ts';
 import { bannerArt, mapLink, mapText, osuMap, previewButton, starsBadge, type MapMeta } from '../ui/maps.ts';
 import { catChip, posBadge, scoreStats, scoreWhen, type Cat, type Play } from '../ui/scores.ts';
@@ -23,7 +24,7 @@ import { passCounts, topStage } from '../ui/ladder.ts';
 import { danName } from '../ui/events.ts';
 import { timeLeft } from '../ui/hill.ts';
 import { runningNow, challengeChips, type Running } from '../ui/challenge-chips.ts';
-import { experimentalTag, type DuelsBrief, type DuelsFile } from '../ui/duels.ts';
+import type { DuelsBrief, DuelsFile } from '../ui/duels.ts';
 import * as dan from './dan.ts';
 import * as hill from './hill.ts';
 import * as duels from './duels.ts';
@@ -31,7 +32,7 @@ import * as bounties from './bounties.ts';
 import * as community from './community.ts';
 import * as completion from './completion.ts';
 
-export type Slug = 'week' | 'hill' | 'duels' | 'dan' | 'targets' | 'bounties' | 'community' | 'completion';
+export type { Slug };
 export const SLUGS: readonly Slug[] = ['week', 'hill', 'duels', 'dan', 'targets', 'bounties', 'community', 'completion'];
 /** The tab /challenges shows, and any tab the page doesn't have. Always shown. */
 export const DEFAULT_TAB: Slug = 'completion';
@@ -119,9 +120,7 @@ export function readState(data: Data, params: Record<string, string | undefined>
   return { tab: shown.find(slug => slug === params.tab) ?? DEFAULT_TAB, shown, query };
 }
 
-const labels = ({ t }: Ctx): Record<Slug, string> => ({
-  week: t('This week'), hill: t('King of the hill'), duels: t('Duels'), dan: t('Dan course'), targets: t('Snipe targets'), bounties: t('Bounties'), community: t('Player-made'), completion: t('Completion'),
-});
+const labels = challengeLabels;
 
 /** The line under the tab strip: what the tab is. */
 function intro(ctx: Ctx, slug: Slug): Value {
@@ -296,9 +295,10 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   const counts = figures(ctx, data);
   return html`
     ${pageHead({ title: place })}
-    ${placeTabs(inGroup(state.tab, state.shown).map(slug => ({
-      href: `/challenges/${slug}`, label: slug === 'duels' ? html`${names[slug]} ${experimentalTag(ctx)}` : names[slug], count: counts[slug], active: slug === state.tab,
-    })), place)}
+    ${placeTabs([
+      ...inGroup(state.tab, state.shown).map(slug => ({ href: `/challenges/${slug}`, label: names[slug], count: counts[slug], active: slug === state.tab })),
+      ...(groupOf(state.tab) === 'challenges' ? [tournamentsTab(ctx, false)] : []),
+    ], place)}
     <p class="muted tabs-intro">${intro(ctx, state.tab)}</p>
     <div id="panel">${panel(ctx, data, state, running(ctx, data))}</div>
   `;

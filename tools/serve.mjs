@@ -58,9 +58,9 @@ const economy = process.argv.includes('--economy') ? await economyFunctions() : 
  * which player to be instead of asking osu! (localhost only; it makes a real session token with the local secret).
  */
 async function economyFunctions() {
-  const [{ sqliteD1 }, api, { makeSession }, { makeProof }, { recordSignin }, top10, challenges, regions] = await Promise.all([
+  const [{ sqliteD1 }, api, { makeSession }, { makeProof }, { recordSignin }, top10, challenges, regions, tournaments] = await Promise.all([
     import('./lib/d1-sqlite.mjs'), import('../economy/api.js'), import('../signin/session.js'), import('../signin/proof.js'), import('../economy/store.js'),
-    import('../top10/api.js'), import('../challenges/api.js'), import('../regions/api.js'),
+    import('../top10/api.js'), import('../challenges/api.js'), import('../regions/api.js'), import('../tournaments/api.js'),
   ]);
   const file = path.join(os.tmpdir(), 'ptctb-economy-local.sqlite');
   console.log(`Bananas Functions over ${file}: DAILY_SEED, ECONOMY_INBOX_KEY and the session secret are all "local".`);
@@ -69,6 +69,7 @@ async function economyFunctions() {
     REPLAYS: folderBucket(replaysDir), ...(process.env.TOP10_SEASON ? { TOP10_SEASON: process.env.TOP10_SEASON } : {}),
     ...(process.env.ADMIN_OSU_IDS ? { ADMIN_OSU_IDS: process.env.ADMIN_OSU_IDS } : {}),
     CHALLENGE_BANANAS: process.env.CHALLENGE_BANANAS ?? '1',
+    TOURNAMENT_BANANAS: process.env.TOURNAMENT_BANANAS ?? '1',
   };
   const routes = {
     'GET /api/daily': api.daily, 'POST /api/daily/guess': api.dailyGuess, 'GET /api/daily/cover': api.dailyCover,
@@ -83,6 +84,13 @@ async function economyFunctions() {
     'POST /api/top10/admin/action': top10.adminAction, 'POST /api/top10/admin/finalize': top10.adminFinalize,
     'GET /api/challenges': challenges.list, 'POST /api/challenges': challenges.create, 'POST /api/challenges/settle': challenges.settleSome,
     'GET /api/regions': regions.list, 'PUT /api/regions/mine': regions.setMine,
+    'GET /api/tournaments': tournaments.list, 'POST /api/tournaments': tournaments.create, 'POST /api/tournaments/lookup': tournaments.lookup,
+    'GET /api/tournaments/due': tournaments.due, 'POST /api/tournaments/result': tournaments.result, 'POST /api/tournaments/live': tournaments.live,
+  };
+  /** POST /api/tournaments/:id/<name> → the function in tournaments/api.js that answers it. */
+  const TOURNAMENT_CALLS = {
+    send: 'send', approve: 'approve', return: 'giveBack', cancel: 'cancel', close: 'close', seeds: 'seeds', enter: 'enter', withdraw: 'withdraw',
+    looking: 'looking', replace: 'replace', team: 'team', 'team/rename': 'teamRename', 'team/invite': 'teamInvite', 'team/remove': 'teamRemove', 'team/answer': 'teamAnswer',
   };
   /** The routes with an :id in them (functions/api/top10/plays/[id]/…). */
   const routeFor = (method, pathname) => {
@@ -95,6 +103,18 @@ async function economyFunctions() {
     const challenge = /^\/api\/challenges\/(\d+)(\/cancel)?$/.exec(pathname);
     if (challenge && method === 'GET' && !challenge[2]) return (request, e) => challenges.one(request, e, challenge[1]);
     if (challenge && method === 'POST' && challenge[2]) return (request, e) => challenges.cancel(request, e, challenge[1]);
+    // functions/api/tournaments/[id]/…
+    const tournament = /^\/api\/tournaments\/(\d+)(?:\/(.+))?$/.exec(pathname);
+    if (tournament) {
+      const [, id, rest = ''] = tournament;
+      const call = { 'GET ': tournaments.one, 'PUT ': tournaments.save, ...Object.fromEntries(Object.entries(TOURNAMENT_CALLS).map(([name, fn]) => [`POST ${name}`, tournaments[fn]])) }[`${method} ${rest}`];
+      if (call) return (request, e) => call(request, e, id);
+      const pool = /^pool\/(\d+)$/.exec(rest);
+      if (pool && method === 'PUT') return (request, e) => tournaments.savePool(request, e, id, pool[1]);
+      const match = /^match\/(\d+)\/(propose|answer|set)$/.exec(rest);
+      const onMatch = { propose: tournaments.propose, answer: tournaments.answerProposal, set: tournaments.setMatch };
+      if (match && method === 'POST') return (request, e) => onMatch[match[2]](request, e, id, match[1]);
+    }
     return null;
   };
   /** /auth/login: a form picking the player; then back to the site the way /auth/callback sends it. */

@@ -136,6 +136,12 @@ export const isTop10Type = type => typeof type === 'string' && type.toLowerCase(
  * and what's left when it ends.
  */
 export const isChallengeType = type => typeof type === 'string' && type.toLowerCase().startsWith('challenge.');
+/**
+ * A tournament's request kinds (tournament.open, tournament.enter, tournament.refund, tournament.pay), which only the
+ * site's own code inserts (tournaments/store.js): the posting fee and the prize money when one is approved, an entry
+ * fee as a player enters, fees and prize money back, and the prizes at the end.
+ */
+export const isTournamentType = type => typeof type === 'string' && type.toLowerCase().startsWith('tournament.');
 export const SHOP_ITEMS = ['title', 'signature', 'colour', 'motw', 'wildcard', 'role'];
 const GOALS = ['fc', 'pass', 'snipe'];
 const DAYS = [30, 60, 90];
@@ -170,6 +176,8 @@ export function parseRequest(body, osuId) {
   if (isTop10Type(type)) return { error: 'Top 10 bananas are paid by the site itself once the results are final; they can’t be requested.' };
   // A challenge's stake goes with the challenge (POST /api/challenges), and its prizes and refund are the site's own.
   if (isChallengeType(type)) return { error: 'A challenge’s bananas go through the challenge itself; they can’t be requested.' };
+  // A tournament's fees and prizes go with entering it and with its results (tournaments/api.js).
+  if (isTournamentType(type)) return { error: 'A tournament’s bananas go through the tournament itself; they can’t be requested.' };
   const p = body?.payload && typeof body.payload === 'object' ? body.payload : null;
   if (!REQUEST_TYPES.includes(type) || !p) return { error: 'That isn’t a request the bot takes.' };
   if (type === 'bounty.create') {
@@ -280,9 +288,11 @@ export async function capProblem(db, osuId, type, now = nowSec()) {
   const [pendingCap, dailyCap] = admin ? [ADMIN_PENDING_CAP, ADMIN_DAILY_CAP] : [PENDING_CAP, DAILY_REQUEST_CAP];
   // The Top 10's payouts and thanks (top10.*) and a challenge's prizes and refund are the site's own, queued for the
   // player, not by them: they never count against a player's caps (TOP10-DESIGN.md §13.6). A challenge's stake
-  // (challenge.create) is the player's own doing, and counts.
+  // (challenge.create) is the player's own doing, and counts. So does a tournament's entry fee (tournament.enter);
+  // its opening (queued when an admin approves it), its refunds and its prizes are the site's.
   const counts = await db.prepare(`SELECT SUM(status = 'pending') AS pending, SUM(day = ?2) AS today FROM requests
-    WHERE osu_id = ?1 AND (kind LIKE 'admin.%') = ?3 AND kind NOT LIKE 'top10.%' AND kind NOT IN ('challenge.payout', 'challenge.refund')`)
+    WHERE osu_id = ?1 AND (kind LIKE 'admin.%') = ?3 AND kind NOT LIKE 'top10.%'
+      AND kind NOT IN ('challenge.payout', 'challenge.refund', 'tournament.open', 'tournament.refund', 'tournament.pay')`)
     .bind(osuId, lisbonDay(now), admin ? 1 : 0).first();
   if ((counts?.pending ?? 0) >= pendingCap) return { status: 429, error: `You have ${pendingCap} requests waiting for the bot. It takes them every 15 minutes; try again after.` };
   if ((counts?.today ?? 0) >= dailyCap) return { status: 429, error: `That’s ${dailyCap} requests today. Try again tomorrow.` };
