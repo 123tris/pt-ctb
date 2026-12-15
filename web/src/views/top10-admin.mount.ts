@@ -57,7 +57,7 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data): void {
         ? t('Neither ballot has 5 counted lists: {year} yearly and {alltime} all-time. Nothing was saved.', { year: fmt.num(Number(counts.year ?? 0)), alltime: fmt.num(Number(counts.alltime ?? 0)) })
         : problemText(t, res);
       if (!res.ok) { box.innerHTML = String(html`<p class="notice">${why}</p>`); return; }
-      box.innerHTML = String(finalizePreview(ctx, d.core, { dryRun, year: d.queue!.year, ...res.body }));
+      box.innerHTML = String(finalizePreview(ctx, d.core, { dryRun, year: d.queue!.year, ...res.body }, d.rates));
       if (dryRun) { previewed = true; root.querySelector<HTMLButtonElement>('[data-final]')!.disabled = false; } else { toast(t('Finalized. The payouts are queued for the bot.')); reload(); }
     }
   });

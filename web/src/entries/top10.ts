@@ -14,7 +14,7 @@ import type { Ctx } from '../kernel/ctx.ts';
 import { store } from '../client/boot.ts';
 import { signInHere } from '../client/bananas.ts';
 import type { RouterPage } from '../client/page.ts';
-import { top10Api } from '../client/top10.ts';
+import { top10Api, top10Rates } from '../client/top10.ts';
 import { top10Page } from '../client/top10-page.ts';
 import { NotFound } from '../kernel/store.ts';
 import { readCore, readPlayer } from '../gen/packs.ts';
@@ -66,12 +66,12 @@ async function resultsOf(ctx: Ctx, s: Awaited<ReturnType<typeof season>>, year: 
 
 const hub = top10Page<hubView.Data>({
   load: async (ctx, { params }) => {
-    const s = await season(ctx);
+    const [s, rates] = await Promise.all([season(ctx), top10Rates()]);
     const asked = /^\d{4}$/.test(params.view ?? '') ? Number(params.view) : undefined;
     // /top10/<year>, or /top10 once this season's results are out.
     const year = asked ?? (s.phase === 'revealed' ? s.season.year : undefined);
     const shown = year !== undefined ? await resultsOf(ctx, s, year, kindOf(params.id)) : undefined;
-    return { ...s, signInHere: signInHere(), shown };
+    return { ...s, rates, signInHere: signInHere(), shown };
   },
   title: (ctx, d) => (d.shown ? resultsView.title(ctx, d.shown) : ctx.t('Top 10 of {year}', { year: d.season.year })),
   render: (ctx, d) => hubView.render(ctx, d),
@@ -81,8 +81,8 @@ const hub = top10Page<hubView.Data>({
 const ballot = top10Page<{ d: ballotView.Data; e: ballotView.Editor }>({
   load: async (ctx, { params, query }) => {
     const kind: Kind = kindOf(params.id);
-    const [c, h, s, own] = await Promise.all([
-      core(), history(), season(ctx),
+    const [c, h, s, rates, own] = await Promise.all([
+      core(), history(), season(ctx), top10Rates(),
       ctx.me === null ? null : top10Api(`/api/top10/ballot?kind=${kind}`),
     ]);
     const server = own?.ok ? (own.body?.ballot ?? null) as OwnBallot | null : null;
@@ -94,7 +94,7 @@ const ballot = top10Page<{ d: ballotView.Data; e: ballotView.Editor }>({
     const d: ballotView.Data = {
       kind, core: c, history: h, season: s.season, phase: s.phase, trouble, eligible: said && typeof said.eligible === 'boolean' ? said.eligible : true,
       code: said?.code ?? null, reason: said?.reason ?? null, log: own?.ok && Array.isArray(own.body?.log) ? own.body.log : [],
-      ballot: server ?? draft, candidates: byPp(candidates), signInHere: signInHere(),
+      ballot: server ?? draft, candidates: byPp(candidates), rates: rates[kind], signInHere: signInHere(),
     };
     return { d, e: ballotView.editorOf(server ?? draft, query, kind) };
   },

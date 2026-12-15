@@ -15,8 +15,8 @@ import { signInButton } from '../ui/bananas.ts';
 import { chipGroup } from '../ui/page.ts';
 import {
   ballotProblems, flagList, flagsOf, lisbon, modWarning, phaseName, publicNote, rules, scoreCard, spotsOf, toSec, top10Tabs, troubleNote,
-  wordMeter, wordsOf, MAX_BODY, MAX_EXTRAS, MAX_NOTE, MAX_PICKS, MIN_PICKS, PEAK_WORDS,
-  KINDS, kindName, type BallotStatus, type Card, type Kind, type LogLine, type OwnBallot, type Phase, type Row, type Season, type Trouble,
+  wordMeter, wordsOf, fullWords, writeupRate, MAX_BODY, MAX_EXTRAS, MAX_NOTE, MAX_PICKS, MIN_PICKS,
+  KINDS, kindName, type BallotStatus, type Rates, type Card, type Kind, type LogLine, type OwnBallot, type Phase, type Row, type Season, type Trouble,
 } from '../ui/top10.ts';
 import { candidateCard, type Candidate } from '../ui/top10-players.ts';
 import type { History } from './player.ts';
@@ -40,6 +40,8 @@ export interface Data {
   /** Your ballot as the server has it, or null (none yet, signed out, or not reachable). */
   ballot: OwnBallot | null;
   candidates: Candidate[];
+  /** What this ballot pays (the bot's settings, from admin.json): the write-up counter and the lines about bananas. */
+  rates: Rates;
   signInHere: boolean;
 }
 
@@ -272,7 +274,8 @@ export function writerSection(ctx: Ctx, d: Data, e: Editor, access: Access, { pr
   const flags = [...new Set([...flagsOf(w.body, others), ...(e.server[id]?.flags ?? [])])];
   const struck = e.server[id]?.mod === 'struck';
   const ranked = e.rows.filter(r => (e.writeups[r.id]?.body ?? '').trim());
-  const full = e.rows.filter(r => wordsOf(e.writeups[r.id]?.body ?? '').length >= PEAK_WORDS);
+  const peak = fullWords(d.rates);
+  const full = e.rows.filter(r => wordsOf(e.writeups[r.id]?.body ?? '').length >= peak);
   const spot = kind === 'list' ? placeOf(e, id) : kind === 'mentions' ? t('Honourable mention') : t('One to watch');
   const cited = w.cites.map(ref => ({ ref, card: e.scores[ref] ?? choices?.find(c => c.ref === ref)?.card ?? null }));
 
@@ -280,7 +283,9 @@ export function writerSection(ctx: Ctx, d: Data, e: Editor, access: Access, { pr
     ${e.fresh ? html`<div class="t10-done"><p class="t10-done-big">${d.kind === 'alltime' ? t('Your top 10 of all time is in') : t('Your top 10 is in')}</p><p class="m-0">${t('Now the good part: tell them why. One player at a time, and every word is optional.')}</p></div>` : ''}
     <div class="t10-writer-top">
       <span class="t10-count">${t('{n} of {max} written', { n: fmt.num(ranked.length), max: fmt.num(e.rows.length) })}</span>
-      <span class="small faint">${full.length === e.rows.length && e.rows.length ? t('Everyone at 40+ words: +30 🍌') : t('+30 🍌 when everyone on your list has 40+ words')}</span>
+      ${d.rates.allFull > 0 ? html`<span class="small faint">${full.length === e.rows.length && e.rows.length
+        ? t('Everyone at {words}+ words: +{n} 🍌', { words: fmt.num(peak), n: fmt.num(d.rates.allFull) })
+        : t('+{n} 🍌 when everyone on your list has {words}+ words', { words: fmt.num(peak), n: fmt.num(d.rates.allFull) })}</span>` : ''}
     </div>
     <ol class="t10-steps" aria-label="${t('Players to write about')}">${order.map((o, j) => html`<li><button type="button" class="t10-step ${j === i ? 't10-step-on' : ''} ${(e.writeups[o.id]?.body ?? '').trim() ? 't10-step-done' : ''}"
       data-step="${j}" ${j === i ? raw('aria-current="step"') : ''} title="${nameOf(d.core, o.id)}">${face(ctx, d.core, o.id, 'avatar-sm')}<span class="sr-only">${nameOf(d.core, o.id)}</span></button></li>`)}</ol>
@@ -297,7 +302,7 @@ export function writerSection(ctx: Ctx, d: Data, e: Editor, access: Access, { pr
     <label class="sr-only" for="t10-body">${t('Your write-up about {name}', { name })}</label>
     <textarea id="t10-body" class="input t10-body" data-body="${id}" rows="7" maxlength="${MAX_BODY}" ${can ? '' : raw('readonly')}
       placeholder="${prompt || placeholderOf(ctx, d.kind, name)}">${w.body}</textarea>
-    <div data-meter>${wordMeter(ctx, wordsOf(w.body).length, flags, { pays: kind === 'list' })}</div>
+    <div data-meter>${wordMeter(ctx, wordsOf(w.body).length, flags, { pays: kind === 'list', rates: d.rates })}</div>
 
     <div class="t10-cites" data-cites>${cited.map(c => scoreCard(ctx, c.card, c.ref, can ? html`<button class="t10-icon t10-x" type="button" data-uncite="${c.ref}" aria-label="${t('Remove this score')}">✕</button>` : ''))}</div>
     ${can ? html`<button class="btn btn-small" type="button" data-cite aria-expanded="${String(citeOpen)}">${t('Cite a score')}</button>` : ''}
@@ -312,7 +317,7 @@ export function writerSection(ctx: Ctx, d: Data, e: Editor, access: Access, { pr
       ${i < order.length - 1 ? html`<button class="btn btn-primary" type="button" data-next>${(w.body ?? '').trim() ? t('Next player') : t('Skip')} →</button>`
         : html`<button class="btn btn-primary" type="button" data-finish>${t('Done')}</button>`}
     </div>
-    <p class="small faint">${t('Write-ups pay 1 🍌 per word, up to 40, for players on your list, after mods review them once voting closes.')}</p>
+    <p class="small faint">${t('Bananas: {rate} for each player on your list, after mods review them once voting closes.', { rate: writeupRate(ctx, d.rates) })}</p>
   </section>`;
 }
 
