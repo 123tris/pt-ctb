@@ -9,6 +9,7 @@ import { text } from './i18n.ts';
 import { prefs, myId, type Session } from './ui.ts';
 import { toast } from './fun.ts';
 import { track } from './track.ts';
+import { botClock, hm, upcoming } from './clock.ts';
 import type { WalletRequest } from '../ui/requests.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 
@@ -74,7 +75,10 @@ export async function sendRequest(type: string, payload: unknown): Promise<{ ok:
   const res = await api('/api/wallet/request', { method: 'POST', body: { type, payload } });
   track('use', 'bananas', type);
   if (res.ok) {
-    toast(text().t('Sent to the bot. It answers within 15 minutes; your wallet shows the result.'));
+    const next = upcoming(await botClock());
+    const { t, locale } = text();
+    toast(next ? t('Sent to the bot. It looks next at {time}; your wallet shows the result then.', { time: hm({ locale }, next) })
+      : t('Sent to the bot. It answers within 15 minutes; your wallet shows the result.'));
     window.dispatchEvent(new CustomEvent('ptctb:requests'));
     return { ok: true, message: '' };
   }

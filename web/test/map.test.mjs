@@ -302,8 +302,8 @@ test('a bot link’s first landing asks where the bot’s map links should open 
   const bare = { id: UNKNOWN, core: { players: null }, entry: null, meta: null, diffs: null, bounties: null, site: {} };
   const asked = String(render(ctxIn('en'), { ...bare, offerLinks: true }));
   assert.equal(count(asked, /<div class="links-offer">/g), 1);
-  assert.ok(asked.includes(`<a class="btn btn-small" href="/maplinks/osu?map=${UNKNOWN}">Open them on osu!</a>`));
-  assert.ok(asked.includes(`<a class="btn btn-small" href="/maplinks/ptcatch?map=${UNKNOWN}">Keep them here</a>`));
+  assert.ok(asked.includes(`<a class="btn btn-small" href="/maplinks/osu?map=${UNKNOWN}" data-links="osu">Open them on osu!</a>`));
+  assert.ok(asked.includes(`<a class="btn btn-small" href="/maplinks/ptcatch?map=${UNKNOWN}" data-links="ptcatch">Keep them here</a>`));
   // Settings is where it changes after.
   assert.match(asked, /<p class="m-0 small faint">Saved in this browser\. You can change it any time in <a href="\/settings">Settings<\/a>\.<\/p>/);
   assert.match(String(render(ctxIn('pt'), { ...bare, offerLinks: true })), /Podes mudar quando quiseres nas <a href="\/settings">Definições<\/a>\./);
@@ -314,4 +314,40 @@ test('a bot link’s first landing asks where the bot’s map links should open 
   // Anyone who has chosen, or came some other way, isn't asked.
   assert.doesNotMatch(String(render(ctxIn('en'), bare)), /links-offer/);
   assert.doesNotMatch(String(render(ctxIn('en'), { ...bare, offerLinks: false })), /links-offer/);
+});
+
+test('a bot link says why it was posted: the line under the banner, and the map-links answer in one line', () => {
+  const at = 1_800_000_000;
+  const text = makeText('en', {});
+  const ctx = { ...text, fmt: makeFmt(text, { now: () => at }), now: () => at, data: 'https://data.example/', me: null };
+  const bare = { id: UNKNOWN, core: { players: null }, entry: null, meta: null, diffs: null, bounties: null, site: {} };
+
+  const bounty = String(render(ctx, { ...bare, came: { from: 'bounty', p: null } }));
+  assert.match(bounty, /<p class="came-from">From a bounty in Discord\. <\/p>/);
+  assert.match(bounty, /<div class="map-flow">/, 'not a play: the page keeps its order');
+  assert.match(bounty, /Bot links open here\. <a href="\/settings#map-links">Change<\/a>/, 'chosen already: one line');
+  // Not chosen yet: the question instead, and keeping them here comes back with the reason.
+  const asked = String(render(ctx, { ...bare, offerLinks: true, came: { from: 'card', p: 4158549 } }));
+  assert.ok(asked.includes(`href="/maplinks/ptcatch?map=${UNKNOWN}&amp;from=card&amp;p=4158549"`));
+  assert.doesNotMatch(asked, /Bot links open here/);
+  assert.match(asked, /<div class="map-flow play-first">/, 'a play: on a phone, the leaderboard first');
+  // A player the site doesn't list isn't named; and nothing at all without a reason.
+  assert.match(asked, /<p class="came-from">From a score card in Discord\. <\/p>/);
+  assert.doesNotMatch(String(render(ctx, bare)), /came-from|Bot links open here/);
+});
+
+test('from a play: its player\'s place, the row marked; Open in osu! leads while you haven\'t passed the map', { skip }, () => {
+  const data = dataFor(BIG);
+  const second = data.entry.s[1][0];
+  const page = String(render(ctxFor('en'), { ...data, came: { from: 'overtake', p: second } }));
+  assert.match(page, /<p class="came-from">From an overtake in Discord\. [^<]+ is #2 here: <a href="#came-row">their row is marked<\/a>\.<\/p>/);
+  assert.equal(count(page, /id="came-row"/g), 1);
+  assert.match(page, new RegExp(`<tr class="target" id="came-row">[\\s\\S]*?href="/player/${second}"`));
+  assert.match(page, /<div class="map-flow play-first">/);
+
+  // Open in osu! is the one primary button for a visitor with no play here, and a plain one otherwise.
+  const holder = data.entry.s[0][0];
+  assert.match(String(render(ctxFor('en', { me: 1 }), data)), /class="btn btn-small btn-primary" href="osu:\/\//);
+  assert.doesNotMatch(String(render(ctxFor('en', { me: holder }), data)), /btn-primary/);
+  assert.doesNotMatch(String(render(ctxFor('en'), data)), /btn-primary/, 'signed out: nothing to go on');
 });

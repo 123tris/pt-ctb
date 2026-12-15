@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mapId, choiceOf, choiceCookie, siteHasMap, destination, mapLink, chooseLinks, osuMap, MAX_AGE, LANDING } from './maplinks.js';
+import { mapId, choiceOf, choiceCookie, siteHasMap, destination, mapLink, chooseLinks, osuMap, reasonOf, MAX_AGE, LANDING } from './maplinks.js';
 
 const DATA = 'https://data.example/';
 const PLAYED = 1207082;   // on its bucket's board
@@ -81,6 +81,27 @@ test('where /b/ goes: osu! by choice, here otherwise, and osu! for a map the sit
   let asked = false;
   await destination(5, 'osu', async () => { asked = true; return true; });
   assert.equal(asked, false);
+});
+
+test('the bot’s reason for a link goes on to the map’s page here, never to osu!', async () => {
+  const yes = async () => true;
+  const reason = query => reasonOf(new URLSearchParams(query));
+  assert.deepEqual(reason('from=overtake&p=4158549'), { from: 'overtake', p: 4158549 });
+  assert.deepEqual(reason('from=week'), { from: 'week', p: null });
+  assert.deepEqual(reason('from=elsewhere&p=5'), { from: null, p: null }, 'a reason the site doesn’t know is none, and so is its player');
+  assert.deepEqual(reason('from=card&p=-3'), { from: 'card', p: null });
+  assert.deepEqual(reason(''), { from: null, p: null });
+
+  assert.equal(await destination(5, 'ptcatch', yes, { from: 'card', p: 7 }), '/map/5?from=card&p=7');
+  assert.equal(await destination(5, null, yes, { from: 'bounty', p: null }), '/map/5?via=bot&from=bounty');
+  assert.equal(await destination(5, 'osu', yes, { from: 'card', p: 7 }), osuMap(5));
+
+  const data = { data: DATA, fetchJson: fakeData().fetchJson };
+  const res = await mapLink(get(`/b/${PLAYED}?from=overtake&p=123`, 'maplinks=ptcatch'), String(PLAYED), data);
+  assert.equal(res.headers.get('Location'), `https://ptcatch.com/map/${PLAYED}?from=overtake&p=123`);
+  // Answering the map page's question keeps the reason on the way back to the map.
+  assert.equal(chooseLinks(get(`/maplinks/ptcatch?map=${PLAYED}&from=card&p=123`), 'ptcatch').headers.get('Location'),
+    `https://ptcatch.com/b/${PLAYED}?from=card&p=123`);
 });
 
 test('GET /b/<id> redirects, never cached, and keeps the visitor’s choice fresh', async () => {

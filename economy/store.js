@@ -12,7 +12,11 @@
 //                 (contract §8), queued for the bot, with the status it acked and, for a refusal, its `code`. The bot
 //                 alone decides; this only checks the shape. The Top 10's payouts and thanks (kinds top10.*) are
 //                 rows here too, inserted by top10/store.js only.
-//   inbox_state   the cursor the bot last acked.
+//   inbox_state   the cursor the bot last acked, and its clock: when it last pulled the inbox and when it said it
+//                 looks next (key 'clock'), which the footer and the request lists show.
+//   settings      what a player keeps on their osu! account: where the bot's map links open, the score-card style and
+//                 the bot's receipt DMs. The site's Settings page writes them (and queues settings.set for the bot); the
+//                 bot sends the ones changed in Discord with its ack. The bot keeps the same (AccountSettingsStore).
 //
 // No IP addresses, Discord ids or osu! tokens are stored. Free-plan cost: a sign-in writes 1–2 rows, a daily guess 1–2,
 // a request 2 (with its index), the bot's pull reads only what's new (indexed by seq) and an ack writes one row per
@@ -37,6 +41,8 @@ const SCHEMA = [
     reason TEXT, decided INTEGER, code TEXT)`,
   'CREATE INDEX IF NOT EXISTS requests_by_player ON requests (osu_id, seq)',
   'CREATE TABLE IF NOT EXISTS inbox_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+  `CREATE TABLE IF NOT EXISTS settings (
+    osu_id INTEGER NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (osu_id, key)) WITHOUT ROWID`,
 ];
 
 const ready = new WeakMap();
@@ -269,9 +275,9 @@ export async function queueRequest(db, osuId, { type, payload }, now = nowSec())
   const admin = isAdminType(type);
   const [pendingCap, dailyCap] = admin ? [ADMIN_PENDING_CAP, ADMIN_DAILY_CAP] : [PENDING_CAP, DAILY_REQUEST_CAP];
   // The Top 10's payouts and thanks (top10.*) are the site's own, queued for the player, not by them: they never
-  // count against a player's caps (TOP10-DESIGN.md §13.6).
+  // count against a player's caps (TOP10-DESIGN.md §13.6). Nor does a setting, which moves no bananas.
   const counts = await db.prepare(`SELECT SUM(status = 'pending') AS pending, SUM(day = ?2) AS today FROM requests
-    WHERE osu_id = ?1 AND (kind LIKE 'admin.%') = ?3 AND kind NOT LIKE 'top10.%'`).bind(osuId, day, admin ? 1 : 0).first();
+    WHERE osu_id = ?1 AND (kind LIKE 'admin.%') = ?3 AND kind NOT LIKE 'top10.%' AND kind != 'settings.set'`).bind(osuId, day, admin ? 1 : 0).first();
   if ((counts?.pending ?? 0) >= pendingCap) return { status: 429, error: `You have ${pendingCap} requests waiting for the bot. It takes them every 15 minutes; try again after.` };
   if ((counts?.today ?? 0) >= dailyCap) return { status: 429, error: `That’s ${dailyCap} requests today. Try again tomorrow.` };
   const requestId = hex(crypto.getRandomValues(new Uint8Array(12)));
@@ -287,7 +293,7 @@ export async function queueRequest(db, osuId, { type, payload }, now = nowSec())
 export async function listRequests(db, osuId, limit = 30, { admin = false } = {}) {
   await ensureSchema(db);
   const { results } = await db.prepare(`SELECT id, kind, payload, created, status, reason, code, decided FROM requests
-    WHERE osu_id = ? AND (kind LIKE 'admin.%') = ? ORDER BY seq DESC LIMIT ?`).bind(osuId, admin ? 1 : 0, limit).all();
+    WHERE osu_id = ? AND (kind LIKE 'admin.%') = ? AND kind != 'settings.set' ORDER BY seq DESC LIMIT ?`).bind(osuId, admin ? 1 : 0, limit).all();
   return results.map(r => ({
     requestId: r.id, type: r.kind, payload: JSON.parse(r.payload), t: iso(r.created), status: r.status, reason: r.reason ?? null,
     code: r.code ?? null, decided: r.decided ? iso(r.decided) : null,
@@ -346,4 +352,58 @@ export async function ack(db, { cursor, results }, now = nowSec()) {
     db.prepare('DELETE FROM daily_rounds WHERE made < ?').bind(cutoff),
   ]);
   return out.slice(0, updates.length).filter(changed).length;
+}
+
+// ---- The bot's clock --------------------------------------------------------------------------------------------------
+
+/** Keeps the bot's clock: it pulled the inbox `now`, and says it looks next at `next` (unix seconds). */
+export async function keepClock(db, next, now = nowSec()) {
+  await ensureSchema(db);
+  await db.prepare("INSERT INTO inbox_state (key, value) VALUES ('clock', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+    .bind(JSON.stringify({ last: now, next })).run();
+}
+
+/** The bot's clock, { last, next } in unix seconds, or null before its first pull with one. */
+export async function readClock(db) {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT value FROM inbox_state WHERE key = 'clock'").first();
+  try {
+    const clock = JSON.parse(row?.value ?? 'null');
+    return Number.isSafeInteger(clock?.last) ? { last: clock.last, next: Number.isSafeInteger(clock.next) ? clock.next : null } : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---- Settings on the osu! account -------------------------------------------------------------------------------------
+
+/** The settings a player keeps, and the values each takes (the bot's AccountSettingsStore.Allowed). */
+export const SETTINGS = Object.freeze({
+  mapLinks: Object.freeze(['ptcatch', 'osu']),
+  scoreStyle: Object.freeze(['classic', 'bathbot', 'sleek']),
+  receipts: Object.freeze(['on', 'off']),
+});
+
+/** { key, value } when it's a setting and one of its values, else { error }. */
+export function parseSetting(body) {
+  const key = body?.key, value = typeof body?.value === 'string' ? body.value.trim().toLowerCase() : null;
+  if (typeof key !== 'string' || !Object.hasOwn(SETTINGS, key)) return { error: 'There’s no such setting.' };
+  if (!SETTINGS[key].includes(value)) return { error: 'That isn’t one of the setting’s choices.' };
+  return { key, value };
+}
+
+/** A player's settings, { mapLinks?, scoreStyle?, receipts? }: only the ones they've chosen. */
+export async function readSettings(db, osuId) {
+  await ensureSchema(db);
+  const { results } = await db.prepare('SELECT key, value FROM settings WHERE osu_id = ?').bind(osuId).all();
+  return Object.fromEntries(results.filter(r => Object.hasOwn(SETTINGS, r.key) && SETTINGS[r.key].includes(r.value)).map(r => [r.key, r.value]));
+}
+
+/** Keeps settings, [{ osuId, key, value }], each already checked (parseSetting); returns how many were kept. */
+export async function keepSettings(db, rows, now = nowSec()) {
+  await ensureSchema(db);
+  if (!rows.length) return 0;
+  await db.batch(rows.map(r => db.prepare(`INSERT INTO settings (osu_id, key, value, updated) VALUES (?, ?, ?, ?)
+    ON CONFLICT (osu_id, key) DO UPDATE SET value = excluded.value, updated = excluded.updated`).bind(r.osuId, r.key, r.value, now)));
+  return rows.length;
 }

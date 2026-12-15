@@ -10,8 +10,13 @@
 //   GET  /api/wallet/requests      the player's requests and what the bot said
 //   POST /api/admin/request        { type: 'admin.…', payload } → { requestId }, for admins only (contract §8)
 //   GET  /api/admin/requests       an admin's own admin requests and what the bot said
-//   GET  /api/economy/inbox?since  for the bot: sign-ins, finished daily games and requests since a cursor
-//   POST /api/economy/ack          for the bot: { cursor, results: [{ requestId, status, reason, code }] }
+//   GET  /api/economy/inbox?since&next  for the bot: sign-ins, finished daily games and requests since a cursor; `next`
+//                                  is when it looks next (unix seconds), kept as its clock
+//   POST /api/economy/ack          for the bot: { cursor, results: [{ requestId, status, reason, code }], settings?:
+//                                  [{ osuId, key, value }] } (settings players changed in Discord)
+//   GET  /api/clock                for anyone: { clock: { last, next } }, when the bot last pulled the inbox and looks next
+//   GET  /api/settings             the player's settings on their osu! account: { settings: { mapLinks?, scoreStyle?, receipts? } }
+//   POST /api/settings             { key, value }: keeps one, and queues settings.set so the bot keeps it too
 //
 // Needs the ECONOMY database binding and OSU_CLIENT_SECRET (sessions); the daily game also DAILY_SEED. Without them
 // these answer 503, and the site hides what needs them. Admins are the osu! ids in ADMIN_OSU_IDS (comma-separated;
@@ -169,13 +174,47 @@ async function isBot(request, env) {
   return diff === 0;
 }
 
-export async function economyInbox(request, env) {
+export async function economyInbox(request, env, now = nowSec()) {
   if (!env.ECONOMY) return problem(NOT_HERE, 503);
   if (!(await isBot(request, env))) return problem('Only the bot reads the inbox.', 401);
-  const since = new URL(request.url).searchParams.get('since');
+  const params = new URL(request.url).searchParams;
+  const since = params.get('since');
   const cursor = since ? store.parseCursor(since) : null;
   if (since && !cursor) return problem('since must be a cursor from an earlier answer.', 400);
+  // The bot says when it looks next: kept as its clock, for the footer and the request lists. A time that isn't
+  // between now (give or take a little) and a day ahead is ignored.
+  const next = Number(params.get('next'));
+  if (params.has('next') && Number.isSafeInteger(next) && next > now - 600 && next < now + 86400) await store.keepClock(env.ECONOMY, next, now);
   return json(await store.inbox(env.ECONOMY, cursor));
+}
+
+/** GET /api/clock: when the bot last pulled the inbox and when it looks next; { clock: null } where it can't say. */
+export async function botClock(request, env) {
+  const clock = env.ECONOMY ? await store.readClock(env.ECONOMY).catch(() => null) : null;
+  return new Response(JSON.stringify({ clock }), {
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=30', 'X-Content-Type-Options': 'nosniff' },
+  });
+}
+
+// ---- Settings on the osu! account -------------------------------------------------------------------------------------
+
+export async function settingsGet(request, env, now = nowSec()) {
+  const who = await player(request, env, now);
+  if (who.response) return who.response;
+  return json({ settings: await store.readSettings(who.db, who.osuId) });
+}
+
+/** Keeps one setting and queues it for the bot (settings.set), which keeps its own copy for Discord (score cards, DMs). */
+export async function settingsPost(request, env, now = nowSec()) {
+  const who = await player(request, env, now);
+  if (who.response) return who.response;
+  const setting = store.parseSetting(await readBody(request));
+  if (setting.error) return problem(setting.error, 400);
+  if ((await store.readSettings(who.db, who.osuId))[setting.key] === setting.value) return json({ ok: true, settings: await store.readSettings(who.db, who.osuId) });
+  await store.keepSettings(who.db, [{ osuId: who.osuId, ...setting }], now);
+  // The bot hears of it with its next pull; the site already has it. A full queue only delays the bot's copy.
+  await store.queueRequest(who.db, who.osuId, { type: 'settings.set', payload: setting }, now);
+  return json({ ok: true, settings: await store.readSettings(who.db, who.osuId) });
 }
 
 export async function economyAck(request, env, now = nowSec()) {
@@ -191,5 +230,11 @@ export async function economyAck(request, env, now = nowSec()) {
       code: r.status === 'rejected' && typeof r.code === 'string' && /^[a-z_]{1,40}$/.test(r.code) ? r.code : null,
     }));
   const changed = await store.ack(env.ECONOMY, { cursor, results: clean }, now);
-  return json({ ok: true, updated: changed });
+  // Settings players changed in Discord (!scorestyle, !maplinks, !receipts), so the site's pages follow them too.
+  const settings = (Array.isArray(body?.settings) ? body.settings : []).slice(0, 1000)
+    .filter(s => Number.isSafeInteger(s?.osuId) && s.osuId > 0)
+    .map(s => ({ osuId: s.osuId, ...store.parseSetting(s) }))
+    .filter(s => !s.error);
+  await store.keepSettings(env.ECONOMY, settings, now);
+  return json({ ok: true, updated: changed, ...(settings.length ? { settings: settings.length } : {}) });
 }
