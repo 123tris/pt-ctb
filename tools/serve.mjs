@@ -66,6 +66,7 @@ async function economyFunctions() {
     'GET /api/daily': api.daily, 'POST /api/daily/guess': api.dailyGuess, 'GET /api/daily/cover': api.dailyCover,
     'POST /api/wallet/request': api.walletRequest, 'GET /api/wallet/requests': api.walletRequests,
     'GET /api/economy/inbox': api.economyInbox, 'POST /api/economy/ack': api.economyAck,
+    'GET /api/clock': api.botClock, 'GET /api/settings': api.settingsGet, 'POST /api/settings': api.settingsPost,
     'POST /api/admin/request': api.adminRequest, 'GET /api/admin/requests': api.adminRequests,
     'GET /api/top10': top10.hub, 'GET /api/top10/ballots': top10.ballots,
     'GET /api/top10/ballot': top10.myBallot, 'PUT /api/top10/ballot': top10.saveBallot,

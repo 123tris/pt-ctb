@@ -1313,6 +1313,15 @@ a.holder:hover .verdict-big { text-decoration: underline; text-underline-offset:
   .diffs { flex-wrap: nowrap; max-height: none; overflow: auto hidden; scrollbar-width: none; margin: var(--sp-2) -24px 0; padding: var(--sp-1) var(--sp-6); }
   .diffs::-webkit-scrollbar { display: none; }
 }
+/* Where a bot link's visitor came from (views/map.ts cameLine()): a plain note under the banner. */
+.came-from { margin: var(--sp-4) 0 0; color: var(--text-dim); }
+#came-row { scroll-margin-top: calc(57px + var(--sp-8)); }
+/* A bot link for a play opens, on a phone, on the leaderboard (with that play marked), then the map's details. */
+@media (max-width: 760px) {
+  .map-flow.play-first { display: flex; flex-direction: column; }
+  .map-flow.play-first > .map-board { order: -1; margin-top: var(--sp-6); }
+  .map-flow.play-first > .map-top { margin-top: var(--sp-8); }
+}
 /* The first time a bot link lands on a map: where should its map links open? A note between hairlines (DESIGN.md §9). */
 .links-offer { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); padding: var(--sp-3) 0; border-block: 1px solid var(--border); }
 /* A map's leaderboard views (the plays that count, and those from before it was ranked), when it has both. */
@@ -1496,6 +1505,26 @@ a.dan-stage:hover { text-decoration: none; }
 .goal-who { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .goal-who > .faint { min-width: 1.5em; }
 @media (max-width: 480px) { .goal-figure { font-size: var(--fs-3xl); } }
+/* Under the panel, the maps left come first (the page's work), with the newest clears and who alone has cleared some in
+   a narrow column beside them; on a narrow screen that column follows the list. */
+.goal-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); gap: 0 var(--sp-8); align-items: start; }
+.goal-side .section:first-child { margin-top: var(--sp-12); }
+/* The column is narrow: a clear's map takes the row, and who cleared it and when go under its title. */
+.goal-side .row:has(> .map) { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+.goal-side .row:has(> .map) > .row-meta { justify-content: flex-start; padding-left: 72px; }
+.goal-side .row-meta > .faint:last-child { min-width: 0; text-align: left; }
+@media (max-width: 940px) { .goal-columns { grid-template-columns: minmax(0, 1fr); } }
+/* The list's choices stay in reach while it scrolls, pinned under the top bar; on a phone only the selects do, so the
+   screen stays the list's. A year picked on the wall scrolls the list's heading to just under the bar. */
+#left-head { scroll-margin-top: calc(57px + var(--sp-3)); }
+.left-tools { position: sticky; top: 57px; z-index: 5; background: var(--bg); padding-top: var(--sp-3); margin-top: calc(-1 * var(--sp-3)); border-bottom: 1px solid var(--border); margin-bottom: var(--sp-3); }
+.left-tools .toolbar { margin-bottom: var(--sp-3); }
+.left-tools .result-count { margin-bottom: var(--sp-2); }
+@media (max-width: 760px) {
+  .left-tools { display: contents; }
+  .left-tools > .toolbar { position: sticky; top: 57px; z-index: 5; flex-wrap: nowrap; background: var(--bg); margin: 0 0 var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
+  .left-tools > .toolbar .select { flex: 1 1 0; min-width: 0; }
+}
 
 /* ---- Activity ----------------------------------------------------------------------------------- */
 

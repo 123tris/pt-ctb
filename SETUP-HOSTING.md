@@ -330,9 +330,19 @@ the bot writes `Economy/wallets.json` and you export.
    - Signed in on ptcatch.com, **Games → Guess the map** says "Signed in: solving pays…".
 
 **The bot ↔ site contract** is `bananas-contract.md` (with the bot's design). In short: the bot calls
-`GET /api/economy/inbox` (no `since`: everything after the cursor it last acked) and answers with `POST
-/api/economy/ack` `{ cursor, results }`; it fetches `https://data.ptcatch.com/unlocks.json` once a day, which
-`tools/r2-sync.mjs` keeps under that plain name as well as the hashed one.
+`GET /api/economy/inbox` (no `since`: everything after the cursor it last acked; `next`: when it looks next, unix
+seconds, kept as its clock for `GET /api/clock`, the footer and the request lists) and answers with `POST
+/api/economy/ack` `{ cursor, results, settings }` (`settings`: what players changed in Discord, `[{ osuId, key, value }]`);
+it fetches `https://data.ptcatch.com/unlocks.json` once a day, which `tools/r2-sync.mjs` keeps under that plain name as
+well as the hashed one.
+
+**Settings on the osu! account** (`economy/migrations/0004_settings.sql`): where the bot's map links open, the score-card
+style and the bot's receipt DMs, which the Settings page keeps in the `settings` table and passes to the bot as
+`settings.set` requests. Once, before or after the release that brings it (the code also makes the table on its first
+request if you skip it):
+```
+npx wrangler d1 execute ptctb-economy --remote --file=economy/migrations/0004_settings.sql
+```
 
 Free-plan cost: a sign-in writes 1–2 rows, a daily guess 1–2, a request 2, an ack one per result plus a few clean-ups;
 the bot's pull reads only what's new. A hundred active players is a few hundred rows a day against D1's 100,000, and
@@ -392,6 +402,7 @@ season's dates are in `top10/season.js` (2026: voting 1–31 December, the revea
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0001_economy.sql
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0002_admin.sql
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0003_top10.sql
+     npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0004_settings.sql
      ```
    - **Settings → Bindings, Preview:** D1 database, variable name `ECONOMY`, database `ptctb-economy-dev`.
    - **Settings → Variables and Secrets, Preview:**

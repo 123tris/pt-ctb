@@ -7,6 +7,7 @@ import { page } from '../client/page.ts';
 import { store } from '../client/boot.ts';
 import { shellPlayers } from '../client/players.ts';
 import { signInHere } from '../client/bananas.ts';
+import { readAccountSettings } from '../client/account.ts';
 import { trackingBlock } from '../client/track.ts';
 import { browserLanguage, savedLang } from '../client/i18n.ts';
 import { motionSetting, themeSetting } from '../client/ui.ts';
@@ -24,15 +25,16 @@ const wallets = (): Promise<{ players?: Record<string, Wallet> } | null> => stor
 /** The signed-in visitor (`me`) as Settings shows them, or null when nobody is signed in. */
 async function account(me: number | null): Promise<Account | null> {
   if (!me) return null;
-  const [players, economy] = await Promise.all([shellPlayers(), wallets()]);
+  const [players, economy, settings] = await Promise.all([shellPlayers(), wallets(), readAccountSettings().catch(() => null)]);
   const wallet = economy?.players?.[me];
   // The shield is the wallet's once it's signed in, as the profile shows it (views/player.ts bananaSection()).
-  return { players, row: players ? rowOf(players, me) : -1, shield: wallet?.s ? Boolean(wallet.sh) : null };
+  return { players, row: players ? rowOf(players, me) : -1, shield: wallet?.s ? Boolean(wallet.sh) : null, settings };
 }
 
 export default page<Data>({
   load: async ctx => ({
-    // No cookie yet is the map's page here, as /b/ treats it (maplinks/maplinks.js destination()).
+    // No cookie yet is the map's page here, as /b/ treats it (maplinks/maplinks.js destination()). Signed in, this
+    // browser follows the account's choice once a visit (client/account.ts), so the two only differ for a moment.
     mapLinks: choiceOf(document.cookie) === 'osu' ? 'osu' : 'ptcatch',
     lang: savedLang(),
     browserLang: browserLanguage(),

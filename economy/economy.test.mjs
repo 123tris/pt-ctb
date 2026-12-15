@@ -14,6 +14,8 @@ import { onRequestPost as ackRoute } from '../functions/api/economy/ack.js';
 import { onRequestGet as callbackRoute } from '../functions/auth/callback.js';
 import { onRequestPost as adminRoute } from '../functions/api/admin/request.js';
 import { onRequestGet as adminListRoute } from '../functions/api/admin/requests.js';
+import { onRequestGet as clockRoute } from '../functions/api/clock.js';
+import { onRequestGet as settingsGetRoute, onRequestPost as settingsPostRoute } from '../functions/api/settings.js';
 import { daily, dailyGuess, walletRequest } from './api.js';
 import { pickRound } from './daily.js';
 import { makeSession } from '../signin/session.js';
@@ -327,4 +329,51 @@ test('a database made before the code column gets it on first use', async () => 
     kind TEXT NOT NULL, payload TEXT NOT NULL, created INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', reason TEXT, decided INTEGER)`);
   assert.equal((await call(adminRoute, '/api/admin/request', { method: 'POST', token: await tokenFor(3821475), body: { type: 'admin.hill.redraft' } }, env)).status, 202);
   assert.ok(env.ECONOMY.sqlite.prepare('PRAGMA table_info(requests)').all().some(c => c.name === 'code'));
+});
+
+// ---- The bot's clock and the settings on the account ------------------------------------------------------------------
+
+test('the bot\'s pull keeps its clock, which anyone can read', async () => {
+  const env = envWith();
+  assert.deepEqual((await call(clockRoute, '/api/clock', {}, env)).body, { clock: null });
+  const next = Math.floor(Date.now() / 1000) + 900;
+  assert.equal((await call(inboxRoute, `/api/economy/inbox?next=${next}`, { auth: bot }, env)).status, 200);
+  const { body, res } = await call(clockRoute, '/api/clock', {}, env);
+  assert.equal(body.clock.next, next);
+  assert.ok(Math.abs(body.clock.last - Math.floor(Date.now() / 1000)) < 5);
+  assert.match(res.headers.get('Cache-Control'), /public/);
+  // A time far off is no clock; nor is a pull by anyone else.
+  await call(inboxRoute, `/api/economy/inbox?next=${next + 5 * 86400}`, { auth: bot }, env);
+  assert.equal((await call(clockRoute, '/api/clock', {}, env)).body.clock.next, next);
+  assert.equal((await call(inboxRoute, `/api/economy/inbox?next=${next + 60}`, { auth: 'Bearer nope' }, env)).status, 401);
+  assert.equal((await call(clockRoute, '/api/clock', {}, env)).body.clock.next, next);
+  assert.deepEqual((await call(clockRoute, '/api/clock', {}, { })).body, { clock: null }); // no database: nothing to say
+});
+
+test('settings are kept on the account, reach the bot through the inbox, and come back from Discord with the ack', async () => {
+  const env = envWith();
+  const token = await tokenFor(4158549);
+  assert.equal((await call(settingsGetRoute, '/api/settings', {}, env)).status, 401);
+  assert.deepEqual((await call(settingsGetRoute, '/api/settings', { token }, env)).body, { settings: {} });
+
+  assert.equal((await call(settingsPostRoute, '/api/settings', { method: 'POST', token, body: { key: 'theme', value: 'dark' } }, env)).status, 400);
+  assert.equal((await call(settingsPostRoute, '/api/settings', { method: 'POST', token, body: { key: 'scoreStyle', value: 'fancy' } }, env)).status, 400);
+  const saved = await call(settingsPostRoute, '/api/settings', { method: 'POST', token, body: { key: 'scoreStyle', value: 'Sleek' } }, env);
+  assert.deepEqual(saved.body, { ok: true, settings: { scoreStyle: 'sleek' } });
+
+  // The bot gets it as a request, which doesn't count against the player's spending caps or show among their requests.
+  const inbox = (await call(inboxRoute, '/api/economy/inbox', { auth: bot }, env)).body;
+  const sent = inbox.events.find(e => e.kind === 'request');
+  assert.deepEqual([sent.osuId, sent.data.type, sent.data.payload], [4158549, 'settings.set', { key: 'scoreStyle', value: 'sleek' }]);
+  assert.deepEqual((await call(requestsRoute, '/api/wallet/requests', { token }, env)).body.requests, []);
+  for (let i = 0; i < PENDING_CAP + 1; i++)
+    await call(settingsPostRoute, '/api/settings', { method: 'POST', token, body: { key: 'receipts', value: i % 2 ? 'on' : 'off' } }, env);
+  assert.equal((await call(requestRoute, '/api/wallet/request', { method: 'POST', token, body: { type: 'shield', payload: { on: true } } }, env)).status, 202);
+
+  // Changed in Discord: the bot's ack brings it, and bad ones are dropped.
+  const ack = await call(ackRoute, '/api/economy/ack', { method: 'POST', auth: bot, body: { cursor: inbox.cursor, results: [], settings: [
+    { osuId: 4158549, key: 'mapLinks', value: 'osu' }, { osuId: 4158549, key: 'mapLinks', value: 'nowhere' }, { osuId: -1, key: 'receipts', value: 'on' },
+  ] } }, env);
+  assert.equal(ack.body.settings, 1);
+  assert.deepEqual((await call(settingsGetRoute, '/api/settings', { token }, env)).body.settings, { scoreStyle: 'sleek', receipts: 'on', mapLinks: 'osu' });
 });

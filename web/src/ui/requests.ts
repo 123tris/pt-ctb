@@ -123,21 +123,26 @@ export function requestText(ctx: Ctx, r: WalletRequest, index: PlayerNames | nul
   }
 }
 
-function status(ctx: Ctx, r: WalletRequest): Safe | '' {
+function status(ctx: Ctx, r: WalletRequest, next: number | null): Safe | '' {
   const { t } = ctx;
-  if (r.status === 'pending') return html`<span class="req-status">${t('waiting for the bot')}</span>`;
+  if (r.status === 'pending') return html`<span class="req-status">${next
+    ? t('waiting for the bot, which looks at {time}', { time: new Intl.DateTimeFormat(ctx.locale, { hour: '2-digit', minute: '2-digit' }).format(new Date(next * 1000)) })
+    : t('waiting for the bot')}</span>`;
   if (r.status === 'accepted') return html`<span class="req-status req-ok">✓ ${t('done')}</span>`;
   if (r.status === 'rejected') return html`<span class="req-status req-no">✕ ${r.reason ? t('refused: {reason}', { reason: reasonText(ctx, r.reason) }) : t('refused')}</span>`;
   return '';
 }
 
-/** The player's requests as a list with what the bot said; nothing when there are none. `maps` names bounty maps. */
+/**
+ * The player's requests as a list with what the bot said; nothing when there are none. `maps` names bounty maps; `next`
+ * is when the bot looks next (client/clock.ts), which a request still waiting says.
+ */
 export function requestList(ctx: Ctx, requests: readonly WalletRequest[] | null | undefined, index: PlayerNames | null | undefined,
-  { limit = 5, maps }: { limit?: number; maps?: Record<string, MapMeta> } = {}): Safe | '' {
+  { limit = 5, maps, next = null }: { limit?: number; maps?: Record<string, MapMeta>; next?: number | null } = {}): Safe | '' {
   if (!requests?.length) return '';
   const { fmt } = ctx;
   return html`<ul class="req-list">${requests.slice(0, limit).map(r => html`<li>
-    <span>${requestText(ctx, r, index, maps)}</span> ${status(ctx, r)}
+    <span>${requestText(ctx, r, index, maps)}</span> ${status(ctx, r, next)}
     <span class="faint" title="${fmt.dateTime(Date.parse(r.t) / 1000)}">${fmt.ago(Date.parse(r.t) / 1000)}</span>
   </li>`)}</ul>`;
 }

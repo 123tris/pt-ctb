@@ -10,6 +10,7 @@
 import type { Ctx } from '../kernel/ctx.ts';
 import { announce } from '../client/ui.ts';
 import { sendRequest, myRequests } from '../client/bananas.ts';
+import { botClock, upcoming } from '../client/clock.ts';
 import { requestList, pendingSpend } from '../ui/requests.ts';
 import { rowOf } from '../ui/players.ts';
 import { bananas, mapIdFrom } from '../ui/bananas.ts';
@@ -27,6 +28,8 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
   const players = data.core.players;
   const index = { get: (id: number) => { const row = rowOf(players, id); return row < 0 ? undefined : { name: players.name.at(row) }; } };
   let requests: ShopRequest[] = [];
+  // When the bot looks next, for the purchases still waiting (client/clock.ts); drawn again once it's known.
+  let next: number | null = null;
   let open: string | null = null; // the item whose panel is open
   const free = () => (w ? w.b - pendingSpend(requests) : 0);
   const state = (purchases = ''): State => ({ open, requests, pending: pendingSpend(requests), purchases });
@@ -68,7 +71,7 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
   };
 
   const draw = () => {
-    root.innerHTML = String(render(ctx, data, state(String(requestList(ctx, requests.filter(r => r.type === 'shop.buy'), index)))));
+    root.innerHTML = String(render(ctx, data, state(String(requestList(ctx, requests.filter(r => r.type === 'shop.buy'), index, { next })))));
     showEffect();
   };
   on('input', showEffect);
@@ -77,9 +80,10 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
   if (ctx.me !== null) {
     const refresh = async () => {
       if (!isCurrent()) { wired.abort(); return; }
-      const list: ShopRequest[] | null = await myRequests();
+      const [list, clock] = await Promise.all([myRequests<ShopRequest>(), botClock()]);
       if (!isCurrent() || !list) return;
       requests = list;
+      next = upcoming(clock);
       // Redraw without losing the open step: only when nothing is being confirmed.
       if (root.querySelector('.shop-confirm')) return;
       const focused = document.activeElement?.id;
