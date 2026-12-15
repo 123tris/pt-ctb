@@ -402,10 +402,68 @@ export function flagsOf(text: string, others: readonly string[] = []): Flag[] {
 export const flagList = (flags: Writeup['flags']): string[] =>
   (Array.isArray(flags) ? flags : String(flags ?? '').split(',')).map(f => f.trim()).filter(Boolean);
 
-/** Bananas a write-up on a ranked player earns: 1 per word, at most 40 (decision 4, §9; the bot's min(40, words)). */
-export const PEAK_WORDS = 40;
-export const PEAK_BANANAS = 40;
-export const bananasFor = (words: number): number => Math.min(PEAK_BANANAS, Math.max(0, Math.floor(words)));
+/**
+ * What one ballot pays (§9, §13.11): the bot's Bananas.Top10* settings (Bananas.Top10AllTime* for the all-time ballot),
+ * which an admin can change while it runs. The bot pays by its own; these are for the words and the counter, read from
+ * admin.json (ratesOf), and the bot's defaults when the data has none.
+ */
+export interface Rates {
+  /** A counted ballot. */
+  ballot: number;
+  /** Words of a write-up per banana (1: a banana a word). */
+  wordsPerBanana: number;
+  /** The most one write-up pays. */
+  writeupMax: number;
+  /** The bonus when every pick has a write-up that pays the most. */
+  allFull: number;
+  /** Each thanks from the player written about, up to thanksCap a writer a year. */
+  thanks: number;
+  thanksCap: number;
+}
+export type RatesByKind = Readonly<Record<Kind, Rates>>;
+
+export const DEFAULT_RATES: Rates = Object.freeze({ ballot: 20, wordsPerBanana: 1, writeupMax: 40, allFull: 30, thanks: 5, thanksCap: 50 });
+export const DEFAULT_RATES_BY_KIND: RatesByKind = Object.freeze({ year: DEFAULT_RATES, alltime: DEFAULT_RATES });
+
+const RATE_KEYS: Record<keyof Rates, string> = {
+  ballot: 'Ballot', wordsPerBanana: 'WordsPerBanana', writeupMax: 'WriteupMax', allFull: 'AllFull', thanks: 'Thanks', thanksCap: 'ThanksCap',
+};
+
+/** Each ballot's rates from admin.json's settings (Bananas.Top10Ballot, Bananas.Top10AllTimeBallot, …); a missing or odd one is the default. */
+export function ratesOf(admin: { settings?: readonly { key?: unknown; value?: unknown }[] } | null | undefined): RatesByKind {
+  const values = new Map<string, unknown>((Array.isArray(admin?.settings) ? admin!.settings : []).map(s => [String(s?.key), s?.value]));
+  const of = (infix: string): Rates => {
+    const out = { ...DEFAULT_RATES };
+    for (const field of Object.keys(RATE_KEYS) as (keyof Rates)[]) {
+      const v = values.get(`Bananas.Top10${infix}${RATE_KEYS[field]}`);
+      if (Number.isSafeInteger(v) && (v as number) >= (field === 'wordsPerBanana' ? 1 : 0)) out[field] = v as number;
+    }
+    return out;
+  };
+  return { year: of(''), alltime: of('AllTime') };
+}
+
+/** The words a write-up needs to pay the most (the bot's Top10FullWords). */
+export const fullWords = (r: Rates): number => r.writeupMax * Math.max(1, r.wordsPerBanana);
+
+/** Bananas a write-up on a ranked player earns: 1 per wordsPerBanana words, at most writeupMax (the bot's Top10Writeup). */
+export const bananasFor = (words: number, r: Rates = DEFAULT_RATES): number =>
+  Math.min(r.writeupMax, Math.floor(Math.max(0, Math.floor(words)) / Math.max(1, r.wordsPerBanana)));
+
+/** "1 🍌 per word of write-up (up to 40)", or "1 🍌 per 5 words of write-up (up to 40, at 200 words)". */
+export function writeupRate({ t, fmt }: Ctx, r: Rates): string {
+  return r.wordsPerBanana <= 1
+    ? t('1 🍌 per word of write-up (up to {max})', { max: fmt.num(r.writeupMax) })
+    : t('1 🍌 per {per} words of write-up (up to {max}, at {full} words)', { per: fmt.num(r.wordsPerBanana), max: fmt.num(r.writeupMax), full: fmt.num(fullWords(r)) });
+}
+
+/** What one ballot pays, for the season's page: "20 🍌 for a ballot, and 1 🍌 per word of write-up (up to 40) for …". */
+export function ballotPays(ctx: Ctx, r: Rates): string {
+  const { t, fmt } = ctx;
+  return t('{ballot} 🍌 for a ballot, and {writeups} for each player on your list, +{all} when everyone on it has {full} words, and +{thanks} each time a player thanks you', {
+    ballot: fmt.num(r.ballot), writeups: writeupRate(ctx, r), all: fmt.num(r.allFull), full: fmt.num(fullWords(r)), thanks: fmt.num(r.thanks),
+  });
+}
 
 /** Why a flag doesn't count, for the writer. */
 export const flagText = ({ t }: Ctx, flag: string): string => ({
@@ -418,18 +476,19 @@ export const flagText = ({ t }: Ctx, flag: string): string => ({
  * The word counter under a write-up box: "18 words · 🍌 18 of 40", "🍌 40 of 40 (paid after the reveal)" from 40 words,
  * and a bar that fills as you write. `pays` is false for mentions and ones to watch, which earn nothing.
  */
-export function wordMeter(ctx: Ctx, words: number, flags: readonly string[], { pays = true } = {}): Safe {
+export function wordMeter(ctx: Ctx, words: number, flags: readonly string[], { pays = true, rates = DEFAULT_RATES } = {}): Safe {
   const { t, tn, fmt } = ctx;
   const count = tn(words, '{n} word', '{n} words');
   if (!pays) return html`<div class="t10-meter t10-meter-none"><span class="t10-meter-text">${count} · ${t('no bananas for mentions')}</span></div>`;
   const flagged = flags.length > 0;
-  const earned = flagged ? 0 : bananasFor(words);
-  const full = !flagged && words >= PEAK_WORDS;
-  const pct = flagged ? 0 : Math.min(100, Math.round((words / PEAK_WORDS) * 100));
-  const text = full ? t('🍌 {n} of {max} (paid after the reveal)', { n: fmt.num(PEAK_BANANAS), max: fmt.num(PEAK_BANANAS) })
-    : t('🍌 {n} of {max}', { n: fmt.num(earned), max: fmt.num(PEAK_BANANAS) });
+  const peak = Math.max(1, fullWords(rates));
+  const earned = flagged ? 0 : bananasFor(words, rates);
+  const full = !flagged && words >= peak;
+  const pct = flagged ? 0 : Math.min(100, Math.round((words / peak) * 100));
+  const text = full ? t('🍌 {n} of {max} (paid after the reveal)', { n: fmt.num(rates.writeupMax), max: fmt.num(rates.writeupMax) })
+    : t('🍌 {n} of {max}', { n: fmt.num(earned), max: fmt.num(rates.writeupMax) });
   return html`<div class="t10-meter ${full ? 't10-meter-full' : ''} ${flagged ? 't10-meter-flag' : ''}">
-    <div class="t10-meter-bar" role="progressbar" aria-label="${t('Bananas for this write-up')}" aria-valuemin="0" aria-valuemax="${PEAK_WORDS}" aria-valuenow="${Math.min(words, PEAK_WORDS)}"><span style="width:${pct}%"></span></div>
+    <div class="t10-meter-bar" role="progressbar" aria-label="${t('Bananas for this write-up')}" aria-valuemin="0" aria-valuemax="${peak}" aria-valuenow="${Math.min(words, peak)}"><span style="width:${pct}%"></span></div>
     <span class="t10-meter-text">${count} · ${text}</span>
     ${flags.map(f => html`<span class="t10-flag-note">${flagText(ctx, f)}</span>`)}
   </div>`;
