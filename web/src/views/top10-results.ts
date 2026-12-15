@@ -279,8 +279,7 @@ export function render(ctx: Ctx, d: Data): Safe {
 
   const r = d.results;
   if (!r) {
-    const ballots = d.kind === 'alltime' ? '?kind=alltime' : '';
-    // This season before the reveal: when they come out, and what to read meanwhile (as the hub said).
+    // This season before the reveal: when they come out, and the showcase meanwhile (the ballots are hidden until then).
     const soon = d.year === season && d.phase !== 'revealed';
     const text = d.trouble ? '' : d.year > season ? t('There’s no Top 10 of {year} yet.', { year: label })
       : soon ? t('The results come out {when}, Lisbon time.', { when: lisbon(ctx, toSec(d.season.reveal)) })
@@ -288,7 +287,7 @@ export function render(ctx: Ctx, d: Data): Safe {
     return html`${head()}${troubleNote(ctx, d.trouble)}
       <div class="empty t10-soon">
         ${text ? html`<p>${text}</p>` : ''}
-        <div class="btn-row justify-center">${soon ? html`<a class="btn" href="/top10/ballots${ballots}">${t('Read the ballots')}</a><a class="btn" href="/top10/plays${d.kind === 'alltime' ? '?scope=alltime' : ''}">${d.kind === 'alltime' ? t('Legendary plays') : t('Plays of {year}', { year: season })}</a>`
+        <div class="btn-row justify-center">${soon ? html`<a class="btn" href="/top10/plays${d.kind === 'alltime' ? '?scope=alltime' : ''}">${d.kind === 'alltime' ? t('Legendary plays') : t('Plays of {year}', { year: season })}</a>`
           : html`<a class="btn" href="/top10">${t('Top 10 of {year}', { year: season })}</a>`}</div>
         ${editionChips(ctx, d)}</div>`;
   }

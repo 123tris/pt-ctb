@@ -32,7 +32,7 @@ export interface Pick {
 }
 
 /**
- * A write-up (top10/api.js Writeup). Yours: words, cites, flags, mod status and reason. On a public ballot: words, cites,
+ * A write-up (top10/api.js Writeup). Yours: words, cites, flags, mod status and reason. On someone else's ballot: words, cites,
  * `thanks` (0 or 1: only its subject can thank it) and, signed in, `thanked`: whether you did (so you're its subject).
  */
 export interface Writeup {
@@ -72,7 +72,7 @@ export interface OwnBallot extends Omit<BallotInput, 'writeups'> {
   scores?: Record<string, Card>;
 }
 
-/** A submitted ballot as anyone reads it (GET /api/top10/ballots). */
+/** A submitted ballot as others read it (GET /api/top10/ballots): admins only before the reveal, then anyone. */
 export interface PublicBallot {
   voter: number;
   picks: Pick[];
@@ -455,9 +455,11 @@ export function rules(ctx: Ctx, season: Season, kind: Kind = 'year'): Safe {
 export const modWarning = ({ t }: Ctx): Safe =>
   html`<p class="t10-modwarn">${t('Mods read every write-up before bananas are paid. Filler, copy-paste or spam is removed, and it costs the ballot all its write-up bananas.')}</p>`;
 
-/** The note that ballots are public (decision 7), shown before you submit. */
-export const publicNote = ({ t }: Ctx): Safe =>
-  html`<p class="t10-public">${t('Ballots are public. Once you submit, your list and write-ups show on the site with your name, like a forum post. Drafts stay private.')}</p>`;
+/** The note on who reads a ballot and when, shown before you submit: admins until the reveal, then everyone. */
+export const publicNote = (ctx: Ctx, season: Season): Safe =>
+  html`<p class="t10-public">${ctx.now() < toSec(season.reveal)
+    ? ctx.t('Until the results come out ({when}), only the site’s admins can read your ballot. After that, your list and write-ups show on the site with your name, like a forum post. Drafts stay private.', { when: lisbon(ctx, toSec(season.reveal), { weekday: false }) })
+    : ctx.t('Ballots are public. Once you submit, your list and write-ups show on the site with your name, like a forum post. Drafts stay private.')}</p>`;
 
 /** The Top 10 pages' tabs. */
 export function top10Tabs(ctx: Ctx, current: string, year: number): Safe {

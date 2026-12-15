@@ -11,7 +11,8 @@
 //
 // The score showcase has a window of its own (§4.1): from showcaseOpens to closes, so players can add their best scores
 // before voting starts. showcaseOpens is optional (left out, it's `opens`) and never after `opens`. Adding to the
-// showcase follows this window; ballots, write-ups, thanks and finalize follow voting's.
+// showcase follows this window; ballots, write-ups and finalize follow voting's. Submitted ballots are hidden from
+// everyone but admins until the reveal (isOut), and thanks run from then to thanksUntil.
 
 export const SEASON = Object.freeze({
   year: 2026,
@@ -70,6 +71,12 @@ export function phaseOf(season, now) {
   if (now < season.at.reveal) return 'closed';
   return 'revealed';
 }
+
+/**
+ * Whether a year's results are out at `now`: a past season's, or this one's from the reveal on. Until then its ballots
+ * are for admins only, its write-ups can't be thanked, and it has no results to show (top10/api.js).
+ */
+export const isOut = (season, year, now) => year < season.year || (year === season.year && now >= season.at.reveal);
 
 /** The showcase's window at `now`: 'before' | 'open' (showcaseOpens ≤ now ≤ closes) | 'closed'. */
 export function showcaseOf(season, now) {

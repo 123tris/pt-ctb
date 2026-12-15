@@ -319,7 +319,7 @@ export function writerSection(ctx: Ctx, d: Data, e: Editor, access: Access, { pr
 /** The status line: draft or in, and the last save. */
 export function statusLine(ctx: Ctx, e: Editor, access: Access, save: string): Safe {
   const { t } = ctx;
-  const chip = e.status === 'submitted' ? html`<span class="t10-state t10-state-in">${t('Submitted · public')}</span>`
+  const chip = e.status === 'submitted' ? html`<span class="t10-state t10-state-in">${t('Submitted')}</span>`
     : e.status === 'void' ? html`<span class="t10-state t10-state-void">${t('Voided')}</span>`
       : html`<span class="t10-state">${t('Draft · only you can see it')}</span>`;
   return html`${chip} <span class="small faint" data-save aria-live="polite">${access === 'local' ? t('Kept in this browser') : save}</span>`;
@@ -333,7 +333,7 @@ export function actionBar(ctx: Ctx, d: Data, e: Editor, access: Access): Safe {
   const isIn = e.status === 'submitted';
   const writeLabel = isIn ? t('Write about them') : t('Write-ups');
   return html`<div class="t10-bar-in">
-    <span class="small ${problems.length ? 'muted' : ''}" data-problems>${problems[0] ?? (isIn ? t('Your edits go live as they save.') : t('Ready to submit.'))}</span>
+    <span class="small ${problems.length ? 'muted' : ''}" data-problems>${problems[0] ?? (isIn ? t('Your edits count as soon as they save.') : t('Ready to submit.'))}</span>
     <span class="btn-row">
       ${e.mode === 'list' && e.rows.length ? html`<button class="btn btn-small" type="button" data-write>${writeLabel}</button>` : ''}
       ${e.mode === 'write' ? html`<button class="btn btn-small" type="button" data-back>${t('Your list')}</button>` : ''}
@@ -392,7 +392,7 @@ export function render(ctx: Ctx, d: Data, e: Editor): Safe {
     : html`${listSection(ctx, d, e, access)}${extrasSection(ctx, d, e, access, false)}${access === 'read' ? '' : pickerSection(ctx, d, e, access)}`;
   return html`${head}${phaseNote}${voidNote}${modLog(ctx, d)}
     <div data-main>${body}</div>
-    ${publicNote(ctx)}
+    ${publicNote(ctx, d.season)}
     ${modWarning(ctx)}
     ${rulesBox}
     <div class="t10-bar" data-bar>${actionBar(ctx, d, e, access)}</div>

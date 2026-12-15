@@ -110,6 +110,7 @@ const CODES: Readonly<Record<string, string>> = /* i18n */ {
   no_play: 'That showcase entry isn’t there any more.',
   no_writeup: 'That write-up isn’t there any more.',
   not_public: 'That ballot isn’t public.',
+  not_yet: 'You can thank people once the results are out.',
   self: 'That’s about you or yours: the other mod handles it.',
   reason: 'Say why: the player sees the reason.',
   not_closed: 'Voting is still open: finalize once it closes.',

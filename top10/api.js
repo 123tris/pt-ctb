@@ -19,7 +19,7 @@
 //                skills: null, intro, outro, submitted_at, updated, void_reason, writeups: { [subject]: Writeup },
 //                scores: { [ref]: Card } }                      (your own: GET /ballot, PUT, submit, withdraw, me.ballot)
 //   Writeup    yours: { body, words, cites: [ref], flags: [repetitive|copy|mash], mod: ok|struck, mod_reason, thanks,
-//                updated }; on a public ballot: { body, words, cites, thanks, thanked?, updated }. `thanks` is 0 or 1:
+//                updated }; on a ballot in the feed: { body, words, cites, thanks, thanked?, updated }. `thanks` is 0 or 1:
 //                only the write-up's subject can thank it. `thanked` (signed in only) is whether you did.
 //   Card       a play as shown: { ref, player, map, set, artist, title, version, stars, pp, acc, miss, combo, mods
 //                ("HDHR", "NM"), grade, time (unix seconds), url (its osu! page, or null) }, any of them null when not
@@ -46,7 +46,8 @@
 //   GET    /api/top10/ballots?year=&kind=  { year, kind, ballots: [{ voter, kind, picks, mentions, watch, skills, intro, outro,
 //                                        submitted_at, updated, thanks (total), writeups: { [subject]: Writeup },
 //                                        scores: { [ref]: Card } }] }: every submitted ballot, first submitted first;
-//                                        struck write-ups and void ballots left out
+//                                        struck write-ups and void ballots left out. Before the reveal it's for
+//                                        admins only: anyone else gets 403 hidden, with the reveal's time
 //   GET    /api/top10/ballot?kind=       { season, kind, eligible, code?, reason?, ballot: Ballot | null, log } (log: the
 //                                        mod actions on both your ballots, your write-ups and showcase entries, each
 //                                        with its kind)
@@ -56,7 +57,7 @@
 //                                        anyone no longer listed goes. Up to 5 cites a write-up; a map ref without a
 //                                        player is the subject's; each is checked and its card stored. A submitted
 //                                        ballot stays submitted, so it must stay valid. → { ballot }
-//   POST   /api/top10/ballot/submit      PT, open. { kind? }. Checks the saved ballot and makes it public. → { ballot }
+//   POST   /api/top10/ballot/submit      PT, open. { kind? }. Checks the saved ballot and counts it. → { ballot }
 //   POST   /api/top10/ballot/withdraw    open. { kind? }. Back to draft. → { ballot }
 //   GET    /api/top10/plays?year=&scope=&player=  { year, scope, plays: [Play] }: the `ok` entries, most endorsed first
 //   POST   /api/top10/plays              PT, while the showcase is open (season.showcase: from showcaseOpens, before
@@ -74,7 +75,8 @@
 //                                        '' or null: none, except a clip-only entry's clip). → { play }
 //   DELETE /api/top10/plays/:id          the submitter. → { ok }
 //   POST   /api/top10/plays/:id/endorse  PT. { endorsed? } (left out: toggles). → { endorsed, endorsements }
-//   POST   /api/top10/thanks             the subject of a write-up on a public ballot, until thanksUntil.
+//   POST   /api/top10/thanks             the subject of a write-up on a submitted ballot, from the reveal (409
+//                                        not_yet before it) until thanksUntil.
 //                                        { kind?, voter, thanked? } (left out: toggles). Before that kind is finalized
 //                                        it can be taken back; after, only given (taking back is 409 final), and a
 //                                        new one is paid at once. → { thanked, thanks }
@@ -124,7 +126,7 @@ import { adminIds, json, problem } from '../economy/api.js';
 import { iso } from '../economy/store.js';
 import { CONFIG } from '../assets/js/config.js';
 import { modString } from '../assets/js/core/model.js';
-import { seasonOf, seasonView, phaseOf, showcaseOf } from './season.js';
+import { seasonOf, seasonView, phaseOf, showcaseOf, isOut } from './season.js';
 import { analyse, shingles } from './words.js';
 import { computeResults, payoutsFor, spotsValid, MIN_PICKS, MAX_PICKS } from './score.js';
 import { ptPlayers, findPlay, recentOwner, yearOf } from './data.js';
@@ -368,7 +370,7 @@ export async function hub(request, env, now = nowSec()) {
   const season = seasonOf(env);
   const [turnouts, finalized, years] = await Promise.all([store.turnouts(db, season.year), store.finalizedAt(db, season.year), store.resultYears(db)]);
   // The editions whose results anyone can read: past ones, and this season's from the reveal on.
-  const editions = years.filter(e => e.year < season.year || (e.year === season.year && now >= season.at.reveal));
+  const editions = years.filter(e => isOut(season, e.year, now));
   // `turnout` stays the yearly count, a plain number: the deployed bot reads it.
   const body = { season: seasonView(season, now), turnout: turnouts.year, turnouts, finalized: Boolean(finalized), editions };
   const osuId = await viewerOf(request, env, now);
@@ -381,13 +383,21 @@ export async function hub(request, env, now = nowSec()) {
 
 export async function ballots(request, env, now = nowSec()) {
   if (!env.ECONOMY) return problem(NOT_HERE, 503);
-  const year = yearParam(request, seasonOf(env));
+  const season = seasonOf(env);
+  const year = yearParam(request, season);
   if (!year) return refuse('year', 'year must be a year, like 2026.', 400);
   const kind = kindParam(request);
   if (!kind) return badKind();
-  const body = await cachedBody(request, `ballots/${year}/${kind}`, 15, async () => ({ year, kind, ballots: await store.publicBallots(env.ECONOMY, year, kind) }));
-  // Who's looking isn't in the cached part: their own thanks go on top.
   const viewer = await viewerOf(request, env, now);
+  const out = isOut(season, year, now);
+  // Who voted for whom stays hidden until the results are out: only admins read the ballots before that.
+  if (!out && !adminIds(env).includes(viewer)) {
+    return refuse('hidden', 'Ballots stay hidden until the results are out.', 403, year === season.year ? { reveal: season.reveal } : {});
+  }
+  const list = async () => ({ year, kind, ballots: await store.submittedBallots(env.ECONOMY, year, kind) });
+  // What only admins may read never goes in the shared cache.
+  const body = out ? await cachedBody(request, `ballots/${year}/${kind}`, 15, list) : await list();
+  // Who's looking isn't in the cached part: their own thanks go on top.
   if (viewer) {
     const thanked = await store.thankedBy(env.ECONOMY, year, viewer, kind);
     for (const b of body.ballots) {
@@ -587,6 +597,8 @@ export async function thank(request, env, now = nowSec()) {
   const kind = writeKind(request, read.body);
   if (!kind) return badKind();
   if (read.body.thanked !== undefined && typeof read.body.thanked !== 'boolean') return refuse('shape', 'thanked is true or false.', 400);
+  // Before the ballots can be read, any other answer would say who voted and who they wrote about.
+  if (!isOut(season, year, now)) return refuse('not_yet', 'You can thank people once the results are out.', 409, { reveal: season.reveal });
   if (now > season.at.thanksUntil) return refuse('thanks_closed', `Thanks closed on ${season.thanksUntil.slice(0, 10)}.`, 409);
   const ballot = await store.ballotStatus(db, year, voter, kind);
   if (ballot?.status !== 'submitted') return refuse('not_public', 'That ballot isn’t public.', 404);
@@ -951,8 +963,7 @@ export async function results(request, env, now = nowSec()) {
   if (!year) return refuse('year', 'year must be a year, like 2026.', 400);
   const kind = kindParam(request);
   if (!kind) return badKind();
-  const shown = year < season.year || (year === season.year && now >= season.at.reveal);
-  if (!shown) return refuse('not_yet', 'The results aren’t out yet.', 404, year === season.year ? { reveal: season.reveal } : {});
+  if (!isOut(season, year, now)) return refuse('not_yet', 'The results aren’t out yet.', 404, year === season.year ? { reveal: season.reveal } : {});
   const cache = globalThis.caches?.default;
   const key = new URL(`/api/top10/cache/results/${year}/${kind}`, request.url).href;
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' };

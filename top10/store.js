@@ -4,7 +4,7 @@
 //
 //   top10_ballots   one per (year, kind, osu! id): the ranked picks [{ id, spot }], honourable mentions and ones to
 //                   watch [id] (none on an all-time ballot), skills (null for now), intro and outro, and status:
-//                   'draft' (private), 'submitted' (public, counts) or 'void' (a mod's, with void_reason). `updated`
+//                   'draft' (private), 'submitted' (counts; public from the reveal) or 'void' (a mod's, with void_reason). `updated`
 //                   is the last save; submitted_at the submit.
 //   top10_writeups  one per (year, kind, voter, subject): the text, its words and flags (top10/words.js; a comma
 //                   list), cites (score refs, top10/refs.js) and `cards`, what each cited play looked like when it was
@@ -175,7 +175,7 @@ export async function saveBallot(db, { year, kind = 'year', voter, picks, mentio
   return changed(ballot);
 }
 
-/** Submits a draft (now public and counted). False if it isn't a draft. */
+/** Submits a draft (now counted; public from the reveal). False if it isn't a draft. */
 export async function submitBallot(db, year, voter, now, kind = 'year') {
   const r = await db.prepare("UPDATE top10_ballots SET status = 'submitted', submitted_at = ?3, updated = ?3 WHERE year = ?1 AND kind = ?4 AND osu_id = ?2 AND status = 'draft'")
     .bind(year, voter, now, kind).run();
@@ -206,9 +206,10 @@ export const turnout = async (db, year, kind = 'year') => (await turnouts(db, ye
  * kind, picks, mentions, watch, skills, intro, outro, submitted_at, updated, thanks, writeups: { [subject]: { body,
  * words, cites, thanks, updated } }, scores: { [ref]: card } }]. `thanks` is 0 or 1 on a write-up (only its subject
  * can thank it), and the ballot's total. Flags and mod notes are the writer's and the mods' business, so they aren't
- * here; who's looking isn't either, so this can be cached (the API adds `thanked` for a signed-in viewer).
+ * here; who's looking isn't either, so this can be cached once the results are out (the API adds `thanked` for a
+ * signed-in viewer). Before that only admins may see it: the API checks.
  */
-export async function publicBallots(db, year, kind = 'year') {
+export async function submittedBallots(db, year, kind = 'year') {
   await ensureSchema(db);
   const [{ results: rows }, { results: writeups }, { results: thanks }] = await Promise.all([
     db.prepare("SELECT * FROM top10_ballots WHERE year = ? AND kind = ? AND status = 'submitted' ORDER BY submitted_at, osu_id").bind(year, kind).all(),

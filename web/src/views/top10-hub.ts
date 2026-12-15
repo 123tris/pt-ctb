@@ -65,7 +65,7 @@ function ballotCard(ctx: Ctx, d: Data, kind: Kind): Safe {
       : mine?.picks?.length ? html`<span class="t10-state">${t('Draft')}</span>` : can ? html`<span class="t10-state">${t('Not started')}</span>` : '';
   const label = mine?.status === 'submitted' ? t('Edit your ballot') : mine?.picks?.length ? t('Finish your ballot') : d.phase === 'before' ? t('Start your list') : t('Vote now');
   const way = !can || d.phase === 'revealed' ? ''
-    : d.phase === 'closed' ? html`<a class="btn btn-small" href="/top10/ballots${kind === 'alltime' ? '?kind=alltime' : ''}">${t('Read the ballots')}</a>`
+    : d.phase === 'closed' ? mine?.picks?.length ? html`<a class="btn btn-small" href="${href}">${t('Your ballot')}</a>` : ''
       : html`<a class="btn ${mine?.status === 'submitted' ? '' : 'btn-primary'}" href="${href}">${label}</a>`;
   return html`<section class="t10-ballot-card" aria-labelledby="t10-bc-${kind}">
     <h2 id="t10-bc-${kind}" class="m-0">${kindName(ctx, kind, year)}</h2>
@@ -123,14 +123,14 @@ export function render(ctx: Ctx, d: Data): Safe {
       <h2 id="t10-cd-h">${t('The reveal')}</h2>
       <p class="muted">${t('{when}, Lisbon time: the year’s top 10 from 10 to 1, then the top 10 of all time as the finale, then everything people wrote.', { when: lisbon(ctx, reveal) })}</p>
       ${countdown(ctx, reveal, t('Time to the reveal'))}
-      <p class="small faint">${t('Until then nobody sees the combined ranking, not even the mods. Each ballot is public as soon as it’s submitted.')}</p>
+      <p class="small faint">${t('Until then nobody sees the combined ranking, not even the mods, and only admins can read the ballots.')}</p>
     </section>
 
     <section class="section" aria-labelledby="t10-rules-h">
       <h2 id="t10-rules-h">${t('The rules')}</h2>
       ${rules(ctx, season)}
       <p class="small muted">${t('The all-time ballot has the same rules, for any PT player’s whole career (legends count), with honourable mentions but no ones to watch.')}</p>
-      ${publicNote(ctx)}
+      ${publicNote(ctx, season)}
     </section>
 
     <section class="section" aria-labelledby="t10-more-h">
@@ -138,7 +138,6 @@ export function render(ctx: Ctx, d: Data): Safe {
       <div class="grid grid-auto">
         <a class="card card-link" href="/top10/plays"><h3 class="m-0">${t('Plays of {year}', { year })}</h3><p class="muted m-0">${t('The year’s notable scores, showcased and endorsed by the community. Add the ones voters should see.')}</p></a>
         <a class="card card-link" href="/top10/plays?scope=alltime"><h3 class="m-0">${t('Legendary plays')}</h3><p class="muted m-0">${t('The plays that made PT catch history, from any year, for the all-time ballot.')}</p></a>
-        <a class="card card-link" href="/top10/ballots"><h3 class="m-0">${t('Ballots')}</h3><p class="muted m-0">${t('Every submitted list and what its voter wrote, like the forum threads. Make your own list first.')}</p></a>
         ${ctx.me !== null ? html`<a class="card card-link" href="/top10/dossier/${ctx.me}/${year}"><h3 class="m-0">${t('Your year')}</h3><p class="muted m-0">${t('Your dossier: what voters see when they look you up.')}</p></a>` : ''}
         ${ctx.me !== null ? html`<a class="card card-link" href="/top10/dossier/${ctx.me}/alltime"><h3 class="m-0">${t('Your career')}</h3><p class="muted m-0">${t('What all-time voters see: your best plays, peak rank and past placements.')}</p></a>` : ''}
       </div>

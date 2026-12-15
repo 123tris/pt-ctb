@@ -64,15 +64,15 @@ const PAGES = {
 // so it gets its own preview rather than the home page's. Each December has two ballots (§13.11): the top 10 of the
 // year and of all time, whose pages end in /alltime (/top10/vote/alltime, /top10/<year>/alltime).
 const TOP10 = {
-  '': ['Top 10 of the year', 'Portugal’s osu!catch community ranks the year’s 10 best players, and the 10 best of all time: lists and write-ups all December, the reveal on 2 January.'],
+  '': ['Top 10 of the year', 'Portugal’s osu!catch community ranks the year’s 10 best players, and the 10 best of all time: vote all December, the reveal on 2 January.'],
   vote: ['Your ballot · Top 10 of the year', 'Rank your top 10 Portuguese osu!catch players of the year, and say why each one made your list.'],
-  ballots: ['Ballots · Top 10 of the year', 'Every Top 10 list sent in so far, with what each voter wrote about the players on it.'],
+  ballots: ['Ballots · Top 10 of the year', 'Every Top 10 list, with what each voter wrote about the players on it: out with the results on 2 January.'],
   plays: ['Plays of the year · Top 10', 'The year’s standout osu!catch plays by Portuguese players, picked by the community, with replays and clips.'],
   dossier: ['Dossier · Top 10 of the year', 'A Portuguese osu!catch player’s year in numbers, for the Top 10 vote: plays, #1s, Dan passes and more.'],
 };
 const TOP10_ALLTIME = {
   vote: ['Your all-time ballot · Top 10 of all time', 'Rank the 10 best Portuguese osu!catch players of all time, legends included, and say why each one made your list.'],
-  ballots: ['All-time ballots · Top 10 of all time', 'Every all-time Top 10 list sent in so far, with what each voter wrote about the legends on it.'],
+  ballots: ['All-time ballots · Top 10 of all time', 'Every all-time Top 10 list, with what each voter wrote about the legends on it: out with the results on 2 January.'],
   plays: ['Legendary plays · Top 10', 'The greatest osu!catch plays Portuguese players have ever set, from any year, picked by the community.'],
 };
 /** An edition's name from its year key: 2024 is the one "2023–24" edition (§13.10). */

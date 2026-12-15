@@ -42,6 +42,8 @@ export interface Data {
   placements?: Placement[] | null;
   /** The showcase's window: on your own dossier, while it's open, the way to add your best scores. */
   showcase?: Showcase;
+  /** Whether this season's ballots can be read (from the reveal on): the way to what voters wrote about them. */
+  ballotsOut?: boolean;
 }
 
 /** A place in a published Top 10: the edition, which ballot, the rank and score, and on how many lists. */
@@ -192,7 +194,7 @@ export function render(ctx: Ctx, d: Data): Safe {
         ${d.candidate ? html`<p class="muted m-0">${d.career ? careerLine(ctx, d.candidate) : rankLine(ctx, d.candidate)}</p>` : ''}
         <div class="btn-row mt-2"><a class="btn btn-small" href="/player/${d.id}">← ${t('Profile')}</a>
           <a class="btn btn-small" href="/recap/${d.id}/${d.year}">${t('Year in review')}</a>
-          <a class="btn btn-small" href="/top10/ballots?player=${d.id}${d.career ? '&kind=alltime' : ''}">${t('What voters wrote about {name}', { name })}</a></div></div>
+          ${d.ballotsOut ? html`<a class="btn btn-small" href="/top10/ballots?player=${d.id}${d.career ? '&kind=alltime' : ''}">${t('What voters wrote about {name}', { name })}</a>` : ''}</div></div>
     </header>
     ${views}
     ${ctx.me === d.id && d.showcase === 'open' ? html`<div class="t10-cta">${caseLink(ctx, d.career ? 'alltime' : 'year')}</div>` : ''}

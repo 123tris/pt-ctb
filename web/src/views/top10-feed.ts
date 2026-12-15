@@ -3,14 +3,15 @@
 // closing message. By player (?player=<id>), everything written about one player, with who wrote it and where they
 // placed them ("#1 by ExPin"); with no player picked, who has been written about. A write-up about you has a button to
 // thank its writer (§3.5). Your own ballot comes first, and if you haven't made one there's a nudge to do that before
-// reading everyone else's (§12, herding).
+// reading everyone else's (§12, herding). Until the reveal only admins get the ballots (top10/api.js): everyone else
+// sees when they come out.
 
 import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { avatar, playerLinkId, rowOf } from '../ui/players.ts';
 import { tabs } from '../ui/page.ts';
-import { KINDS, kindName, scoreCard, spotLabel, toSec, top10Tabs, troubleNote, type Kind, type PublicBallot, type Season, type Trouble, type Writeup } from '../ui/top10.ts';
+import { KINDS, countdown, kindName, lisbon, scoreCard, spotLabel, toSec, top10Tabs, troubleNote, type Kind, type PublicBallot, type Season, type Trouble, type Writeup } from '../ui/top10.ts';
 
 export interface Data {
   /** Which ballots (§13.11): the year's or all time's. */
@@ -21,7 +22,11 @@ export interface Data {
   trouble: Trouble;
   /** Whether you have a submitted ballot (from GET /api/top10). */
   mineIn: boolean;
-  /** Thanks can be given until thanksUntil. */
+  /** The server kept the ballots back: it's before the reveal, and you aren't an admin. */
+  hidden: boolean;
+  /** It's before the reveal: whoever can read the ballots now is an admin. */
+  early: boolean;
+  /** Thanks can be given from the reveal until thanksUntil. */
   thanksOpen: boolean;
   player: number | null;
   by: 'voter' | 'player';
@@ -108,6 +113,14 @@ function playerIndex(ctx: Ctx, d: Data): Safe {
 export function render(ctx: Ctx, d: Data): Safe {
   const { t, tn, fmt } = ctx;
   const year = d.season.year;
+  const reveal = toSec(d.season.reveal);
+  if (d.hidden) {
+    return html`${top10Tabs(ctx, 'ballots', year)}
+    <header class="page-head"><h1>${t('Ballots')}</h1>
+      <p>${t('Ballots stay hidden until the results come out: {when}, Lisbon time. Then you can read every list, and what its voter wrote.', { when: lisbon(ctx, reveal) })}</p></header>
+    ${ctx.now() < reveal ? countdown(ctx, reveal, t('Time to the reveal')) : ''}
+    <div class="btn-row"><a class="btn" href="${d.kind === 'alltime' ? '/top10/vote/alltime' : '/top10/vote'}">${t('Your ballot')}</a></div>`;
+  }
   const mine = d.ballots.filter(b => b.voter === ctx.me);
   const rest = d.ballots.filter(b => b.voter !== ctx.me);
   const k = d.kind === 'alltime' ? 'kind=alltime' : '';
@@ -126,7 +139,7 @@ export function render(ctx: Ctx, d: Data): Safe {
         : html`<p class="empty">${t('No ballots in yet. Be the first!')}</p>`;
   return html`${top10Tabs(ctx, 'ballots', year)}
     <header class="page-head"><h1>${t('Ballots')}</h1>
-      <p>${t('Each ballot is public once it’s submitted, write-ups and all. The combined ranking stays hidden until the reveal.')}
+      <p>${d.early ? t('Only admins can read these until the results come out: {when}, Lisbon time.', { when: lisbon(ctx, reveal) }) : t('Every submitted ballot, write-ups and all.')}
         ${d.ballots.length ? html` <b>${tn(d.ballots.length, '{n} ballot in', '{n} ballots in')}</b>.` : ''}</p></header>
     ${troubleNote(ctx, d.trouble === 'signin' ? null : d.trouble)}
     ${kinds}${sub}${nudge}

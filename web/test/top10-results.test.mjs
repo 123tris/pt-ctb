@@ -152,7 +152,7 @@ test('2020: the year’s list and the all-time one switch between each other; la
 test('before the reveal, a year to come, or none: what the hub said, and the editions', () => {
   const soon = String(render(ctxFor(), data({ year: 2026, results: null, missing: 'not_yet' })));
   assert.match(soon, /The results come out/);
-  assert.match(soon, /href="\/top10\/ballots"/);
+  assert.doesNotMatch(soon, /class="btn" href="\/top10\/ballots/, 'the ballots are hidden until then');
   assert.match(soon, /href="\/top10\/2025"/);
   assert.match(String(render(ctxFor(), data({ year: 2027, results: null, missing: 'not_yet' }))), /There’s no Top 10 of 2027 yet/);
   assert.match(String(render(ctxFor(), data({ year: 2019, results: null, missing: 'none' }))), /There are no results for this one/);

@@ -121,11 +121,13 @@ const picks = (...ids) => ids.map((id, i) => ({ id, spot: i + 1 }));
 const save = (env, as, body, now = OPEN) => call(api.saveBallot, env, { as, now, method: 'PUT', path: '/api/top10/ballot', body });
 const submit = (env, as, now = OPEN) => call(api.submitBallot, env, { as, now, method: 'POST', path: '/api/top10/ballot/submit' });
 const withdraw = (env, as, now = OPEN) => call(api.withdrawBallot, env, { as, now, method: 'POST', path: '/api/top10/ballot/withdraw' });
-const feed = (env, now = OPEN) => call(api.ballots, env, { now, path: '/api/top10/ballots' });
+/** The submitted ballots: as admin 1 while voting is open, unless said (they're for admins only before the reveal). */
+const feed = (env, { as = 1, now = OPEN } = {}) => call(api.ballots, env, { as, now, path: '/api/top10/ballots' });
+const feedOut = (env, as) => call(api.ballots, env, { as, now: REVEALED, path: '/api/top10/ballots' });
 const mine = (env, as, now = OPEN) => call(api.myBallot, env, { as, now, path: '/api/top10/ballot' });
 const act = (env, as, body, now = CLOSED) => call(api.adminAction, env, { as, now, method: 'POST', path: '/api/top10/admin/action', body });
 const finalize = (env, as, body, now = CLOSED) => call(api.adminFinalize, env, { as, now, method: 'POST', path: '/api/top10/admin/finalize', body });
-const thank = (env, as, body, now = OPEN) => call(api.thank, env, { as, now, method: 'POST', path: '/api/top10/thanks', body });
+const thank = (env, as, body, now = REVEALED) => call(api.thank, env, { as, now, method: 'POST', path: '/api/top10/thanks', body });
 const addPlay = (env, as, body, now = OPEN) => call(api.addPlay, env, { as, now, method: 'POST', path: '/api/top10/plays', body });
 
 /** A text of `n` distinct words (none repeated, all with vowels), different for each `seed`. */
@@ -428,7 +430,7 @@ test('ballot rules: 5–10 distinct PT players, never yourself, spots in order; 
   assert.equal((await save(env, 5, { picks: picks(4, 6) })).status, 200, 'a draft can be short');
 });
 
-test('submit makes a ballot public; edits stay live and must keep it complete; withdraw takes it back', async () => {
+test('submit counts a ballot; edits stay live and must keep it complete; withdraw takes it back', async () => {
   const env = envWith();
   await save(env, 5, { picks: picks(4, 6) });
   const short = await submit(env, 5);
@@ -446,10 +448,10 @@ test('submit makes a ballot public; edits stay live and must keep it complete; w
   // Edits of a submitted ballot are live, and it stays submitted.
   const edited = await save(env, 5, { picks: picks(4, 6, 7, 8, 9, 10), writeups: { 10: { body: 'Ten is new here.' } } });
   assert.equal(edited.body.ballot.status, 'submitted');
-  let public5 = (await feed(env)).body.ballots[0];
-  assert.deepEqual(public5.picks.map(p => p.id), [4, 6, 7, 8, 9, 10]);
-  assert.deepEqual(Object.keys(public5.writeups), ['4', '10']);
-  assert.equal(public5.writeups[4].flags, undefined, 'flags are not public');
+  let sent5 = (await feed(env)).body.ballots[0];
+  assert.deepEqual(sent5.picks.map(p => p.id), [4, 6, 7, 8, 9, 10]);
+  assert.deepEqual(Object.keys(sent5.writeups), ['4', '10']);
+  assert.equal(sent5.writeups[4].flags, undefined, 'flags are not in the feed');
   // …but it can't drop under 5.
   const dropped = await save(env, 5, { picks: picks(4, 6, 7, 8) });
   assert.deepEqual([dropped.status, dropped.body.code], [400, 'too_few']);
@@ -457,12 +459,12 @@ test('submit makes a ballot public; edits stay live and must keep it complete; w
 
   // A write-up on someone no longer listed goes with them; an empty body deletes one.
   await save(env, 5, { picks: picks(6, 7, 8, 9, 10), writeups: { 10: { body: '' } } });
-  public5 = (await feed(env)).body.ballots[0];
-  assert.deepEqual(Object.keys(public5.writeups), []);
+  sent5 = (await feed(env)).body.ballots[0];
+  assert.deepEqual(Object.keys(sent5.writeups), []);
 
   const back = await withdraw(env, 5);
   assert.deepEqual([back.body.ballot.status, back.body.ballot.submitted_at], ['draft', null]);
-  assert.deepEqual((await feed(env)).body.ballots, [], 'drafts are never public');
+  assert.deepEqual((await feed(env)).body.ballots, [], 'drafts are never in the feed');
   assert.equal((await call(api.hub, env)).body.turnout, 0);
 });
 
@@ -488,7 +490,43 @@ test('copy flags: the same text on your own ballot (the later one) or on another
   assert.deepEqual([other.body.ballot.writeups[8].flags, other.body.ballot.writeups[8].words], [[], 45]);
 });
 
-test('the public feed: submitted ballots only, struck write-ups and void ballots left out, thanks shown', async () => {
+test('ballots are hidden from everyone but admins until the reveal, and never cached before it', async () => {
+  const env = envWith();
+  await save(env, 3, { picks: picks(4, 5, 6, 7, 8), writeups: { 4: { body: 'The best year anyone had.' } } });
+  await submit(env, 3);
+  const kept = new Map();
+  const before = globalThis.caches;
+  globalThis.caches = { default: {
+    match: async url => kept.get(String(url))?.clone(),
+    put: async (url, res) => { kept.set(String(url), res.clone()); },
+  } };
+  try {
+    const ballotKeys = () => [...kept.keys()].filter(k => k.includes('/ballots/'));
+    for (const now of [OPEN, CLOSED, REVEALED - 1]) {
+      const admin = await feed(env, { as: 2, now });
+      assert.deepEqual([admin.status, admin.body.ballots.map(b => b.voter)], [200, [3]], 'an admin reads them');
+      assert.deepEqual(ballotKeys(), [], 'and leaves nothing in the shared cache');
+      // Signed out, another player, the voter and someone written about: the same refusal, with no names in it.
+      for (const as of [undefined, 5, 3, 4]) {
+        for (const kind of ['year', 'alltime']) {
+          const out = await call(api.ballots, env, { as, now, path: `/api/top10/ballots?kind=${kind}` });
+          assert.deepEqual([out.status, out.body], [403, { error: 'Ballots stay hidden until the results are out.', code: 'hidden', reveal: SEASON.reveal }]);
+        }
+      }
+    }
+    assert.equal((await call(api.ballots, env, { as: 5, path: '/api/top10/ballots?year=2027' })).body.code, 'hidden', 'nor a year to come');
+    // The voter still has their own, and the count stays public.
+    assert.equal((await mine(env, 3)).body.ballot.status, 'submitted');
+    assert.equal((await call(api.hub, env)).body.turnout, 1);
+    // From the reveal on, anyone reads them.
+    for (const as of [undefined, 5]) assert.deepEqual((await feedOut(env, as)).body.ballots.map(b => b.voter), [3]);
+    assert.equal(ballotKeys().length, 1);
+  } finally {
+    if (before === undefined) delete globalThis.caches; else globalThis.caches = before;
+  }
+});
+
+test('the feed: submitted ballots only, struck write-ups and void ballots left out, thanks shown', async () => {
   const env = envWith();
   for (const voter of [3, 4, 5]) {
     await save(env, voter, { picks: picks(...[6, 7, 8, 9, 10].map(id => id + voter)), writeups: { [6 + voter]: { body: `About my number one, says ${voter}.` }, [7 + voter]: { body: 'Second place, honestly.' } } });
@@ -499,13 +537,13 @@ test('the public feed: submitted ballots only, struck write-ups and void ballots
   assert.deepEqual((await thank(env, 9, { voter: 3 })).body, { thanked: true, thanks: 1 });
   assert.equal((await act(env, 1, { action: 'strike', target: { voter: 3, subject: 10 }, reason: 'filler' }, OPEN)).body.changed, true);
   assert.equal((await act(env, 1, { action: 'void', target: 4, reason: 'alt account' }, OPEN)).body.changed, true);
-  const ballots = (await feed(env)).body.ballots;
+  const ballots = (await feedOut(env)).body.ballots;
   assert.equal(ballots.length, 1);
   assert.deepEqual(Object.keys(ballots[0].writeups), ['9']);
   assert.deepEqual([ballots[0].thanks, ballots[0].writeups[9].thanks, ballots[0].writeups[9].thanked], [1, 1, undefined], 'signed out: no thanked');
   // Signed in, `thanked` says whether you did: the subject sees their own, anyone else false.
-  assert.equal((await call(api.ballots, env, { as: 9, path: '/api/top10/ballots' })).body.ballots[0].writeups[9].thanked, true);
-  assert.equal((await call(api.ballots, env, { as: 5, path: '/api/top10/ballots' })).body.ballots[0].writeups[9].thanked, false);
+  assert.equal((await feedOut(env, 9)).body.ballots[0].writeups[9].thanked, true);
+  assert.equal((await feedOut(env, 5)).body.ballots[0].writeups[9].thanked, false);
   // The voided voter sees why, and can't edit it.
   const four = await mine(env, 4);
   assert.deepEqual([four.body.ballot.status, four.body.ballot.void_reason], ['void', 'alt account']);
@@ -753,16 +791,21 @@ test('the PT list and player files come from the Cache API when there is one', a
 
 // ---- Thanks, moderation and finalize ------------------------------------------------------------------------------
 
-test('thanks: only the subject, only on a public ballot, until thanksUntil; toggles until finalize', async () => {
+test('thanks: only the subject, only on a submitted ballot, from the reveal until thanksUntil; toggles until finalize', async () => {
   const env = envWith();
   await save(env, 3, { picks: picks(4, 5, 6, 7, 8), writeups: { 4: { body: 'The best year anyone had.' } } });
-  assert.equal((await thank(env, 4, { voter: 3 })).status, 404, 'a draft isn’t public yet');
+  assert.equal((await thank(env, 4, { voter: 3 })).status, 404, 'a draft isn’t public');
   await submit(env, 3);
+  // Before the reveal the answer is the same whoever is asked about, so it doesn't give away who wrote about you.
+  for (const [as, voter, now] of [[4, 3, OPEN], [5, 3, OPEN], [4, 6, CLOSED], [1, 3, CLOSED]]) {
+    const early = await thank(env, as, { voter }, now);
+    assert.deepEqual([early.status, early.body.code], [409, 'not_yet']);
+  }
   assert.equal((await thank(env, 5, { voter: 3 })).status, 404, 'no write-up about 5');
   assert.equal((await thank(env, 4, { voter: 'x' })).status, 400);
   assert.deepEqual((await thank(env, 4, { voter: 3 })).body, { thanked: true, thanks: 1 });
   assert.deepEqual((await thank(env, 4, { voter: 3 })).body, { thanked: false, thanks: 0 }, 'toggled back before finalize');
-  assert.deepEqual((await thank(env, 4, { voter: 3, thanked: true }, CLOSED)).body, { thanked: true, thanks: 1 }, 'still open after voting closes');
+  assert.deepEqual((await thank(env, 4, { voter: 3, thanked: true })).body, { thanked: true, thanks: 1 });
   const late = await thank(env, 4, { voter: 3 }, LATE);
   assert.deepEqual([late.status, late.body.code], [409, 'thanks_closed']);
   assert.equal((await call(api.thank, env, { method: 'POST', path: '/api/top10/thanks', body: { voter: 3 } })).status, 401);
@@ -1437,7 +1480,7 @@ const saveAll = (env, as, body, now = OPEN) => save(env, as, { ...ALL, ...body }
 const submitAll = (env, as, now = OPEN) => call(api.submitBallot, env, { as, now, method: 'POST', path: '/api/top10/ballot/submit', body: ALL });
 const withdrawAll = (env, as, now = OPEN) => call(api.withdrawBallot, env, { as, now, method: 'POST', path: '/api/top10/ballot/withdraw', body: ALL });
 const mineAll = (env, as, now = OPEN) => call(api.myBallot, env, { as, now, path: '/api/top10/ballot?kind=alltime' });
-const feedAll = (env, now = OPEN) => call(api.ballots, env, { now, path: '/api/top10/ballots?kind=alltime' });
+const feedAll = env => call(api.ballots, env, { as: 1, path: '/api/top10/ballots?kind=alltime' });
 const hubOf = async (env, as, now = OPEN) => (await call(api.hub, env, { as, now })).body;
 
 test('the all-time ballot: its own, beside the yearly one; mentions yes, ones to watch no', async () => {
@@ -1594,7 +1637,7 @@ test('finalize does both kinds: the all-time results and payouts carry kind, and
   assert.deepEqual((await thank(env, 10, { ...ALL, voter: 3 })).body, { thanked: true, thanks: 1 });
   assert.equal((await thank(env, 10, { voter: 3 })).status, 404, 'there’s no yearly write-up about 10');
   await thank(env, 11, { voter: 3 });
-  const thanksOf = async kind => (await call(api.ballots, env, { as: 10, path: `/api/top10/ballots?kind=${kind}` })).body.ballots.find(b => b.voter === 3);
+  const thanksOf = async kind => (await call(api.ballots, env, { as: 10, now: REVEALED, path: `/api/top10/ballots?kind=${kind}` })).body.ballots.find(b => b.voter === 3);
   assert.deepEqual([(await thanksOf('alltime')).thanks, (await thanksOf('alltime')).writeups[10].thanked], [1, true]);
 
   const real = await finalize(env, 1, { year: 2026, dryRun: false });

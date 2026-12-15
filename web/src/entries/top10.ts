@@ -3,6 +3,7 @@
 //   /top10/vote                    your yearly ballot, and the write-ups once it's in (views/top10-ballot.ts)
 //   /top10/vote/alltime            your all-time ballot
 //   /top10/ballots                 every submitted ballot, by voter or (?player=<id>, ?by=player) by player; ?kind=alltime
+//                                  (before the reveal only admins get them; others see when they come out)
 //   /top10/plays                   the score showcase (?player=<id>); ?scope=alltime is "Legendary plays"
 //   /top10/dossier/:id/:year?      a player's year, for voters; /alltime is their career
 //   /top10/<year>, /<year>/alltime the results (views/top10-results.ts); /top10 shows this season's once they're out
@@ -110,15 +111,17 @@ const feed = top10Page<feedView.Data>({
     const res = await top10Api(`/api/top10/ballots?year=${s.season.year}&kind=${kind}`);
     const player = Number(query.player);
     const thanksUntil = Date.parse(s.season.thanksUntil) / 1000;
+    const hidden = res.body?.code === 'hidden';
+    const early = s.phase !== 'revealed';
     return {
-      kind, core: c, season: s.season, ballots: res.ok ? (res.body?.ballots ?? []) as PublicBallot[] : [], trouble: troubleOf(res.status),
-      mineIn: myBallotOf(s.hub, kind)?.status === 'submitted', thanksOpen: !(ctx.now() > thanksUntil),
+      kind, core: c, season: s.season, ballots: res.ok ? (res.body?.ballots ?? []) as PublicBallot[] : [], trouble: hidden ? null : troubleOf(res.status), hidden, early,
+      mineIn: myBallotOf(s.hub, kind)?.status === 'submitted', thanksOpen: !early && !(ctx.now() > thanksUntil),
       player: Number.isSafeInteger(player) && player > 0 ? player : null, by: query.by === 'player' ? 'player' : 'voter',
     };
   },
   title: (ctx, d) => (d.player !== null ? ctx.t('About {name}', { name: (() => { const r = rowOf(d.core.players, d.player!); return r < 0 ? `#${d.player}` : d.core.players.name.at(r); })() }) : ctx.t('Ballots')),
   render: (ctx, d) => feedView.render(ctx, d),
-  mount: (root, ctx, d) => mountFeed(root, ctx, d),
+  mount: (root, ctx, d) => (d.hidden ? startCountdowns(root) : mountFeed(root, ctx, d)),
 });
 
 const plays = top10Page<playsView.Data>({
@@ -173,7 +176,7 @@ const dossier = top10Page<dossierView.Data>({
       career ? placementsOf(s.hub, id) : null,
     ]);
     return {
-      id, year, core: c, row, pack: await pack.catch(() => null), history: h, plays: shown.ok ? (shown.body?.plays ?? []) as ShowPlay[] : null, showcase: s.showcase,
+      id, year, core: c, row, pack: await pack.catch(() => null), history: h, plays: shown.ok ? (shown.body?.plays ?? []) as ShowPlay[] : null, showcase: s.showcase, ballotsOut: s.phase === 'revealed',
       candidate: candidatesOf(c, h, year, ctx.now()).find(x => x.id === id) ?? null, career, head, placements,
     };
   },

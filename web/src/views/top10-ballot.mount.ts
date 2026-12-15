@@ -362,7 +362,7 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
   }
 
   async function withdraw(button: HTMLButtonElement): Promise<void> {
-    if (!confirm(t('Withdraw your ballot? It goes back to a draft: no longer public, and it won’t count unless you submit it again.'))) return;
+    if (!confirm(t('Withdraw your ballot? It goes back to a draft, and it won’t count unless you submit it again.'))) return;
     button.disabled = true;
     await save();
     const res = await top10Api('/api/top10/ballot/withdraw', { method: 'POST', body: { kind } });

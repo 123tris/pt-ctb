@@ -11,6 +11,7 @@ import { kindOf, myBallotOf, turnoutOf } from '../src/ui/top10.ts';
 import { byPp, careerOf } from '../src/ui/top10-players.ts';
 import { editorOf, shownCandidates } from '../src/views/top10-ballot.ts';
 import { render as hub } from '../src/views/top10-hub.ts';
+import { render as feed } from '../src/views/top10-feed.ts';
 import { finalizePreview } from '../src/views/top10-admin.ts';
 import { PT } from '../../assets/js/core/pt.js';
 
@@ -96,6 +97,25 @@ test('the hub: both ballots, each with its turnout, where yours is and its way i
   const page = String(hub(ctxFor(), { season: SEASON, phase: 'open', hub: past, trouble: null, signInHere: false }));
   assert.match(page, /href="\/top10\/2020\/alltime"[^>]*>2020, all time</);
   assert.match(page, /href="\/top10\/2023"/);
+});
+
+test('the ballots page: when they come out, for everyone but admins until the reveal; then everyone’s', () => {
+  const ballot = { voter: 3, picks: [4, 5, 6, 7, 8].map((id, i) => ({ id, spot: i + 1 })), mentions: [], watch: [], writeups: { 4: { body: 'The best year anyone had.', thanks: 0 } } };
+  const core = { players: { rows: 0, id: [], name: { at: () => '' } } };
+  const base = { kind: 'year', core, season: SEASON, ballots: [], trouble: null, mineIn: false, hidden: false, early: true, thanksOpen: false, player: null, by: 'voter' };
+  for (const lang of ['en', 'pt']) {
+    const ctx = ctxFor(lang);
+    const hidden = String(feed(ctx, { ...base, hidden: true }));
+    assert.match(hidden, lang === 'pt' ? /Os boletins ficam escondidos/ : /Ballots stay hidden until the results come out/);
+    assert.match(hidden, /href="\/top10\/vote"/);
+    assert.doesNotMatch(hidden, /data-feed|t10-post/, 'no list, not even an empty one');
+    const admin = String(feed(ctx, { ...base, ballots: [ballot] }));
+    assert.match(admin, lang === 'pt' ? /Só os admins podem ler isto/ : /Only admins can read these/);
+    assert.match(admin, /The best year anyone had\./);
+    const out = String(feed(ctx, { ...base, ballots: [ballot], early: false }));
+    assert.doesNotMatch(out, /Only admins|Só os admins/);
+    assert.match(out, /The best year anyone had\./);
+  }
 });
 
 test('finalize’s preview: both kinds, the one left unpublished said so, and a server from before kinds', () => {

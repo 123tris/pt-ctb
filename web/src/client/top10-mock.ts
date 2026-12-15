@@ -359,6 +359,7 @@ export async function handle(method: string, path: string, body: unknown, me: nu
     });
   }
   if (route === 'GET /api/top10/ballots') {
+    if (ph !== 'revealed' && !signed) return no(403, 'hidden', 'Ballots stay hidden until the results are out.', { reveal: season.reveal });
     const ballots = Object.values(s.ballots).filter(x => x.status === 'submitted' && year === YEAR)
       .sort((a, c) => String(a.submitted_at).localeCompare(String(c.submitted_at))).map(x => {
         const writeups: Record<string, unknown> = {};
@@ -521,6 +522,7 @@ export async function handle(method: string, path: string, body: unknown, me: nu
   }
   if (route === 'POST /api/top10/thanks') {
     if (!signed) return no(401, '', 'Sign in with osu! first.');
+    if (ph !== 'revealed') return no(409, 'not_yet', 'You can thank people once the results are out.', { reveal: season.reveal });
     const voter = Number(b.voter);
     const ballot = s.ballots[voter];
     if (!ballot || ballot.status !== 'submitted') return no(404, 'not_public', 'That ballot isn’t public.');
