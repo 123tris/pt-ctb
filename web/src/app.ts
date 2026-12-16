@@ -14,7 +14,7 @@ import { botClock, clockLine } from './client/clock.ts';
 import { followAccountLinks } from './client/account.ts';
 import { drawn, oldPage, type RouterPage } from './client/page.ts';
 import {
-  CONFIG, lang, htmlLang, setLang, store, clientCtx, here, go, setTitle, enhanceTables, openSearch, themeSetting, showTheme, setTheme, startTips, checkOldUi,
+  CONFIG, lang, htmlLang, setLang, store, clientCtx, here, go, setTitle, enhanceTables, openSearch, startTips, checkOldUi,
   startTracking, trackView, trackError, startFun, startPreviews, initSearch, initYou, readSignIn, initConsent, moved,
   NotFound, loading, notFoundQuips, pick,
 } from './client/shell.ts';
@@ -252,18 +252,6 @@ function wireLinks(): void {
   });
 }
 
-/**
- * The footer's theme switch (index.html): Classic or Tile, the one showing pressed. It's hidden until this wires it,
- * since the old app can't. The theme itself was put on before the first paint; this brings the tab's icon along.
- */
-function wireTheme(): void {
-  showTheme(themeSetting());
-  document.querySelectorAll<HTMLElement>('[data-theme-pick]').forEach(button => {
-    button.addEventListener('click', () => setTheme(button.dataset.themePick === 'tile' ? 'tile' : 'classic', button));
-  });
-  document.getElementById('footer-theme')?.removeAttribute('hidden');
-}
-
 /** The footer: the Discord invite, when the data was last updated, with the source's address, and the bot's clock. */
 function footer(ctx: Ctx): void {
   const { t, fmt } = ctx;
@@ -297,7 +285,6 @@ clientCtx().then(c => {
   ctx = c;
   translatePage(ctx);
   wireNav();
-  wireTheme();
   startTips();
   startPreviews(ctx);
   wireLinks();

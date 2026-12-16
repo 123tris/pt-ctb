@@ -3,9 +3,8 @@
 // filtered by stars and by the year ranked, and drawn 50 to a page (?sort=, ?year=, ?stars=, ?page=), with the newest
 // first clears and who alone has cleared some beside it (under it on a narrow screen). The list comes first because it's
 // what the page is used for: its regulars work through it, and on a phone it used to start six screens down. Its
-// choices stay in reach (pinned under the top bar) while it scrolls. From completion.json (tools/lib/completion.mjs), with players from the core
-// pack. The goal is the page's panel; completion.mount.ts draws the wall in it (client/wall.ts: every ranked map as a
-// tile), which stands in for the meter and the year strip's columns, and handles the years and the list's choices.
+// choices stay in reach (pinned under the top bar) while it scrolls. From completion.json (tools/lib/completion.mjs), with
+// players from the core pack. completion.mount.ts handles the year strip and the list's choices.
 //
 // Rows of `left`: [mapId, setId, version, stars, rankedDay, osu! plays, length]; `sets`: { setId: [artist, title] }.
 // Length (drain seconds) is newer than the rest: data from before it has none, and then the length sorts hide.
@@ -215,25 +214,15 @@ export function render(ctx: Ctx, goal: Completion | null, players: Players, stat
   const items = visible(ctx, goal, state.stars, state.sort, state.year);
   const byYear = leftByYear(goal);
   return html`
-    <section class="goal glazed">
-      <div class="frieze" aria-hidden="true"></div>
-      <div class="glazed-in">
-      <div class="goal-head">
+    <section class="goal">
       <p class="goal-figure">${fmt.num(pct, 1)}%</p>
       <p class="goal-of">${goal.players
         ? th('{cleared} of {total} ranked osu!catch maps cleared, by {players}', { cleared: html`<b>${fmt.num(goal.cleared)}</b>`, total: html`<b>${fmt.num(goal.total)}</b>`, players: fmt.plural(goal.players, 'player') })
         : th('{cleared} of {total} ranked osu!catch maps cleared', { cleared: html`<b>${fmt.num(goal.cleared)}</b>`, total: html`<b>${fmt.num(goal.total)}</b>` })}</p>
-      </div>
       <div class="goal-bar" role="meter" aria-label="${t('Ranked osu!catch maps cleared')}" aria-valuemin="0" aria-valuemax="${goal.total}"
         aria-valuenow="${goal.cleared}" aria-valuetext="${t('{pct}% cleared', { pct: fmt.num(pct, 1) })}" style="--done:${pct.toFixed(2)}%"><span></span></div>
-      <div class="wall" id="goal-wall"></div>
-      <p class="wall-key goal-wall-key">
-        <span><span class="wall-swatch is-on"></span>${t('A map somebody in Portugal has passed')}</span>
-        ${goal.left.length ? html`<span><span class="wall-swatch is-off"></span>${t('A map nobody has passed yet: point at one for its name, click it to open it')}</span>` : ''}
-      </p>
       ${yearStrip(ctx, years, goal.left.length > 0, state.year)}
       ${conv?.total ? html`<p class="goal-aside">${t('Converts, the long road: {cleared} of {total} ranked osu!standard maps ({pct}%).', { cleared: fmt.num(conv.cleared), total: fmt.num(conv.total), pct: fmt.num(percent(conv.cleared, conv.total), 1) })}</p>` : ''}
-      </div>
     </section>
 
     <div class="goal-columns">
