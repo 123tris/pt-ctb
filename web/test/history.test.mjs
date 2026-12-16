@@ -32,7 +32,7 @@ const said = markup => String(markup).replace(/<[^>]+>/g, ' ').replace(/\s+/g, '
 const ten = (...first) => [...first, ...Array.from({ length: 10 - first.length }, (_, i) => [21 + i, 1000 - i * 10, 'c', 0, 1])];
 
 const history = {
-  generated: '2020-05-01', start: '2020-01-01', last: '2020-04-30', follow: 1, recalc: ['2020-04-02'], approx: [8, 9, 10, 11, 12, 42],
+  generated: '2020-05-01', start: '2020-01-01', last: '2020-04-30', follow: 1, recalc: ['2020-04-02'], approx: [8, 9, 10, 11, 12, 14, 42],
   players: {
     1: { name: 'Ana', names: [['2020-01-11', 'Ana Velha'], ['2020-04-02', 'Ana']] },
     2: { name: 'Bo', names: [] },
@@ -116,6 +116,7 @@ test('Each position says how it’s known: read, worked out, or not at all', () 
     '3,000–3,600 pp', 'under 2,900 pp', 'over 2,000 pp', 'under 1,900 pp',
   ]);
   assert.ok(rows.every(row => row.includes('rh-est')));
+  assert.deepEqual(rows.map(row => /^<tr class="[^"]*rh-range/.test(row)), rows.map((_, i) => i > 5), 'a range takes both lines of its row on phones');
   assert.match(rows[9], /Unknown player/);
 
   const read = rowsOn(en, '2020-01-12');
@@ -124,6 +125,28 @@ test('Each position says how it’s known: read, worked out, or not at all', () 
   assert.deepEqual(rowsOn(pt, '2020-04-01').map(how).slice(6), ['Estimada, lida a 20 jan. 2020', 'Estimada, lida a 20 jan. 2020', 'Estimada, lida a 20 jan. 2020', 'Em nenhuma fonte']);
   // On phones the same is under the name (the column folds away), after who that is now.
   assert.match(read[1], /<div class="cell-sub">now Ana do Site · Confirmed on 10 Jan 2020<\/div>/);
+});
+
+test('An approximate pp has its ≈ wherever it shows, on a confirmed position too', () => {
+  // Ana's place is from their own profile, Bo's from a list without pp. Then Ana's is kept, with the pp of the plays since.
+  const read = { tl: timeline({ ...history, last: '2020-01-12', frames: [
+    ['2020-01-01', '2020-01-01', ten([1, 5000, 'c', 0, 14], [2, 4000, 'c', 0, 8], [3, 3000, 'c', 0, 1])],
+    ['2020-01-05', '2020-01-12', ten([1, 5100, 'h', '2020-01-01', 11], [2, 3900, 'e', 0, 14], [3, 3000, 'c', 0, 1])],
+  ] }), core: null };
+  const rows = date => rowsOn(en, date, read).map(said);
+  const first = rows('2020-01-01'), then = rows('2020-01-08');
+  assert.match(first[0], /≈ about 5,000 pp Confirmed$/);
+  assert.match(first[1], /≈ about 4,000 pp Confirmed$/);
+  assert.match(first[2], /Confirmed 3,000 pp Confirmed$/, 'a pp that was read has none');
+  assert.match(then[0], /≈ about 5,100 pp Confirmed on 1 Jan 2020$/);
+  assert.match(then[1], /≈ about 3,900 pp Estimated from their own profile$/);
+
+  assert.deepEqual(leaders(read.tl), [{ day: day('2020-01-01'), id: 1, pp: 5000, about: true }]);
+  assert.deepEqual(leaders(tl).map(l => l.about), [false, false, false]);
+  const page = said(render(en, read, readState(read, {})));
+  assert.match(page, /Highest pp ≈ about 5,000 on 1 Jan 2020/);
+  assert.match(page, /Since Player pp then 1 Jan 2020 Ana ≈ about 5,000 Days/);
+  assert.match(page, /At #1 Highest pp Ana 9 9 ≈ about 5,000 .* 9 0 3,000 .*Bo 1 0 ≈ about 4,000/);
 });
 
 test('Only the site’s own players link to their profile, and names are escaped', () => {
@@ -273,8 +296,8 @@ test('The page is a tab of Community, in both languages', () => {
 test('The sources: dated plays and the rough years are only explained with a file that has them', () => {
   const page = approx => said(render(en, { tl: timeline({ ...history, approx }), core: null }, readState(data, {})));
   const both = page([8, 9, 10, 11, 12]), neither = page([8, 9, 10]);
-  assert.ok(both.includes('the dated plays this site keeps') && both.includes('Before July 2014'));
-  assert.ok(!neither.includes('dated plays') && !neither.includes('Before July 2014') && neither.includes('Sources and accuracy'));
+  assert.ok(both.includes('the dated plays this site keeps') && both.includes('Before March 2014'));
+  assert.ok(!neither.includes('dated plays') && !neither.includes('Before March 2014') && neither.includes('Sources and accuracy'));
 });
 
 test('The site’s own file: every ranking draws, in both languages', () => {

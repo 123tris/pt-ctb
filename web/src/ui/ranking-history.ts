@@ -33,10 +33,10 @@ export interface RankingHistory {
 /**
  * The sources in `approx` the page has its own words for (views/history.ts howKnown): 8 the player's world rank, 9
  * the days their top scores were set, 10 steady growth from one reading to the next, 11 their plays, each with the pp
- * formula of its day, and 12 the same before July 2014, whose formula osu! never published. Any other one just reads
- * "Estimated", and tools/import-history.mjs says so.
+ * formula of its day, 12 the same before March 2014, whose formula osu! never published, and 14 what they wrote on
+ * their own profile. Any other one just reads "Estimated", and tools/import-history.mjs says so.
  */
-export const EXPLAINED_SOURCES: readonly number[] = [8, 9, 10, 11, 12];
+export const EXPLAINED_SOURCES: readonly number[] = [8, 9, 10, 11, 12, 14];
 
 const DAY = 864e5;
 export const dayOf = (date: string): number => Date.parse(`${date}T00:00:00Z`) / DAY;
@@ -117,11 +117,21 @@ export function changeFrom(tl: Timeline, day: number, step: -1 | 1): number {
   return tl.from[k];
 }
 
-/** Everyone who has been #1, in order: the day they're first seen there, and their pp then. Read that day only. */
-export function leaders(tl: Timeline): { day: number; id: number; pp: number }[] {
-  const out: { day: number; id: number; pp: number }[] = [];
-  tl.history.frames.forEach(([, , [[id, pp, status]]], k) => {
-    if (id && status === 'c' && !isRange(pp) && out[out.length - 1]?.id !== id) out.push({ day: tl.from[k], id, pp });
+/** A turn at #1: the day its player is first seen there, and their pp then. */
+export interface Leader {
+  day: number;
+  id: number;
+  pp: number;
+  /** Whether that pp is an approximate one. */
+  about: boolean;
+}
+
+/** Everyone who has been #1, in order. Read that day only. */
+export function leaders(tl: Timeline): Leader[] {
+  const out: Leader[] = [];
+  tl.history.frames.forEach(([, , [row]], k) => {
+    const [id, pp, status] = row;
+    if (id && status === 'c' && !isRange(pp) && out[out.length - 1]?.id !== id) out.push({ day: tl.from[k], id, pp, about: isApprox(tl, row) });
   });
   return out;
 }
@@ -136,6 +146,8 @@ export interface Stay {
   bestOn: number;
   top: number;
   topOn: number;
+  /** Whether that highest pp is an approximate one. */
+  topAbout: boolean;
 }
 
 export function stays(tl: Timeline): Map<number, Stay> {
@@ -144,13 +156,13 @@ export function stays(tl: Timeline): Map<number, Stay> {
     if (!isConfirmed(row)) return;
     const [id, pp, status] = row;
     let stay = out.get(id);
-    if (!stay) out.set(id, stay = { days: 0, daysFirst: 0, best: 0, bestOn: 0, top: 0, topOn: 0 });
+    if (!stay) out.set(id, stay = { days: 0, daysFirst: 0, best: 0, bestOn: 0, top: 0, topOn: 0, topAbout: false });
     const days = tl.to[k] - tl.from[k] + 1;
     stay.days += days;
     if (i === 0) stay.daysFirst += days;
     if (status !== 'c' || isRange(pp)) return;
     if (!stay.best || i + 1 < stay.best) [stay.best, stay.bestOn] = [i + 1, tl.from[k]];
-    if (pp > stay.top) [stay.top, stay.topOn] = [pp, tl.from[k]];
+    if (pp > stay.top) [stay.top, stay.topOn, stay.topAbout] = [pp, tl.from[k], isApprox(tl, row)];
   }));
   return out;
 }

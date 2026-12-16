@@ -88,9 +88,13 @@ function ppText({ t, fmt }: Ctx, pp: Row[1]): string {
 /** Whether a position's pp is a figure that was worked out, which has ≈ before it. */
 const isAbout = (tl: Timeline, row: Row): boolean => !isRange(row[1]) && isApprox(tl, row);
 
+/** A pp in figures, after an ≈ when it's approximate (screen readers hear "about"). */
+const ppFigure = (ctx: Ctx, pp: Row[1], about: boolean): Safe =>
+  html`${about ? html`<span aria-hidden="true">≈ </span><span class="sr-only">${ctx.t('about')} </span>` : ''}${ppText(ctx, pp)}`;
+
 /** A position's pp, as the ranking and the picked player's tile have it. */
 export const ppOf = (ctx: Ctx, tl: Timeline, row: Row): Safe =>
-  html`<span class="pp">${isAbout(tl, row) ? html`<span aria-hidden="true">≈ </span><span class="sr-only">${ctx.t('about')} </span>` : ''}${ppText(ctx, row[1])}<small>pp</small></span>`;
+  html`<span class="pp">${ppFigure(ctx, row[1], isAbout(tl, row))}<small>pp</small></span>`;
 
 /** How a position is known: read that day or just before, worked out from what, or not at all. */
 function howKnown(ctx: Ctx, tl: Timeline, row: Row, firstDay: number): string {
@@ -108,6 +112,7 @@ function howKnown(ctx: Ctx, tl: Timeline, row: Row, firstDay: number): string {
       case 10: return t('Estimated between two readings');
       case 11: return t('Estimated from dated plays');
       case 12: return t('Rough estimate');
+      case 14: return t('Estimated from their own profile');
       default: return t('Estimated');
     }
   }
@@ -124,7 +129,7 @@ export function rankingRows(ctx: Ctx, data: Data, { day, player }: State): Safe[
     const how = howKnown(ctx, tl, row, tl.from[frame]);
     const then = id ? nameOn(tl, id, day) : '';
     const now = id && nameNow(data, id) !== then ? t('now {name}', { name: nameNow(data, id) }) : '';
-    const cls = [isConfirmed(row) ? '' : 'rh-est', id && id === player ? 'target' : '', id && id === ctx.me ? 'me' : ''].filter(Boolean).join(' ');
+    const cls = [isConfirmed(row) ? '' : 'rh-est', isRange(row[1]) ? 'rh-range' : '', id && id === player ? 'target' : '', id && id === ctx.me ? 'me' : ''].filter(Boolean).join(' ');
     return html`<tr class="${cls}">
         <td class="rank ${i ? '' : 'king-rank'}">${i + 1}</td>
         <td class="cell-player"><div class="rh-name">${id ? html`${person(ctx, data, id, then)}${now ? html`<span class="rh-now">${now}</span>` : ''}`
@@ -180,7 +185,7 @@ export function playerStats(ctx: Ctx, data: Data, state: State): Safe {
   const stay = staysIn(data.tl).get(state.player);
   return html`${dayTile(ctx, data, state)}
         ${stat(t('Best position'), stay?.best ? `#${stay.best}` : '—', stay?.best ? t('first on {date}', { date: dateText(ctx, stay.bestOn) }) : '')}
-        ${stat(t('Highest pp'), stay?.top ? fmt.num(stay.top) : '—', stay?.top ? t('on {date}', { date: dateText(ctx, stay.topOn) }) : '')}
+        ${stat(t('Highest pp'), stay?.top ? ppFigure(ctx, stay.top, stay.topAbout) : '—', stay?.top ? t('on {date}', { date: dateText(ctx, stay.topOn) }) : '')}
         ${stat(t('Days in the top 10'), fmt.num(stay?.days ?? 0), stay?.daysFirst ? t('{n} at #1', { n: fmt.num(stay.daysFirst) }) : '')}`;
 }
 
@@ -233,12 +238,12 @@ export function chartSentence(ctx: Ctx, { tl }: Data, day: number, player: numbe
 
 /** Who was #1, the latest first. Each date shows that day's ranking. */
 function leaderTable(ctx: Ctx, data: Data): Safe {
-  const { t, fmt } = ctx;
+  const { t } = ctx;
   return dataTable(t('Who was #1'), html`${col(t('Since'))}${col(t('Player'))}${col(t('pp then'), 'num')}`,
-    html`${leaders(data.tl).reverse().map(({ day, id, pp }) => html`<tr>
+    html`${leaders(data.tl).reverse().map(({ day, id, pp, about }) => html`<tr>
         <td><a href="/history?date=${dateOf(day)}" data-day="${day}">${dateText(ctx, day)}</a></td>
         <td class="cell-player"><div class="rh-name">${person(ctx, data, id, nameNow(data, id))}</div></td>
-        <td class="num">${fmt.num(pp)}</td>
+        <td class="num">${ppFigure(ctx, pp, about)}</td>
       </tr>`)}`);
 }
 
@@ -253,7 +258,7 @@ function stayTable(ctx: Ctx, data: Data): Safe {
         <td class="cell-player"><div class="rh-name">${person(ctx, data, id, nameNow(data, id))}</div></td>
         <td class="num">${fmt.num(stay.days)}</td>
         <td class="num">${fmt.num(stay.daysFirst)}</td>
-        <td class="num col-opt">${stay.top ? fmt.num(stay.top) : '—'}</td>
+        <td class="num col-opt">${stay.top ? ppFigure(ctx, stay.top, stay.topAbout) : '—'}</td>
       </tr>`)}`)}
       ${all.length > STAYS_SHOWN ? html`<p class="mt-3"><button class="btn btn-small" type="button" id="rh-all">${t('Show all {n} players', { n: all.length })}</button></p>` : ''}`;
 }
@@ -263,20 +268,21 @@ const source = (href: string, name: string) => html`<a href="${href}" target="_b
 /**
  * Where the numbers come from and how far off they can be: the file's own notes (`notes`), in the site's words.
  * tools/import-history.mjs says when those changed, and this needs another look. What's said of a player's dated plays
- * and of the years before July 2014 is only there with a file that has them (sources 11 and 12).
+ * and of the years before March 2014 is only there with a file that has them (sources 11 and 12).
  */
 function sources(ctx: Ctx, tl: Timeline): Safe {
   const { t, th } = ctx;
   const has = (number: number) => tl.history.approx.includes(number);
   const part = (title: string, ...text: Value[]) => html`<section class="card"><h3>${title}</h3>${text.map(p => html`<p class="small muted">${p}</p>`)}</section>`;
   return html`<div class="grid grid-2">
-      ${part(t('Readings'), th('Daily readings are from {osudaily}, which only follows players who signed up there. Rankings and profiles saved by the {wayback} and {crawl} fill in the rest, and {osutrack} has a few more. The last day is osu!’s own ranking.', {
+      ${part(t('Readings'), th('Daily readings are from {osudaily}, which only follows players who signed up there. Rankings and profiles saved by the {wayback} and {crawl} fill in the rest, with a few more from {osutrack}, a tournament’s sheet, players’ own videos and the osu! forum. The #1 of 5 February 2015 is from what that player wrote on their own profile. The last day is osu!’s own ranking.', {
         osudaily: source('https://osudaily.net/', 'osudaily'), wayback: source('https://web.archive.org/', 'Wayback Machine'),
         crawl: source('https://commoncrawl.org/', 'Common Crawl'), osutrack: source('https://ameobea.me/osutrack/', 'osu!track'),
       }))}
-      ${part(t('Estimates'), ...(has(11) ? [t('Between 2014 and 2020, the dated plays this site keeps show how a player’s pp grew: each play counts for what it was worth that day, and the total is matched to the readings before and after. Where the result could be more than 6% off, only a range is shown.')] : []),
-        t('A saved profile’s world ranks give the pp of those days (typically 0.3% off), and the dates of a player’s top scores show when it grew (0.1%): nine in ten are within 2%. Failing both, it’s taken to have grown steadily from one reading to the next: typically under 1% off, nine in ten within 5%. Where newer scores replaced the old ones, only a range is known.'))}
-      ${has(12) ? part(t('Before July 2014'), t('osu! never published the pp formula it used until 8 July 2014. Only the first two places of June 2012 and the ranking of 19 June 2013 are real. The rest is a rough estimate from the same plays, always as a range.')) : ''}
+      ${part(t('Estimates'), ...(has(11) ? [t('From March 2014 to early 2021, the dated plays this site keeps show how a player’s pp grew: each play counts for what it was worth that day, and the total is matched to the readings before and after. It’s typically 0.1% off between two readings, 1.3% for someone without any, and 2% in 2014. Where it could be more than 6% off, only a range is shown.')] : []),
+        t('World ranks give the pp of more days. A saved profile has its player’s world rank on each of the 90 days before, and 41 lists that other players kept between 2017 and 2022 have the world’s first 1,000 to 5,000 players in their exact order, without pp: that comes from the players just above and below whose pp is known. It’s typically 0.3% off, nine in ten within 2%.'),
+        t('Otherwise, the dates of a player’s top scores show when their pp grew (typically 0.1% off, nine in ten within 2%), or only a range where newer scores replaced the old ones. Failing that too, it’s taken to have grown steadily from one reading to the next: typically under 1% off, nine in ten within 5%.'))}
+      ${has(12) ? part(t('Before March 2014'), t('osu! never published the pp formula it used until 3 March 2014. Little more was saved from before then than the first two places of June 2012 and the ranking of 19 June 2013; the rest is a rough estimate from the same plays, as a range. In a test on that ranking it was typically 4% off, nine in ten within 15%, and it named seven of the real ten.')) : ''}
       ${part(t('Comparing years'), t('osu! has changed how it counts pp several times, so pp from different years doesn’t compare. A drop everyone has on the same day is a recalculation, not lost skill.'))}
       ${part(t('Names and gaps'), t('Names are the ones on the latest page saved before each day. In autumn 2014 osu! left out anyone who hadn’t played for three months, so they’re missing here too.'))}
     </div>`;
@@ -304,7 +310,7 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
         <div>
           ${dataTable(t('Ranking on the chosen day'), html`${col('#', 'rh-rank')}${col(t('Player'))}${col('pp', 'num rh-pp')}${col(t('How it’s known'), 'col-opt rh-how')}`,
             rankingRows(ctx, data, state), 'rh-table')}
-          <p class="small muted rh-note">${t('Confirmed: read that day or in the two weeks before. Estimated: worked out, with another day’s pp, an approximate one (≈) or a range.')}</p>
+          <p class="small muted rh-note">${t('Confirmed: the position was read that day or in the two weeks before. Estimated: it was worked out. ≈ marks an approximate pp.')}</p>
         </div>
         <div>
           <div class="field"><label for="rh-player">${t('Follow a player')}</label><select class="select" id="rh-player" name="player">${playerOptions(ctx, data, state.player)}</select></div>
@@ -321,12 +327,12 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
       <div class="section grid grid-2 rh-tables">
         <section>
           <h2>${t('Who was #1')}</h2>
-          <p class="small muted">${t('From confirmed readings, so a change may have come a little before its date.')}</p>
+          <p class="small muted">${t('From confirmed readings, so a change may have come earlier than its date, by months in the years with few readings.')}</p>
           ${leaderTable(ctx, data)}
         </section>
         <section>
           <h2>${t('Days in the top 10')}</h2>
-          <p class="small muted">${t('Confirmed days only. Daily readings start in 2018, so earlier players were in it for longer than this.')}</p>
+          <p class="small muted">${t('Confirmed days only. Daily readings start in August 2017, so earlier players were in it for longer than this.')}</p>
           ${stayTable(ctx, data)}
         </section>
       </div>
