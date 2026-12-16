@@ -1,5 +1,6 @@
 // /admin?tab=top10 in the browser: an action's reason box, the action itself (then the queue again from the server),
-// the write-ups' filter, and finalize: the dry run first, and only then the real run, after a confirmation.
+// the write-ups' filter, paying the submitted ballots, and finalize: the dry run first, and only then the real run, after
+// a confirmation.
 
 import type { Ctx } from '../kernel/ctx.ts';
 import { html } from '../kernel/html.ts';
@@ -44,9 +45,18 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data): void {
       return;
     }
     if (el.hasAttribute('data-cancel')) { el.closest('[data-reason-slot]')!.innerHTML = ''; return; }
+    if (el.hasAttribute('data-pay')) {
+      if (!confirm(t('Send the bot what every submitted ballot is still owed?'))) return;
+      el.disabled = true;
+      const res = await top10Api('/api/top10/admin/pay', { method: 'POST', body: { year: d.queue!.year } });
+      el.disabled = false;
+      if (!res.ok) { toast(problemText(t, res)); return; }
+      toast(t('{queued} of {ballots} submitted ballots sent to the bot to pay.', { queued: fmt.num(Number(res.body?.queued ?? 0)), ballots: fmt.num(Number(res.body?.ballots ?? 0)) }));
+      return;
+    }
     if (el.hasAttribute('data-dry') || el.hasAttribute('data-final')) {
       const dryRun = el.hasAttribute('data-dry');
-      if (!dryRun && !confirm(t('Finalize the results and queue the payouts? This happens once and can’t be undone.'))) return;
+      if (!dryRun && !confirm(t('Finalize the results and queue the thanks and what ballots are still owed? This happens once and can’t be undone.'))) return;
       el.disabled = true;
       const res = await top10Api('/api/top10/admin/finalize', { method: 'POST', body: { year: d.queue!.year, dryRun } });
       el.disabled = false;
@@ -58,7 +68,7 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data): void {
         : problemText(t, res);
       if (!res.ok) { box.innerHTML = String(html`<p class="notice">${why}</p>`); return; }
       box.innerHTML = String(finalizePreview(ctx, d.core, { dryRun, year: d.queue!.year, ...res.body }, d.rates));
-      if (dryRun) { previewed = true; root.querySelector<HTMLButtonElement>('[data-final]')!.disabled = false; } else { toast(t('Finalized. The payouts are queued for the bot.')); reload(); }
+      if (dryRun) { previewed = true; root.querySelector<HTMLButtonElement>('[data-final]')!.disabled = false; } else { toast(t('Finalized. The thanks, and what ballots were still owed, are queued for the bot.')); reload(); }
     }
   });
 

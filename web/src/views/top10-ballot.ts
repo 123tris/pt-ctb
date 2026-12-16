@@ -15,7 +15,7 @@ import { signInButton } from '../ui/bananas.ts';
 import { chipGroup } from '../ui/page.ts';
 import {
   ballotProblems, flagList, flagsOf, lisbon, modWarning, phaseName, publicNote, rules, scoreCard, spotsOf, toSec, top10Tabs, troubleNote,
-  wordMeter, wordsOf, fullWords, writeupRate, MAX_BODY, MAX_EXTRAS, MAX_NOTE, MAX_PICKS, MIN_PICKS,
+  wordMeter, wordsOf, fullWords, writeupRate, whenPaid, MAX_BODY, MAX_EXTRAS, MAX_NOTE, MAX_PICKS, MIN_PICKS,
   KINDS, kindName, type BallotStatus, type Rates, type Card, type Kind, type LogLine, type OwnBallot, type Phase, type Row, type Season, type Trouble,
 } from '../ui/top10.ts';
 import { candidateCard, type Candidate } from '../ui/top10-players.ts';
@@ -317,7 +317,7 @@ export function writerSection(ctx: Ctx, d: Data, e: Editor, access: Access, { pr
       ${i < order.length - 1 ? html`<button class="btn btn-primary" type="button" data-next>${(w.body ?? '').trim() ? t('Next player') : t('Skip')} →</button>`
         : html`<button class="btn btn-primary" type="button" data-finish>${t('Done')}</button>`}
     </div>
-    <p class="small faint">${t('Bananas: {rate} for each player on your list, after mods review them once voting closes.', { rate: writeupRate(ctx, d.rates) })}</p>
+    <p class="small faint">${t('Bananas: {rate} for each player on your list.', { rate: writeupRate(ctx, d.rates) })} ${whenPaid(ctx)}</p>
   </section>`;
 }
 

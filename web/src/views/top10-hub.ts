@@ -11,7 +11,7 @@ import { signInButton } from '../ui/bananas.ts';
 import * as resultsView from './top10-results.ts';
 import {
   KINDS, PAST_EDITIONS, ballotPays, countdown, kindName, lisbon, myBallotOf, phaseName, publicNote, rules, toSec, top10Tabs,
-  troubleNote, turnoutOf, type Hub, type Kind, type Phase, type RatesByKind, type Season, type Showcase, type Trouble,
+  troubleNote, turnoutOf, whenPaid, type Hub, type Kind, type Phase, type RatesByKind, type Season, type Showcase, type Trouble,
 } from '../ui/top10.ts';
 import { caseLink } from './top10-plays.ts';
 
@@ -160,9 +160,9 @@ function bananasNote(ctx: Ctx, d: Data): Safe {
   const { t } = ctx;
   const { year, alltime } = d.rates;
   const same = (Object.keys(year) as (keyof typeof year)[]).every(k => year[k] === alltime[k]);
-  if (same) return html`<p>${t('Bananas: {pays}. Paid after the mods’ review, once voting closes.', { pays: ballotPays(ctx, year) })}
+  if (same) return html`<p>${t('Bananas: {pays}.', { pays: ballotPays(ctx, year) })} ${whenPaid(ctx)}
     ${t('Each ballot pays on its own, so doing both pays twice.')}</p>`;
   return html`<p>🍌 <b>${kindName(ctx, 'year', d.season.year)}</b>: ${ballotPays(ctx, year)}.</p>
     <p>🍌 <b>${kindName(ctx, 'alltime', d.season.year)}</b>: ${ballotPays(ctx, alltime)}.</p>
-    <p>${t('Each ballot pays on its own, so doing both pays twice.')} ${t('Paid after the mods’ review, once voting closes.')}</p>`;
+    <p>${t('Each ballot pays on its own, so doing both pays twice.')} ${whenPaid(ctx)}</p>`;
 }
