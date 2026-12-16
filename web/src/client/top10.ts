@@ -9,7 +9,8 @@
 import { prefs, myId } from './ui.ts';
 import { text } from './i18n.ts';
 import { session, type Answer } from './bananas.ts';
-import { REPLAY_UPLOAD } from '../ui/top10.ts';
+import { store } from './boot.ts';
+import { REPLAY_UPLOAD, ratesOf, type RatesByKind } from '../ui/top10.ts';
 
 export type { Answer };
 
@@ -147,3 +148,10 @@ export function problemText(t: (s: string, v?: Record<string, unknown>) => strin
   if (Object.hasOwn(codes, code)) return t(codes[code]);
   return res.status === 403 ? t('You can’t do that.') : t('That didn’t go through. Try again in a moment.');
 }
+
+/**
+ * What each ballot pays, from the bot's settings in admin.json (ui/top10.ts ratesOf), so the pages say what the bot
+ * pays after an admin changes it; the bot's defaults while the data has no admin.json or it can't be read.
+ */
+export const top10Rates = (): Promise<RatesByKind> =>
+  store.hasJson('admin.json').then(has => (has ? store.json<{ settings?: { key?: unknown; value?: unknown }[] }>('admin.json') : null)).catch(() => null).then(ratesOf);

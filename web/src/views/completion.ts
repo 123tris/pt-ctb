@@ -1,8 +1,10 @@
 // Completion, a tab of Challenges (/challenges/completion), as assets/js/pages/challenges.js draws it: how many ranked
-// osu!catch-specific maps Portugal has cleared, each year ranked's share under it, the newest first clears, who alone
-// has cleared some, and the rest as a to-do list, sorted, filtered by stars and by the year ranked, and drawn 50 to a
-// page (?sort=, ?year=, ?stars=, ?page=). From completion.json (tools/lib/completion.mjs), with players from the core
-// pack. completion.mount.ts handles the year strip and the list's choices.
+// osu!catch-specific maps Portugal has cleared, each year ranked's share under it, then the rest as a to-do list, sorted,
+// filtered by stars and by the year ranked, and drawn 50 to a page (?sort=, ?year=, ?stars=, ?page=), with the newest
+// first clears and who alone has cleared some beside it (under it on a narrow screen). The list comes first because it's
+// what the page is used for: its regulars work through it, and on a phone it used to start six screens down. Its
+// choices stay in reach (pinned under the top bar) while it scrolls. From completion.json (tools/lib/completion.mjs), with
+// players from the core pack. completion.mount.ts handles the year strip and the list's choices.
 //
 // Rows of `left`: [mapId, setId, version, stars, rankedDay, osu! plays, length]; `sets`: { setId: [artist, title] }.
 // Length (drain seconds) is newer than the rest: data from before it has none, and then the length sorts hide.
@@ -223,38 +225,42 @@ export function render(ctx: Ctx, goal: Completion | null, players: Players, stat
       ${conv?.total ? html`<p class="goal-aside">${t('Converts, the long road: {cleared} of {total} ranked osu!standard maps ({pct}%).', { cleared: fmt.num(conv.cleared), total: fmt.num(conv.total), pct: fmt.num(percent(conv.cleared, conv.total), 1) })}</p>` : ''}
     </section>
 
-    ${goal.recent.length || goal.sole.length ? html`<section class="section grid grid-2">
-      <div>
+    <div class="goal-columns">
+    <section class="section goal-left">
+      <div class="section-head" id="left-head"><h2>${t('Not cleared yet')}</h2><span class="muted small">${t('Ranked maps no Portuguese player has passed.')}</span></div>
+      ${goal.left.length ? html`
+        <div class="left-tools">
+          <div class="toolbar">
+            <select class="select" id="left-sort" aria-label="${t('Sort')}">${sortsFor(ctx, goal).map(([k, [label]]) => html`<option value="${k}" ${k === state.sort ? raw('selected') : ''}>${label}</option>`)}</select>
+            ${byYear.size ? html`<select class="select" id="left-year" aria-label="${t('Year ranked')}">
+              <option value="">${t('Every year')}</option>
+              ${[...byYear].sort((a, b) => a[0] - b[0]).map(([y, n]) => html`<option value="${y}" ${y === state.year ? raw('selected') : ''}>${t('Ranked in {year} ({n} left)', { year: y, n: fmt.num(n) })}</option>`)}
+            </select>` : ''}
+          </div>
+          ${starSlider(ctx, state.stars)}
+          <p class="result-count" id="left-count">${countText(ctx, goal, items)}</p>
+        </div>
+        <div id="left-list">${paged(ctx, items, slice => leftRows(ctx, goal, slice), { size: PAGE, page: state.page, empty: () => noneLeft(ctx, state.stars, state.year) })}</div>` : empty(t('Every ranked osu!catch map is cleared. Converts next?'))}
+    </section>
+
+    ${goal.recent.length || goal.sole.length ? html`<aside class="goal-side">
+      <section class="section">
         <div class="section-head"><h2>${t('Recently cleared')}</h2></div>
         <p class="muted small">${t('The newest first clears: the earliest pass on record for each map.')}</p>
         ${goal.recent.length ? html`<div class="rows">${goal.recent.map(([id, uid, at]) => html`<div class="row">
           ${mapLink(ctx, id, goal.maps[id])}
           <div class="row-meta">${playerLinkId(ctx, players, uid, 'avatar-sm')} <span class="faint">${fmt.ago(at)}</span></div>
         </div>`)}</div>` : empty(t('No dated clears yet.'))}
-      </div>
-      <div>
+      </section>
+      <section class="section">
         <div class="section-head"><h2>${t('Only they have cleared')}</h2></div>
         <p class="muted small">${t('Ranked maps no other Portuguese player has passed.')}</p>
         ${goal.sole.length ? html`<div class="rows">${goal.sole.map(([uid, n], i) => html`<div class="row">
           <span class="goal-who"><span class="faint">${i + 1}</span> ${playerLinkId(ctx, players, uid, 'avatar-sm')}</span>
           <span class="row-meta">${fmt.plural(n, 'map')}</span>
         </div>`)}</div>` : empty(t('Every cleared map has at least two players on it.'))}
-      </div>
-    </section>` : ''}
-
-    <section class="section">
-      <div class="section-head" id="left-head"><h2>${t('Not cleared yet')}</h2><span class="muted small">${t('Ranked maps no Portuguese player has passed.')}</span></div>
-      ${goal.left.length ? html`
-        <div class="toolbar">
-          <select class="select" id="left-sort" aria-label="${t('Sort')}">${sortsFor(ctx, goal).map(([k, [label]]) => html`<option value="${k}" ${k === state.sort ? raw('selected') : ''}>${label}</option>`)}</select>
-          ${byYear.size ? html`<select class="select" id="left-year" aria-label="${t('Year ranked')}">
-            <option value="">${t('Every year')}</option>
-            ${[...byYear].sort((a, b) => a[0] - b[0]).map(([y, n]) => html`<option value="${y}" ${y === state.year ? raw('selected') : ''}>${t('Ranked in {year} ({n} left)', { year: y, n: fmt.num(n) })}</option>`)}
-          </select>` : ''}
-        </div>
-        ${starSlider(ctx, state.stars)}
-        <p class="result-count" id="left-count">${countText(ctx, goal, items)}</p>
-        <div id="left-list">${paged(ctx, items, slice => leftRows(ctx, goal, slice), { size: PAGE, page: state.page, empty: () => noneLeft(ctx, state.stars, state.year) })}</div>` : empty(t('Every ranked osu!catch map is cleared. Converts next?'))}
-    </section>
+      </section>
+    </aside>` : ''}
+    </div>
   `;
 }

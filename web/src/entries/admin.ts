@@ -35,9 +35,12 @@ const bot = page<Data>({
   mount: (root, ctx, data) => mount(root, ctx, data),
 });
 
-// ?tab=top10: the Top 10 tab (views/top10-admin.page.ts), loaded only when it's opened.
+// ?tab=top10: the Top 10 tab (views/top10-admin.page.ts), and ?tab=status the status tab (views/admin-status.page.ts),
+// each loaded only when it's opened.
 const admin: RouterPage = (root, args) => (args.query.tab === 'top10'
   ? import('../views/top10-admin.page.ts').then(m => m.default(root, args))
-  : bot(root, args));
+  : args.query.tab === 'status'
+    ? import('../views/admin-status.page.ts').then(m => m.default(root, args))
+    : bot(root, args));
 
 export default admin;

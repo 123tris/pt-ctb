@@ -11,6 +11,8 @@ import { html } from './kernel/html.ts';
 import type { Ctx } from './kernel/ctx.ts';
 import { PAGE_MODULES, match, moved as unmoved, pageKey, pageObject, pageOf, type Found, type Query } from './pages.ts';
 import { placeOf } from './places.ts';
+import { botClock, clockLine } from './client/clock.ts';
+import { followAccountLinks } from './client/account.ts';
 import { drawn, oldPage, type RouterPage } from './client/page.ts';
 import {
   CONFIG, lang, htmlLang, setLang, store, clientCtx, go, setTitle, enhanceTables, openSearch, startTips, checkOldUi,
@@ -288,8 +290,10 @@ function wireLinks(): void {
   });
 }
 
-/** The footer: the Discord invite, and when the data was last updated, with the source's address. */
-function footer({ t, fmt }: Ctx): void {
+/** The footer: the Discord invite, when the data was last updated, with the source's address, and the bot's clock. */
+function footer(ctx: Ctx): void {
+  const { t, fmt } = ctx;
+  botClock().then(clock => { document.getElementById('bot-clock')!.textContent = clockLine(ctx, clock); }).catch(() => {});
   if (CONFIG.discordInvite) {
     document.getElementById('footer-links')?.insertAdjacentHTML('afterbegin',
       String(html`<a class="btn btn-small" href="${CONFIG.discordInvite}" target="_blank" rel="noopener">${t('Join the Discord')}</a>`));
@@ -331,6 +335,8 @@ clientCtx().then(c => {
   startFun(ctx);
   initSearch(ctx);
   initYou(ctx, signedIn);
+  // Signed in, this browser's map links follow the account's, once a visit (client/account.ts).
+  followAccountLinks().catch(() => {});
   initConsent(ctx);
   footer(ctx);
 });

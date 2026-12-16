@@ -3,6 +3,9 @@
 // the plays from before the map was ranked as a second view when there are any. The map and its board come from its
 // bucket (maps/<id % 128>.json), the players from the core pack, the rest from the JSON the old page reads.
 //
+// A bot link (/b/<id>, maplinks/maplinks.js) says why it was posted: the page opens with a line saying where the visitor
+// came from, that play's row marked, and, on a phone, the leaderboard before the map's details when it was for a play.
+//
 // render() is pure. The browser half (the leaderboard's two views, the difficulty list's scroll) is map.mount.ts.
 
 import { html, type Safe } from '../kernel/html.ts';
@@ -10,7 +13,7 @@ import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { S, M, CAT, STATUS, DAN_MAPS } from '../kernel/model.ts';
 import { funChips } from '../ui/page.ts';
-import { playerLinkId, ppText, type Players } from '../ui/players.ts';
+import { playerLinkId, playerName, ppText, rowOf, type Players } from '../ui/players.ts';
 import { mapText, bannerArt, starsBadge, starColor, osuMap, osuGame, previewButton, type MapMeta } from '../ui/maps.ts';
 import { scoreStats, scoreWhen, posBadge, catChip, type Cat, type Play } from '../ui/scores.ts';
 import { danName } from '../ui/events.ts';
@@ -69,7 +72,15 @@ export interface Data {
   site: SiteBrief;
   /** Came from one of the bot's map links before choosing where those open: the page offers the choice. */
   offerLinks?: boolean;
+  /**
+   * Why the bot posted the link this visitor followed (maplinks/maplinks.js reasonOf()): the reason, and whose play it
+   * was. Null for a visit that didn't come from one of the bot's links.
+   */
+  came?: { from: string; p: number | null } | null;
 }
+
+/** The bot's reasons that are about a play: their pages open with the leaderboard first on a phone. */
+const PLAY_REASONS = new Set(['card', 'overtake', 'board', 'duel']);
 
 /** The page's title: the map's artist and title. */
 export const title = (ctx: Ctx, data: Data): string => mapText(ctx, data.id, data.meta).title;
@@ -111,9 +122,9 @@ function diffSwitcher(ctx: Ctx, id: number, diffs: readonly Diff[]): Safe {
  * Leaderboard rows, the visitor's marked. `pre`: plays from before the map was ranked, which count toward nothing, so a
  * plain position and a dash for pp (a "0pp" would read as a play worth nothing rather than one that isn't counted).
  */
-function boardRows(ctx: Ctx, entries: readonly Play[], players: Players, pre = false): Safe[] {
+function boardRows(ctx: Ctx, entries: readonly Play[], players: Players, pre = false, marked: number | null = null): Safe[] {
   const { t, fmt } = ctx;
-  return entries.map(([uid, ...s], i) => html`<tr class="${uid === ctx.me ? 'me' : ''}">
+  return entries.map(([uid, ...s], i) => html`<tr class="${[uid === ctx.me ? 'me' : '', uid === marked ? 'target' : ''].filter(Boolean).join(' ')}"${uid === marked ? html` id="came-row"` : ''}>
     <td class="rank">${pre ? i + 1 : posBadge(ctx, i + 1)}</td>
     <td class="cell-player">${playerLinkId(ctx, players, uid)}<span class="cell-sub"><span class="score-line">${scoreStats(ctx, s)}</span> ${fmt.num(s[S.SCORE])} · <time datetime="${new Date(s[S.TIME] * 1000).toISOString()}">${fmt.date(s[S.TIME])}</time></span></td>
     <td class="num col-opt">${fmt.num(s[S.SCORE])}</td>
@@ -139,16 +150,40 @@ function bountyLines(ctx: Ctx, wanted: readonly OpenBounty[], players: Players):
  * page, or send them straight to osu!. Either link keeps the choice in this browser, then opens this map by it.
  * Settings switches it after.
  */
-function linksOffer(ctx: Ctx, id: number): Safe {
+function linksOffer(ctx: Ctx, id: number, came: Data['came']): Safe {
   const { t, th } = ctx;
+  // Keeping them here comes back to this page, so the bot's reason goes along (maplinks/maplinks.js chooseLinks()).
+  const reason = came ? `&from=${came.from}${came.p ? `&p=${came.p}` : ''}` : '';
   return html`<div class="links-offer">
     <p class="m-0">${t('The bot’s map links bring you to the map’s page here. Would you rather they opened on osu!?')}</p>
     <div class="btn-row">
-      <a class="btn btn-small" href="/maplinks/osu?map=${id}">${t('Open them on osu!')}</a>
-      <a class="btn btn-small" href="/maplinks/ptcatch?map=${id}">${t('Keep them here')}</a>
+      <a class="btn btn-small" href="/maplinks/osu?map=${id}" data-links="osu">${t('Open them on osu!')}</a>
+      <a class="btn btn-small" href="/maplinks/ptcatch?map=${id}${reason}" data-links="ptcatch">${t('Keep them here')}</a>
     </div>
     <p class="m-0 small faint">${th('Saved in this browser. You can change it any time in {settings}.', { settings: html`<a href="/settings">${t('Settings')}</a>` })}</p>
   </div>`;
+}
+
+/**
+ * Where a visitor following one of the bot's links came from, in a line under the banner, and, for a play, whose it is and
+ * where it stands: "From an overtake in Discord. Rui is #2 here: their row is marked." A player the site doesn't list
+ * (the bot's cards show anyone's plays) isn't named.
+ */
+function cameLine(ctx: Ctx, came: NonNullable<Data['came']>, board: readonly Play[], players: Players): Safe {
+  const { t, th, fmt } = ctx;
+  const lead: Record<string, string> = {
+    card: t('From a score card in Discord.'), overtake: t('From an overtake in Discord.'), board: t('From a leaderboard post in Discord.'),
+    bounty: t('From a bounty in Discord.'), hill: t('From King of the hill in Discord.'), week: t('From the week’s recap in Discord.'),
+    duel: t('From a duel in Discord.'), preview: t('From a song preview in Discord.'),
+  };
+  const at = came.p ? board.findIndex(e => e[0] === came.p) : -1;
+  const listed = came.p && players ? rowOf(players, came.p) >= 0 : false;
+  const who = !came.p || !listed ? ''
+    : at >= 0 ? th('{name} is #{rank} here: {marked}.', {
+      name: playerName(players, came.p), rank: fmt.num(at + 1), marked: html`<a href="#came-row">${t('their row is marked')}</a>`,
+    })
+      : t('{name} isn’t on this board yet.', { name: playerName(players, came.p) });
+  return html`<p class="came-from">${lead[came.from] ?? ''} ${who}</p>`;
 }
 
 export function render(ctx: Ctx, data: Data): Safe {
@@ -171,6 +206,10 @@ export function render(ctx: Ctx, data: Data): Safe {
   // Open bounties on this map: a Wanted chip, and each one's dare and prizes under the title.
   const wanted = (data.bounties?.open ?? []).filter(r => r[0] === id);
   const chips = challengeChips(ctx, id, runningNow({ meta: data.site, bounties: data.bounties }, ctx.now()));
+  const came = data.came ?? null;
+  const marked = came?.p ?? null;
+  // You haven't passed it: getting into the game is the page's one primary action (DESIGN.md §9, Buttons).
+  const unpassed = ctx.me !== null && ![...board, ...pre].some(e => e[0] === ctx.me);
 
   return html`
     <section class="banner">
@@ -192,8 +231,11 @@ export function render(ctx: Ctx, data: Data): Safe {
       </div>
     </section>
 
-    ${data.offerLinks ? linksOffer(ctx, id) : ''}
+    ${came ? cameLine(ctx, came, board, players) : ''}
+    ${data.offerLinks ? linksOffer(ctx, id, came) : ''}
 
+    <div class="map-flow${came && PLAY_REASONS.has(came.from) ? ' play-first' : ''}">
+    <div class="map-facts">
     ${lore ? html`<div class="lore-card">
       <span class="eyebrow">${lore.title}</span>
       <p>${lore.text(board.length, board.reduce((max, e) => Math.max(max, e[S.PP + 1]), 0))}</p>
@@ -212,8 +254,10 @@ export function render(ctx: Ctx, data: Data): Safe {
 
     <div class="mt-4 btn-row">
       ${previewButton(ctx, meta?.[M.SET])}
-      <a class="btn btn-small" href="${osuGame(id)}" title="${t('Opens this difficulty in the osu! game (on stable, downloading it through osu!direct needs supporter)')}">${t('Open in osu!')}</a>
+      <a class="btn btn-small${unpassed ? ' btn-primary' : ''}" href="${osuGame(id)}" title="${t('Opens this difficulty in the osu! game (on stable, downloading it through osu!direct needs supporter)')}">${t('Open in osu!')}</a>
       ${meta?.[M.MAX_COMBO] ? html`<a class="btn btn-small" href="/calculator?map=${id}">${t('Calculate pp')}</a>` : ''}
+    </div>
+    ${came && !data.offerLinks ? html`<p class="m-0 mt-2 small faint">${t('Bot links open here.')} <a href="/settings#map-links">${t('Change')}</a></p>` : ''}
     </div>
 
     <section class="section map-board">
@@ -227,10 +271,11 @@ export function render(ctx: Ctx, data: Data): Safe {
         <button class="chip" type="button" data-board="pre" aria-pressed="false">${t('Before ranking')} <span class="faint">${fmt.num(pre.length)}</span></button>
       </div>` : ''}
       <div data-view="now">
-        ${board.length ? boardTable(ctx, boardRows(ctx, board, players))
+        ${board.length ? boardTable(ctx, boardRows(ctx, board, players, false, marked))
           : html`<div class="empty">${pre.length ? t('No Portuguese player has a score on the ranked version of this map yet. Why not be the first?') : t('No Portuguese player has a score on this map yet. Why not be the first?')}</div>`}
       </div>
       ${pre.length ? html`<div data-view="pre" hidden>${boardTable(ctx, boardRows(ctx, pre, players, true))}</div>` : ''}
     </section>
+    </div>
   `;
 }

@@ -23,6 +23,10 @@
 //   curl -H "Authorization: Bearer local" localhost:8080/api/economy/inbox
 //   curl -H "Authorization: Bearer local" -d '{"cursor":"<cursor>","results":[{"requestId":"<id>","status":"accepted"}]}' localhost:8080/api/economy/ack
 // And players' regions (/api/regions, regions/api.js): sign in as a player and pick one on Settings.
+// --economy also answers the admin panel's status tab (/admin?tab=status: GET /api/admin/status, status/api.js), with the
+// usage database too when --usage is on. Cloudflare's own figures need CF_ACCOUNT_ID and CF_API_TOKEN in the shell (a
+// real token: a way to try one before it goes on the Pages project), or --cf-sample for made-up ones
+// (tools/lib/cloudflare-sample.mjs).
 //
 // Review aids, for requests to localhost only (tools/local-review.js, never deployed): a "Design: after / before"
 // button sits in the corner. "Before" sets a cookie, and then the site is served as it was where this branch last took
@@ -58,10 +62,16 @@ const economy = process.argv.includes('--economy') ? await economyFunctions() : 
  * which player to be instead of asking osu! (localhost only; it makes a real session token with the local secret).
  */
 async function economyFunctions() {
-  const [{ sqliteD1 }, api, { makeSession }, { makeProof }, { recordSignin }, top10, challenges, regions, tournaments] = await Promise.all([
+  const [{ sqliteD1 }, api, { makeSession }, { makeProof }, { recordSignin }, top10, challenges, regions, tournaments, status, { cloudflareSample }] = await Promise.all([
     import('./lib/d1-sqlite.mjs'), import('../economy/api.js'), import('../signin/session.js'), import('../signin/proof.js'), import('../economy/store.js'),
     import('../top10/api.js'), import('../challenges/api.js'), import('../regions/api.js'), import('../tournaments/api.js'),
+    import('../status/api.js'), import('./lib/cloudflare-sample.mjs'),
   ]);
+  // The status tab's Cloudflare figures: made up (--cf-sample), the shell's real token, or none.
+  const sample = process.argv.includes('--cf-sample');
+  const cloudflare = sample ? { CF_ACCOUNT_ID: 'sample', CF_API_TOKEN: 'sample' }
+    : process.env.CF_ACCOUNT_ID && process.env.CF_API_TOKEN ? { CF_ACCOUNT_ID: process.env.CF_ACCOUNT_ID, CF_API_TOKEN: process.env.CF_API_TOKEN } : {};
+  const fetcher = sample ? cloudflareSample() : fetch;
   const file = path.join(os.tmpdir(), 'ptctb-economy-local.sqlite');
   console.log(`Bananas Functions over ${file}: DAILY_SEED, ECONOMY_INBOX_KEY and the session secret are all "local".`);
   const env = {
@@ -75,6 +85,7 @@ async function economyFunctions() {
     'GET /api/daily': api.daily, 'POST /api/daily/guess': api.dailyGuess, 'GET /api/daily/cover': api.dailyCover,
     'POST /api/wallet/request': api.walletRequest, 'GET /api/wallet/requests': api.walletRequests,
     'GET /api/economy/inbox': api.economyInbox, 'POST /api/economy/ack': api.economyAck,
+    'GET /api/clock': api.botClock, 'GET /api/settings': api.settingsGet, 'POST /api/settings': api.settingsPost,
     'POST /api/admin/request': api.adminRequest, 'GET /api/admin/requests': api.adminRequests,
     'GET /api/top10': top10.hub, 'GET /api/top10/ballots': top10.ballots,
     'GET /api/top10/ballot': top10.myBallot, 'PUT /api/top10/ballot': top10.saveBallot,
@@ -86,6 +97,7 @@ async function economyFunctions() {
     'GET /api/regions': regions.list, 'PUT /api/regions/mine': regions.setMine,
     'GET /api/tournaments': tournaments.list, 'POST /api/tournaments': tournaments.create, 'POST /api/tournaments/lookup': tournaments.lookup,
     'GET /api/tournaments/due': tournaments.due, 'POST /api/tournaments/result': tournaments.result, 'POST /api/tournaments/live': tournaments.live,
+    'GET /api/admin/status': (request, e) => status.adminStatus(request, { ...e, ...(usage && { USAGE: usage.env.USAGE, STATS_PASSWORD: usage.env.STATS_PASSWORD }), ...cloudflare }, undefined, { fetcher }),
   };
   /** POST /api/tournaments/:id/<name> → the function in tournaments/api.js that answers it. */
   const TOURNAMENT_CALLS = {

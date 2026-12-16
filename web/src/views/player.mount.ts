@@ -4,6 +4,7 @@
 
 import { html } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
+import { botClock, upcoming } from '../client/clock.ts';
 import { store } from '../client/boot.ts';
 import { paginate, setPressed } from '../client/dom.ts';
 import type { PageArgs } from '../client/page.ts';
@@ -277,7 +278,9 @@ function wireBananas(root: HTMLElement, ctx: Ctx, data: Data, state: State, isCu
     if (!isCurrent() || !list) return;
     requests = list;
     shield?.update(list);
-    if (box) box.innerHTML = list.length ? String(html`<h3 class="small-h">${t('Your requests')}</h3>${requestList(ctx, list, index, { maps: data.bounties?.maps })}`) : '';
+    const next = upcoming(await botClock());
+    if (!isCurrent()) return;
+    if (box) box.innerHTML = list.length ? String(html`<h3 class="small-h">${t('Your requests')}</h3>${requestList(ctx, list, index, { maps: data.bounties?.maps, next })}`) : '';
     if (tipBox?.querySelector('.tip-note')) tipNote();
   };
   if (me) { draw(); window.addEventListener('ptctb:requests', draw); }

@@ -290,7 +290,7 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
       if (e.server[id]) e.server[id].flags = [];
       const others = Object.entries(e.writeups).filter(([k]) => k !== id).map(([, x]) => x.body);
       const kind = writeOrder(e)[e.writing]?.kind ?? 'list';
-      $('[data-meter]')!.innerHTML = String(wordMeter(ctx, wordsOf(w.body).length, flagsOf(w.body, others), { pays: kind === 'list' }));
+      $('[data-meter]')!.innerHTML = String(wordMeter(ctx, wordsOf(w.body).length, flagsOf(w.body, others), { pays: kind === 'list', rates: d.rates }));
       const next = $('[data-next]');
       if (next) next.textContent = `${w.body.trim() ? t('Next player') : t('Skip')} →`;
       changed();
@@ -359,6 +359,7 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
     e.fresh = true;
     toWrite(0);
     announce(kind === 'alltime' ? t('Your top 10 of all time is in') : t('Your top 10 is in'));
+    toast(t('Your bananas are on their way: the bot pays them in the next few minutes.'));
   }
 
   async function withdraw(button: HTMLButtonElement): Promise<void> {

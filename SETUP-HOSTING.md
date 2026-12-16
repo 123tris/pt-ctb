@@ -350,9 +350,19 @@ the bot writes `Economy/wallets.json` and you export.
    - Signed in on ptcatch.com, **Games → Guess the map** says "Signed in: solving pays…".
 
 **The bot ↔ site contract** is `bananas-contract.md` (with the bot's design). In short: the bot calls
-`GET /api/economy/inbox` (no `since`: everything after the cursor it last acked) and answers with `POST
-/api/economy/ack` `{ cursor, results }`; it fetches `https://data.ptcatch.com/unlocks.json` once a day, which
-`tools/r2-sync.mjs` keeps under that plain name as well as the hashed one.
+`GET /api/economy/inbox` (no `since`: everything after the cursor it last acked; `next`: when it looks next, unix
+seconds, kept as its clock for `GET /api/clock`, the footer and the request lists) and answers with `POST
+/api/economy/ack` `{ cursor, results, settings }` (`settings`: what players changed in Discord, `[{ osuId, key, value }]`);
+it fetches `https://data.ptcatch.com/unlocks.json` once a day, which `tools/r2-sync.mjs` keeps under that plain name as
+well as the hashed one.
+
+**Settings on the osu! account** (`economy/migrations/0004_settings.sql`): where the bot's map links open, the score-card
+style and the bot's receipt DMs, which the Settings page keeps in the `settings` table and passes to the bot as
+`settings.set` requests. Once, before or after the release that brings it (the code also makes the table on its first
+request if you skip it):
+```
+npx wrangler d1 execute ptctb-economy --remote --file=economy/migrations/0004_settings.sql
+```
 
 Free-plan cost: a sign-in writes 1–2 rows, a daily guess 1–2, a request 2, an ack one per result plus a few clean-ups;
 the bot's pull reads only what's new. A hundred active players is a few hundred rows a day against D1's 100,000, and
@@ -413,6 +423,7 @@ season's dates are in `top10/season.js` (2026: voting 1–31 December, the revea
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0002_admin.sql
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0003_top10.sql
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0004_challenges.sql
+     npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0004_settings.sql
      npx wrangler d1 execute ptctb-economy-dev --remote --file=economy/migrations/0005_regions.sql
      ```
    - **Settings → Bindings, Preview:** D1 database, variable name `ECONOMY`, database `ptctb-economy-dev`.
@@ -551,6 +562,67 @@ on the site. Same `ptctb-economy` database and the same needs as Bananas (§5). 
 **Locally,** `npm run serve -- --local-data --economy` runs these endpoints too, bananas on
 (`TOURNAMENT_BANANAS=0` in the shell turns them off). Play the bot by hand through `/api/economy/inbox`,
 `/api/economy/ack` and `/api/tournaments/{due,result,live}` with the key `local`.
+
+## 10. The status page (`/admin?tab=status`): limits, databases, the bot and the data
+
+The admin panel's **Status** tab is the owner's overview: what needs looking at first, then how close the account is to
+the free plan's limits, the databases, the bot, the data, visitors, players, the Top 10 and the setup
+(`status/api.js`, `status/cloudflare.js`, `functions/api/admin/status.js`, `web/src/views/admin-status*.ts`). Like the
+rest of `/admin`, only the admins of §5 get it: anyone else gets "Admins only", and `GET /api/admin/status` answers 401
+(signed out) or 403 (not an admin) with no figures. It shows which bindings and secrets are set, never their values.
+
+Without anything new, it shows what the site can read itself: each D1 database's size and tables, the bot's last
+pull and the requests waiting for it, the data's last change (`meta.json`), visitors and errors from the usage counts,
+players, the Top 10, and the domain's registration (from RDAP). Cloudflare's own figures for the whole account need an
+API token:
+
+1. **Create the token.** In Cloudflare's dashboard, **My Profile → API Tokens → Create Token → Create Custom Token**:
+   - Name: `ptcatch status page (read only)`.
+   - Permissions, all three **Account** and **Read**:
+     - **Account Analytics**: Functions and Workers requests, D1 rows read and written and sizes, R2 storage and
+       operations, with 30 days of history (the GraphQL Analytics API).
+     - **D1**: the databases' names.
+     - **Cloudflare Pages**: this month's builds and the last deploys.
+   - Account Resources: **Include** your account only.
+   - **Continue to summary → Create Token**, and copy it: it's shown once.
+2. **Find the account id:** it's in the dashboard's address (`dash.cloudflare.com/<account id>/…`), and in the right
+   column of **Workers & Pages**.
+3. **Workers & Pages → pt-ctb → Settings → Variables and Secrets, Production:**
+   - Type **Secret**, `CF_API_TOKEN`: the token.
+   - Type **Text**, `CF_ACCOUNT_ID`: the account id.
+   - Only if the Pages project isn't called `pt-ctb`: Text `CF_PAGES_PROJECT` with its name.
+
+   Preview needs none of them. Add them there too only if you want the same figures on dev.ptcatch.com, whose status
+   tab works once Preview has `OSU_CLIENT_SECRET` (§6), to know who's signed in.
+4. **Deployments → Retry deployment** on the latest `main` build.
+5. **Check:**
+   - Signed in as an admin, `https://ptcatch.com/admin?tab=status` shows **Free plan limits** as meters, with the
+     30-day chart under them. If the token lacks a permission, **Needs attention** names the part Cloudflare didn't
+     give, for example "Pages builds (the token needs Cloudflare Pages: Read): …".
+   - `curl -s https://ptcatch.com/api/admin/status` answers 401.
+
+**What it costs:** a view writes nothing. It reads the usage counts through their indexes, and the Bananas requests
+and sign-ins whole, so it reads more as their history grows; the page's footer says how many rows each view read. It
+also makes 8 calls to Cloudflare's API (up to 15 when a query needs its fallback or the month has many builds), whose
+answers the Function keeps for up to a minute; the API allows 300 analytics queries per 5 minutes. Cloudflare's
+analytics are sampled and a few minutes behind: close to what counts, not exact. Cloudflare's own dashboard stays the
+reference for billing.
+
+**What lands in Needs attention:**
+- A limit at 70% (a check) or 90% (a problem), or a month on course to pass one.
+- The bot not pulling for 45 minutes, or a request waiting 45 minutes while it does.
+- The data unchanged for a day, or the usage counts stopped at their own daily cap.
+- Flagged Top 10 write-ups, or results not finalized once voting has closed.
+- The domain running out within 60 days (a problem within 30).
+- A failed deploy.
+- A binding or secret the release site needs that isn't set.
+- Anything that couldn't be read.
+
+The thresholds are at the top of `web/src/views/admin-status.ts`.
+
+**Locally,** `npm run serve -- --local-data --economy --usage` shows the tab: sign in as an admin in the stand-in. Add
+`--cf-sample` for made-up Cloudflare figures, or set `CF_ACCOUNT_ID` and `CF_API_TOKEN` in the shell to read the real
+ones.
 
 ## Day to day
 

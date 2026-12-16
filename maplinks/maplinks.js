@@ -9,6 +9,10 @@
 //
 // A map the site has nothing on (no plays here, no challenge running on it) goes to osu! whatever the choice: the page
 // here would be empty, a detour on the way to osu!.
+//
+// The bot's link also says why it was posted: ?from=<reason> (a score card, an overtake, a bounty…) and, for a play,
+// ?p=<osu! id> of whose it is. Both go on to the map's page here, which says where the visitor came from and marks that
+// player's row (web/src/views/map.ts); osu! is given neither.
 
 import { hashedName } from '../assets/js/core/data-name.js';
 
@@ -22,6 +26,9 @@ export const MAX_AGE = 400 * 86400;
 
 /** osu!'s page for a map (a difficulty), in the catch ruleset, so a convert shows its catch leaderboard. */
 export const osuMap = id => `https://osu.ppy.sh/beatmaps/${id}?mode=fruits`;
+
+/** Why the bot posted a map link (PT-CTB-Discord-Bot Services/MapLinks.cs, the From* names). */
+export const REASONS = Object.freeze(['card', 'board', 'overtake', 'bounty', 'hill', 'week', 'duel', 'preview']);
 
 /** A map id from an address's text: 1 to 10 digits, above 0 and within osu!'s ids (32-bit); else null. */
 export function mapId(text) {
@@ -60,16 +67,27 @@ export async function siteHasMap(id, base, fetchJson) {
   return Boolean((await read('bounties.json').catch(() => null))?.maps?.[id]);
 }
 
+/** The bot's reason for a link, { from, p }, from its address's ?from= and ?p=: each only when it's one the site knows. */
+export function reasonOf(searchParams) {
+  const from = searchParams?.get('from'), p = mapId(searchParams?.get('p'));
+  return { from: REASONS.includes(from) ? from : null, p: from && REASONS.includes(from) ? p : null };
+}
+
 /**
  * Where /b/<id> sends a visitor whose choice is `choice` ('osu', 'ptcatch' or null): osu!'s page for 'osu'; otherwise the
  * map's page here, unless `has()` (siteHasMap) says the site has nothing on the map, or can't say: then osu!'s too. A
- * visitor who hasn't chosen gets ?via=bot, so the map page offers them the choice (web/src/views/map.ts).
+ * visitor who hasn't chosen gets ?via=bot, so the map page offers them the choice (web/src/views/map.ts). The bot's
+ * reason (`reason`, reasonOf()) goes with them to the map's page.
  */
-export async function destination(id, choice, has) {
+export async function destination(id, choice, has, reason = {}) {
   if (choice === 'osu') return osuMap(id);
   const known = await Promise.resolve().then(has).catch(() => false);
   if (!known) return osuMap(id);
-  return choice === 'ptcatch' ? `/map/${id}` : `/map/${id}?via=bot`;
+  const query = new URLSearchParams();
+  if (choice !== 'ptcatch') query.set('via', 'bot');
+  if (reason.from) query.set('from', reason.from);
+  if (reason.from && reason.p) query.set('p', String(reason.p));
+  return query.size ? `/map/${id}?${query}` : `/map/${id}`;
 }
 
 /** A redirect to `to` (a path here or another site's address), never cached, setting `cookie` when there is one. */
@@ -89,7 +107,7 @@ export async function mapLink(request, id, { data, fetchJson }) {
   if (map === null) return null;
   const url = new URL(request.url);
   const choice = choiceOf(request.headers.get('Cookie'));
-  const to = await destination(map, choice, () => siteHasMap(map, data, fetchJson));
+  const to = await destination(map, choice, () => siteHasMap(map, data, fetchJson), reasonOf(url.searchParams));
   return redirect(to, url, choice && choiceCookie(choice, url.protocol === 'https:'));
 }
 
@@ -102,7 +120,8 @@ export const LANDING = '/settings#map-links';
 /**
  * /maplinks/<choice> (functions/maplinks/[choice].js, and tools/serve.mjs locally) keeps the choice in this browser.
  * A GET, a link followed (?map=<id> from a map page, or the bot's !maplinks), then shows it at work: the map by the new
- * choice (/b/<id>) when ?map= names one, else the Settings page (LANDING). An unknown choice changes nothing, and lands
+ * choice (/b/<id>, with the bot's ?from= and ?p= when the map page passed them on) when ?map= names one, else the
+ * Settings page (LANDING). An unknown choice changes nothing, and lands
  * on Settings as it is.
  * A POST is the Settings page switching in place: 204 and the cookie, nothing to show; 404 for an unknown choice.
  */
@@ -115,5 +134,8 @@ export function chooseLinks(request, choice) {
     return new Response(null, { status: cookie ? 204 : 404, headers });
   }
   const map = mapId(url.searchParams.get('map'));
-  return redirect(map ? `/b/${map}` : cookie ? LANDING : '/settings', url, cookie);
+  // The bot's reason, when the map page asked on the way in, goes on with the map.
+  const { from, p } = reasonOf(url.searchParams);
+  const reason = from ? `?${new URLSearchParams({ from, ...(p ? { p: String(p) } : {}) })}` : '';
+  return redirect(map ? `/b/${map}${reason}` : cookie ? LANDING : '/settings', url, cookie);
 }

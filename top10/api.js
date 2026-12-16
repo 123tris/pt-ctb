@@ -57,7 +57,10 @@
 //                                        anyone no longer listed goes. Up to 5 cites a write-up; a map ref without a
 //                                        player is the subject's; each is checked and its card stored. A submitted
 //                                        ballot stays submitted, so it must stay valid. → { ballot }
-//   POST   /api/top10/ballot/submit      PT, open. { kind? }. Checks the saved ballot and counts it. → { ballot }
+//   POST   /api/top10/ballot/submit      PT, open. { kind? }. Checks the saved ballot and counts it, and queues its
+//                                        payout for the bot (§13.6: the ballot and its unflagged write-ups, paid now;
+//                                        an edit that adds to them, or a mod clearing a flag, queues the rest).
+//                                        → { ballot }
 //   POST   /api/top10/ballot/withdraw    open. { kind? }. Back to draft. → { ballot }
 //   GET    /api/top10/plays?year=&scope=&player=  { year, scope, plays: [Play] }: the `ok` entries, most endorsed first
 //   POST   /api/top10/plays              PT, while the showcase is open (season.showcase: from showcaseOpens, before
@@ -108,10 +111,15 @@
 //                                        once: → { dryRun, results: { year, alltime } (each the results JSON, or null
 //                                        when it had under 5 ballots and stays unpublished), unpublished: [{ kind,
 //                                        ballots }], payouts: [top10.payout], thanks: [top10.thanks] } (each { osuId,
-//                                        type, payload } with payload.kind, and requestId on the real run). A dry run
-//                                        saves nothing; the real one, once only, saves the published results and
-//                                        queues their payouts and thanks for the bot. A kind left unpublished pays
-//                                        nothing. When neither kind has 5 ballots, it's 409 turnout and nothing's saved
+//                                        type, payload } with payload.kind; the thanks with requestId on the real
+//                                        run, which also says how many payouts went: owed). A dry run saves nothing;
+//                                        the real one, once only, saves the published results and queues the thanks
+//                                        and the payouts that might pay more for the bot (each ballot was paid as
+//                                        it was submitted). When neither kind has 5 ballots, it's 409 turnout and
+//                                        nothing's saved
+//   POST   /api/top10/admin/pay          admins, until finalize. { year? }. Queues every submitted ballot's payout
+//                                        that might pay more than what was sent for it before (the ballots
+//                                        submitted before payouts went out at submit). → { ballots, queued }
 //
 // Needs the ECONOMY database binding and OSU_CLIENT_SECRET (sessions); without them these answer 503. Replay uploads
 // also need REPLAYS, an R2 binding to the data bucket (ptcatch-data, keys replays/<sha256>.osr, served from
@@ -128,7 +136,7 @@ import { CONFIG } from '../assets/js/config.js';
 import { modString } from '../assets/js/core/model.js';
 import { seasonOf, seasonView, phaseOf, showcaseOf, isOut } from './season.js';
 import { analyse, shingles } from './words.js';
-import { computeResults, payoutsFor, spotsValid, MIN_PICKS, MAX_PICKS } from './score.js';
+import { computeResults, payoutFor, payoutsFor, spotsValid, MIN_PICKS, MAX_PICKS } from './score.js';
 import { ptPlayers, findPlay, recentOwner, yearOf } from './data.js';
 import { OsuUnavailable, fetchScore, lookupBeatmap, osuConfigured } from './osu.js';
 import { MAX_REPLAY_BYTES, attachment, catchGrade, parseOsr, replayFileName, sha256Hex } from './osr.js';
@@ -540,7 +548,16 @@ export async function saveBallot(request, env, now = nowSec()) {
     const ok = await store.saveBallot(db, { year, kind, voter: osuId, ...lists, ...texts }, { upserts, keep: [...final.keys()] }, now);
     if (!ok) return refuse('void', 'This ballot was voided.', 403);
   }
-  return json({ ballot: ownView(await store.readBallot(db, year, osuId, kind)) });
+  const ballot = await store.readBallot(db, year, osuId, kind);
+  // An edit to a submitted ballot pays what it adds (§13.6).
+  if (!same) await queuePayout(db, ballot, now);
+  return json({ ballot: ownView(ballot) });
+}
+
+/** Queues a submitted ballot's payout as it stands (a ballot as store.readBallot gives it), if it might pay more. */
+async function queuePayout(db, ballot, now) {
+  if (ballot?.status !== 'submitted') return;
+  await store.queuePayouts(db, [payoutFor({ year: ballot.year, kind: ballot.kind, ballot, writeups: ballot.writeups })], now);
 }
 
 export async function submitBallot(request, env, now = nowSec()) {
@@ -563,7 +580,10 @@ export async function submitBallot(request, env, now = nowSec()) {
     if (listed) return refuse(listed[0], listed[1], 400, listed[2]);
     await store.submitBallot(db, season.year, osuId, now, kind);
   }
-  return json({ ballot: ownView(await store.readBallot(db, season.year, osuId, kind)) });
+  // Submitted: its bananas go to the bot now (§13.6).
+  const ballot = await store.readBallot(db, season.year, osuId, kind);
+  await queuePayout(db, ballot, now);
+  return json({ ballot: ownView(ballot) });
 }
 
 export async function withdrawBallot(request, env, now = nowSec()) {
@@ -1060,7 +1080,31 @@ export async function adminAction(request, env, now = nowSec()) {
     if (await store.finalizedAt(db, year, kind)) return refuse('final', 'The results are final and the payouts queued, so write-ups and ballots can’t change now.', 409);
   }
   const changed = await store.moderate(db, { year, kind, admin: osuId, action, target, reason: reason || null }, now);
+  // A write-up cleared, or a ballot unvoided, pays what it's owed now (§13.6). A strike takes nothing back, but a payout
+  // the bot hasn't read yet then goes as the ballot is now.
+  if (changed && ['restore', 'unvoid', 'strike'].includes(action)) await queuePayout(db, await store.readBallot(db, year, target.voter, kind), now);
   return json({ ok: true, changed });
+}
+
+/**
+ * Sends the bot every submitted ballot's payout that might pay more than what it was sent before: the ballots
+ * submitted before payouts went out at submit, or after a change to the rates. Until the year is finalized.
+ */
+export async function adminPay(request, env, now = nowSec()) {
+  const who = await admin(request, env, now);
+  if (who.response) return who.response;
+  const { db, season } = who;
+  const read = await readJson(request);
+  if (!read.body) return badBody(read);
+  const year = read.body.year ?? season.year;
+  if (year !== season.year) return refuse('year', `Only ${season.year}’s ballots can be paid.`, 400);
+  if (await store.finalizedAt(db, year)) return refuse('final', 'The results are final: finalize queued what the ballots were owed.', 409);
+  const payouts = [];
+  for (const kind of KINDS) {
+    for (const b of await store.ballotsToPay(db, year, kind)) payouts.push(payoutFor({ year, kind, ...b }));
+  }
+  const queued = await store.queuePayouts(db, payouts, now);
+  return json({ ballots: payouts.length, queued: queued.length });
 }
 
 export async function adminFinalize(request, env, now = nowSec()) {
@@ -1099,11 +1143,13 @@ export async function adminFinalize(request, env, now = nowSec()) {
     const ballots = Object.fromEntries(unpublished.map(u => [u.kind, u.ballots]));
     return refuse('turnout', `Only ${ballots.year} yearly and ${ballots.alltime} all-time ballots count; results need at least 5.`, 409, { ballots });
   }
-  // The payouts of both kinds first, then the thanks, as the bot has always read them.
-  const order = list => [...list.filter(r => r.type === 'top10.payout'), ...list.filter(r => r.type === 'top10.thanks')];
+  // The payouts of both kinds first, then the thanks, as the bot has always read them. Each ballot was paid as it was
+  // submitted, so only the payouts that might pay more go (§13.6); the answer lists every ballot's.
   const split = list => ({ payouts: list.filter(r => r.type === 'top10.payout'), thanks: list.filter(r => r.type === 'top10.thanks') });
-  if (dryRun) return json({ dryRun: true, results, unpublished, ...split(order(requests)) });
-  const queued = await store.saveFinal(db, { year, published, payouts: order(requests), admin: osuId }, now);
+  const { payouts, thanks } = split(requests);
+  if (dryRun) return json({ dryRun: true, results, unpublished, payouts, thanks });
+  const { send, replace } = await store.planPayouts(db, payouts);
+  const queued = await store.saveFinal(db, { year, published, payouts: [...send, ...thanks], replace, admin: osuId }, now);
   if (!queued) return refuse('already', `${year} was already finalized.`, 409);
-  return json({ dryRun: false, results, unpublished, ...split(queued) });
+  return json({ dryRun: false, results, unpublished, payouts, thanks: split(queued).thanks, owed: send.length });
 }

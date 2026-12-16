@@ -6,6 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DEFAULT_RATES_BY_KIND } from '../src/ui/top10.ts';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
 import { answerOf, editionsOf, nameOf, render, revealable, spotText, tieBreak, title, yearLabel } from '../src/views/top10-results.ts';
@@ -178,7 +179,7 @@ test('the hub hands a year’s results to the results view, and its past chips n
   const page = String(hub(ctxFor(), { season: SEASON, phase: 'before', hub: HUB, trouble: null, signInHere: false, shown: data() }));
   assert.match(page, /t10-res-row/);
   assert.doesNotMatch(page, /t10-ballot-cards/);
-  const own = String(hub(ctxFor(), { season: SEASON, phase: 'before', hub: HUB, trouble: null, signInHere: false }));
+  const own = String(hub(ctxFor(), { season: SEASON, phase: 'before', hub: HUB, trouble: null, rates: DEFAULT_RATES_BY_KIND, signInHere: false }));
   assert.match(own, /t10-ballot-cards/);
   assert.match(own, /href="\/top10\/2020\/alltime"[^>]*>2020, all time</);
 });

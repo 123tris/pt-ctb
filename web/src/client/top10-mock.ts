@@ -288,14 +288,14 @@ function results(s: State, year: number) {
   };
 }
 
-/** 13.6: one payout per counted ballot, and thanks on approved write-ups, as the requests finalize queues. */
+/** 13.6: one payout per counted ballot (allFull: every pick written up; the bot checks the words), and thanks on approved write-ups. */
 function payouts(s: State, year: number) {
   const counted = Object.values(s.ballots).filter(b => b.status === 'submitted');
   return {
     payouts: counted.map(b => {
       const writeups = b.picks.map(p => ({ subject: p.id, w: b.writeups[p.id] }))
         .filter(({ w }) => w && w.mod === 'ok' && !w.flags.length).map(({ subject, w }) => ({ subject, words: w.words }));
-      return { osuId: b.voter, type: 'top10.payout', payload: { year, ballot: true, writeups, allFull: b.picks.every(p => (writeups.find(w => w.subject === p.id)?.words ?? 0) >= 40) } };
+      return { osuId: b.voter, type: 'top10.payout', payload: { year, ballot: true, writeups, allFull: b.picks.every(p => writeups.some(w => w.subject === p.id && w.words > 0)) } };
     }),
     thanks: s.thanks.filter(([subject, voter]) => counted.some(b => b.voter === voter && b.writeups[subject]?.mod === 'ok' && !b.writeups[subject].flags.length))
       .map(([subject, voter]) => ({ osuId: voter, type: 'top10.thanks', payload: { year, subject } })),
@@ -583,6 +583,11 @@ export async function handle(method: string, path: string, body: unknown, me: nu
       } else return no(400, 'action', 'action is strike, restore, hide-play, show-play, void or unvoid.');
       save(s);
       return ok({ ok: true, changed: true });
+    }
+    if (route === 'POST /api/top10/admin/pay') {
+      if (s.finalized) return no(409, 'final', 'The results are final: finalize queued what the ballots were owed.');
+      const n = Object.values(s.ballots).filter(x => x.status === 'submitted').length;
+      return ok({ ballots: n, queued: n });
     }
     if (route === 'POST /api/top10/admin/finalize') {
       if (ph !== 'closed') return no(409, 'not_closed', 'Voting is still open: finalize once it closes.');

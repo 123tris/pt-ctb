@@ -11,7 +11,7 @@ import { playerLinkId, rowOf } from '../ui/players.ts';
 import { signInButton } from '../ui/bananas.ts';
 import { chipGroup, col, dataTable, empty, pageHead } from '../ui/page.ts';
 import { adminTabs } from '../ui/admin-tabs.ts';
-import { KINDS, bananasFor, flagList, kindName, replayLink, scoreCard, toSec, troubleNote, type Kind, type LogLine, type Phase, type ShowPlay, type Trouble } from '../ui/top10.ts';
+import { DEFAULT_RATES_BY_KIND, KINDS, MIN_PICKS, bananasFor, fullWords, flagList, writeupRate, kindName, replayLink, scoreCard, toSec, troubleNote, type Kind, type LogLine, type Rates, type RatesByKind, type Phase, type ShowPlay, type Trouble } from '../ui/top10.ts';
 
 /** A write-up in the queue. */
 export interface QueueWriteup {
@@ -60,6 +60,8 @@ export interface Data {
   status: number;
   trouble: Trouble;
   queue: Queue | null;
+  /** What each ballot pays (the bot's settings, from admin.json): the write-ups' bananas and the payouts preview. */
+  rates: RatesByKind;
 }
 
 export type WriteupFilter = 'flagged' | 'all' | 'struck';
@@ -85,7 +87,7 @@ export function writeupList(ctx: Ctx, d: Data, filter: WriteupFilter): Safe {
     const target = w.target ?? `${w.voter}:${w.subject}`;
     return html`<li class="t10-q ${w.mod === 'struck' ? 't10-q-struck' : ''}" data-item="${target}">
       <div class="t10-q-head">${playerLinkId(ctx, d.core.players, w.voter, 'avatar-sm')} <span class="faint">→</span> ${playerLinkId(ctx, d.core.players, w.subject, 'avatar-sm')}
-        <span class="small faint">${t('{n} words', { n: fmt.num(w.words) })}${w.ranked === false ? ` · ${t('mention, no bananas')}` : ` · 🍌 ${fmt.num(flags.length || w.mod === 'struck' ? 0 : bananasFor(w.words))}`}</span>
+        <span class="small faint">${t('{n} words', { n: fmt.num(w.words) })}${w.ranked === false ? ` · ${t('mention, no bananas')}` : ` · 🍌 ${fmt.num(flags.length || w.mod === 'struck' ? 0 : bananasFor(w.words, d.rates[d.kind]))}`}</span>
         ${flags.map(f => html`<span class="t10-pill t10-pill-warn">${f}</span>`)}
         ${w.mod === 'struck' ? html`<span class="t10-pill t10-pill-warn">${t('struck')}</span>` : ''}</div>
       <p class="t10-q-body">${w.body}</p>
@@ -137,7 +139,7 @@ function logList(ctx: Ctx, d: Data): Safe {
 
 /** What a finalize (or its dry run) answered: the results table and the payouts. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function finalizePreview(ctx: Ctx, core: CorePack, out: any): Safe {
+export function finalizePreview(ctx: Ctx, core: CorePack, out: any, rates: RatesByKind = DEFAULT_RATES_BY_KIND): Safe {
   const { t } = ctx;
   const res = out?.results ?? out;
   // Finalize does both kinds in one action (§13.11): { results: { year, alltime } }, each null when that kind had fewer
@@ -150,27 +152,32 @@ export function finalizePreview(ctx: Ctx, core: CorePack, out: any): Safe {
   const thanks = (k: Kind) => (out?.thanks ?? []).filter((p: { payload?: { kind?: string } }) => (p.payload?.kind ?? 'year') === k);
   return html`<p>${out?.dryRun === false ? html`<b>${t('Finalized.')}</b>` : html`<b>${t('Dry run: nothing was saved.')}</b>`}</p>
     ${byKind.map(([k, r]) => html`${both ? html`<h3 class="t10-h3">${kindName(ctx, k, year)}</h3>` : ''}
-      ${r ? kindPreview(ctx, core, r, payouts(k), thanks(k))
+      ${r ? kindPreview(ctx, core, r, payouts(k), thanks(k), rates[k])
         : html`<p class="notice">${t('Unpublished: {n} counted ballots, and the results need at least 5. Nothing is paid for this ballot.', { n: ctx.fmt.num(Number(left(k)?.ballots ?? 0)) })}</p>`}`)}`;
 }
 
 /** One kind's results table and payouts. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function kindPreview(ctx: Ctx, core: CorePack, r: any, payouts: any[], thankRows: unknown[]): Safe {
+function kindPreview(ctx: Ctx, core: CorePack, r: any, payouts: any[], thankRows: unknown[], rates: Rates): Safe {
   const { t, fmt } = ctx;
   const ranking: { id: number; rank: number; score: number; points: number; lists: number; eligible: number; firsts: number; best: number; worst: number }[] = r?.ranking ?? [];
   // Each queued request is { osuId, type, payload } (requestId too on the real run).
   const pays: { osuId: number; payload: { writeups: { subject: number; words: number }[]; allFull: boolean } }[] = payouts;
   const thanks: unknown[] = thankRows;
-  const bananas = (p: (typeof pays)[number]) => 20 + p.payload.writeups.reduce((n, w) => n + bananasFor(w.words), 0) + (p.payload.allFull ? 30 : 0);
+  // As the bot pays it: the all-full bonus only when the payout says so and it lists 5+ write-ups that all pay the most.
+  const peak = fullWords(rates);
+  const allFull = (p: (typeof pays)[number]) => p.payload.allFull && p.payload.writeups.length >= MIN_PICKS && p.payload.writeups.every(w => w.words >= peak);
+  const bananas = (p: (typeof pays)[number]) => rates.ballot + p.payload.writeups.reduce((n, w) => n + bananasFor(w.words, rates), 0) + (allFull(p) ? rates.allFull : 0);
   return html`<p>${t('{ballots} counted ballots · {writeups} write-ups · {words} words about {subjects} players.', { ballots: fmt.num(r?.ballots ?? 0), writeups: fmt.num(r?.stats?.writeups ?? 0), words: fmt.num(r?.stats?.words ?? 0), subjects: fmt.num(r?.stats?.subjects ?? 0) })}</p>
     ${dataTable(t('Results'), html`${col('#', 'num')}${col(t('Player'))}${col(t('Score'), 'num')}${col(t('Points'), 'num')}${col(t('Lists'), 'num')}${col(t('#1s'), 'num')}${col(t('Best–worst'))}`,
       ranking.map(x => html`<tr><td class="num">${x.rank}</td><td>${playerLinkId(ctx, core.players, x.id, 'avatar-sm')}</td><td class="num"><b>${fmt.num(x.score, 2)}</b></td>
         <td class="num">${fmt.num(x.points, 1)}</td><td class="num">${t('{n} of {of}', { n: fmt.num(x.lists), of: fmt.num(x.eligible) })}</td><td class="num">${fmt.num(x.firsts)}</td><td>#${x.best}–#${x.worst}</td></tr>`))}
-    <h3 class="t10-h3">${t('Payouts the bot will get')}</h3>
-    <p class="small muted">${t('The bot works the amounts out itself; these are what its default config pays: 20 a ballot, 1 per word a write-up (up to 40), +30 when all are 40+ words. Plus {n} thanks at 5 each.', { n: fmt.num(thanks.length) })}</p>
-    ${dataTable(t('Payouts'), html`${col(t('Voter'))}${col(t('Paid write-ups'), 'num')}${col(t('All 40+'))}${col('🍌', 'num')}`,
-      pays.map(p => html`<tr><td>${playerLinkId(ctx, core.players, p.osuId, 'avatar-sm')}</td><td class="num">${fmt.num(p.payload.writeups.length)}</td><td>${p.payload.allFull ? '✓' : ''}</td><td class="num">${fmt.num(bananas(p))}</td></tr>`))}`;
+    <h3 class="t10-h3">${t('What each ballot pays')}</h3>
+    <p class="small muted">${t('The bot works the amounts out itself; these are what its settings pay now: {ballot} a ballot, {writeups}, +{all} when all are {full}+ words. Plus {n} thanks at {thanks} each.', {
+      ballot: fmt.num(rates.ballot), writeups: writeupRate(ctx, rates), all: fmt.num(rates.allFull), full: fmt.num(peak), n: fmt.num(thanks.length), thanks: fmt.num(rates.thanks) })}
+      ${t('Each ballot was paid as it was submitted, so finalize only sends the bot what one is still owed.')}</p>
+    ${dataTable(t('Payouts'), html`${col(t('Voter'))}${col(t('Paid write-ups'), 'num')}${col(t('All {n}+', { n: fmt.num(peak) }))}${col('🍌', 'num')}`,
+      pays.map(p => html`<tr><td>${playerLinkId(ctx, core.players, p.osuId, 'avatar-sm')}</td><td class="num">${fmt.num(p.payload.writeups.length)}</td><td>${allFull(p) ? '✓' : ''}</td><td class="num">${fmt.num(bananas(p))}</td></tr>`))}`;
 }
 
 export function render(ctx: Ctx, d: Data, filter: WriteupFilter = 'flagged'): Safe {
@@ -188,7 +195,10 @@ export function render(ctx: Ctx, d: Data, filter: WriteupFilter = 'flagged'): Sa
     <section class="section card" aria-labelledby="t10a-fin-h">
       <h2 class="card-h" id="t10a-fin-h">${t('Finalize and pay')}</h2>
       <p class="small muted">${t('Both ballots at once: a ballot with fewer than 5 counted lists is left unpublished without holding the other back.')}</p>
-      <p class="small muted">${t('Computes the results and queues the payouts for the bot. Preview it first: the real run happens once, after voting closes.')}
+      <p class="small muted">${t('Ballots are paid as they’re submitted, and again when an edit or a cleared flag earns more.')}
+        ${t('Pay submitted ballots sends the bot what every submitted ballot is still owed: use it for the ones submitted before ballots were paid at submit, or after a change to the rates.')}</p>
+      <div class="btn-row"><button class="btn btn-small" type="button" data-pay ${q.finalized ? raw('disabled') : ''}>${t('Pay submitted ballots')}</button></div>
+      <p class="small muted">${t('Finalize computes the results and queues the thanks, and what any ballot is still owed. Preview it first: the real run happens once, after voting closes.')}
         ${q.phase ? html` ${t('Phase: {phase}.', { phase: q.phase })}` : ''}${q.finalized ? html` <b>${t('Already finalized.')}</b>` : ''}</p>
       <div class="btn-row"><button class="btn btn-small" type="button" data-dry>${t('Preview (dry run)')}</button>
         <button class="btn btn-small btn-primary" type="button" data-final disabled>${t('Finalize for real')}</button></div>

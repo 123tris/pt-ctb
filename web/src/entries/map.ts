@@ -13,7 +13,7 @@ import { CORE, mapBucket } from '../routes.ts';
 import type { MapMeta } from '../ui/maps.ts';
 import { render, title, type Data, type Bucket, type Bounties, type Diff, type SiteBrief } from '../views/map.ts';
 import { mount } from '../views/map.mount.ts';
-import { choiceOf } from '../../../maplinks/maplinks.js';
+import { choiceOf, reasonOf } from '../../../maplinks/maplinks.js';
 
 /** dan.json's stages, each with its map and the map's details. */
 interface Dan {
@@ -60,7 +60,10 @@ export default page<Data>({
     // Came from one of the bot's map links (/b/<id> adds ?via=bot) before saying where those should open: the page
     // offers the choice (maplinks/maplinks.js).
     const offerLinks = query.via === 'bot' && choiceOf(document.cookie) === null;
-    return { id, core, entry, meta, diffs: set?.some(d => d[0] === id) ? set : null, bounties, site, offerLinks };
+    // Why the bot posted the link (?from=, ?p=): the page says so and marks that play.
+    const { from, p } = reasonOf(new URLSearchParams(location.search));
+    const came = from ? { from, p } : null;
+    return { id, core, entry, meta, diffs: set?.some(d => d[0] === id) ? set : null, bounties, site, offerLinks, came };
   },
   title: (ctx, data) => title(ctx, data),
   render: (ctx, data) => render(ctx, data),

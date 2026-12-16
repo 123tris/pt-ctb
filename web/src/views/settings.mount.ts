@@ -1,9 +1,10 @@
 // The Settings page's browser half (settings.ts draws it): each control changes its setting at once and says so, with
 // "Saved." beside its heading for a moment and through the live region. Map links ask the server, which keeps the
 // choice as a cookie (POST /maplinks/<choice>: maplinks/maplinks.js), and the page stays as it is; should that fail,
-// the address does it the long way round (GET /maplinks/<choice>, which comes back to /settings#map-links). A language
-// that changes the one shown reloads the page in it, back on the language with the focus there. The player's region
-// asks the site's own endpoint (client/regions.ts), and goes back to what it was when that refuses.
+// the address does it the long way round (GET /maplinks/<choice>, which comes back to /settings#map-links). Signed in,
+// they go on the osu! account too, as do the score cards and receipts (client/account.ts). A language that changes the
+// one shown reloads the page in it, back on the language with the focus there. The player's region asks the site's own
+// endpoint (client/regions.ts), and goes back to what it was when that refuses.
 
 import type { Ctx } from '../kernel/ctx.ts';
 import { M } from '../kernel/model.ts';
@@ -13,8 +14,9 @@ import { announce, setMotion } from '../client/ui.ts';
 import { lang, langShownBy, setLang } from '../client/i18n.ts';
 import { hearVolume, setPreviewVolume } from '../client/preview.ts';
 import { signOut } from '../client/you.ts';
-import { myRequests, wireShield } from '../client/bananas.ts';
+import { myRequests, session, wireShield } from '../client/bananas.ts';
 import { saveRegion } from '../client/regions.ts';
+import { saveAccountSetting } from '../client/account.ts';
 import { choiceOf } from '../../../maplinks/maplinks.js';
 import { wireCounting } from './privacy.mount.ts';
 import { countingSection, percent } from './settings.ts';
@@ -77,6 +79,8 @@ export function mount(root: HTMLElement, ctx: Ctx, isCurrent: () => boolean): vo
   let asking = Promise.resolve();
   onPick('map-links', value => {
     asking = asking.then(async () => {
+      // On the account first (signed in), so the long way round below can't lose it.
+      if (session() && root.querySelector('#score-style')) await saveAccountSetting('mapLinks', value === 'osu' ? 'osu' : 'ptcatch').catch(() => false);
       try {
         const res = await fetch(`/maplinks/${value}`, { method: 'POST' });
         if (res.status === 204 && choiceOf(document.cookie) === value) return saved('map-links');
@@ -189,6 +193,36 @@ export function mount(root: HTMLElement, ctx: Ctx, isCurrent: () => boolean): vo
     read();
     window.addEventListener('ptctb:requests', read);
   }
+
+  // Score cards and receipts, kept on the osu! account (and passed to the bot). A change that doesn't go through puts
+  // the choice back and says so in the setting's note.
+  const failed = (id: string) => {
+    const note = root.querySelector<HTMLElement>(`#${id} .small.faint`);
+    if (note) note.textContent = t('That didn’t go through. Try again in a moment.');
+  };
+  let lastStyle = root.querySelector<HTMLInputElement>('#score-style input:checked')?.value ?? 'classic';
+  onPick('score-style', value => {
+    saveAccountSetting('scoreStyle', value as 'classic' | 'bathbot' | 'sleek').catch(() => false).then(ok => {
+      if (!isCurrent()) return;
+      if (ok) { lastStyle = value; saved('score-style'); return; }
+      const back = root.querySelector<HTMLInputElement>(`#score-style input[value="${lastStyle}"]`);
+      if (back) back.checked = true;
+      failed('score-style');
+    });
+  });
+  const receipts = root.querySelector<HTMLButtonElement>('#receipts-switch');
+  receipts?.addEventListener('click', async () => {
+    if (receipts.getAttribute('aria-disabled') === 'true') return;
+    const on = receipts.getAttribute('aria-checked') !== 'true';
+    receipts.setAttribute('aria-disabled', 'true');
+    const ok = await saveAccountSetting('receipts', on ? 'on' : 'off').catch(() => false);
+    if (!isCurrent()) return;
+    receipts.removeAttribute('aria-disabled');
+    if (!ok) return failed('receipts');
+    receipts.setAttribute('aria-checked', on ? 'true' : 'false');
+    receipts.querySelector('.switch-state')!.textContent = on ? t('On') : t('Off');
+    saved('receipts');
+  });
 
   // Usage counting, as the privacy page has it.
   const counting = root.querySelector<HTMLElement>('#counting');

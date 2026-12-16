@@ -160,6 +160,31 @@ test('the osu! account: sign in where it works, or who you are with Sign out and
     /data-signout>Terminar sessão<[\s\S]*>Escudo anti-snipe<span class="switch-state" aria-hidden="true">Desligado</);
 });
 
+test('kept on the osu! account: score cards and receipts, and map links follow the account', () => {
+  const me = ctxFor('en', 3821475);
+  const signedIn = (settings) => page(me, { account: { players: PLAYERS, row: 0, shield: null, settings } });
+
+  // Nothing chosen yet: classic cards, receipts on, as the bot has them.
+  const fresh = signedIn({});
+  assert.deepEqual(choices(setting(fresh, 'score-style'), 'score-style'), ['classic:Classic:on', 'bathbot:Bathbot', 'sleek:Sleek']);
+  assert.match(setting(fresh, 'score-style'), /How the bot draws your score cards in Discord, as <span class="kbd">!scorestyle<\/span> sets it\./);
+  assert.match(setting(fresh, 'receipts'), /<button class="btn btn-small" type="button" id="receipts-switch" role="switch" aria-checked="true"[^>]*>DMs from the bot<span class="switch-state" aria-hidden="true">On<\/span><\/button>/);
+  assert.match(setting(fresh, 'map-links'), /It’s kept on your osu! account: every browser you sign in on follows it/);
+
+  const chosen = signedIn({ scoreStyle: 'sleek', receipts: 'off', mapLinks: 'osu' });
+  assert.deepEqual(choices(setting(chosen, 'score-style'), 'score-style'), ['classic:Classic', 'bathbot:Bathbot', 'sleek:Sleek:on']);
+  assert.match(setting(chosen, 'receipts'), /aria-checked="false"[^>]*>DMs from the bot<span class="switch-state" aria-hidden="true">Off</);
+  // Both live in the account's group, after the player.
+  assert.ok(group(chosen, 'account').includes('id="score-style"') && group(chosen, 'account').includes('id="receipts"'));
+
+  // The account's settings out of reach (no Bananas on this copy), or signed out: neither, and map links are this browser's.
+  for (const html of [page(me, { account: { players: PLAYERS, row: 0, shield: null, settings: null } }), page(en)]) {
+    assert.doesNotMatch(html, /id="score-style"|id="receipts"/);
+    assert.match(setting(html, 'map-links'), /The choice stays in the browser it was made in/);
+  }
+  assert.match(String(render(ctxFor('pt', 3821475), { ...DATA, account: { players: PLAYERS, row: 0, shield: null, settings: {} } })), /Cartões de pontuação[\s\S]*Mensagens do bot<span class="switch-state" aria-hidden="true">Ligado</);
+});
+
 test('usage counting: the privacy page’s switch, under its own heading, with the way to what’s recorded', () => {
   const on = setting(page(en), 'counting');
   assert.match(on, /<h3>Usage counting<\/h3>\s*<p id="privacy-state" tabindex="-1">Usage counting is <b>on<\/b> in this browser\. <a href="\/privacy">What’s recorded<\/a><\/p>/);

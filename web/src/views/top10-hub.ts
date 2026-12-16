@@ -10,8 +10,8 @@ import type { Ctx } from '../kernel/ctx.ts';
 import { signInButton } from '../ui/bananas.ts';
 import * as resultsView from './top10-results.ts';
 import {
-  KINDS, PAST_EDITIONS, countdown, kindName, lisbon, myBallotOf, phaseName, publicNote, rules, toSec, top10Tabs,
-  troubleNote, turnoutOf, type Hub, type Kind, type Phase, type Season, type Showcase, type Trouble,
+  KINDS, PAST_EDITIONS, ballotPays, countdown, kindName, lisbon, myBallotOf, phaseName, publicNote, rules, toSec, top10Tabs,
+  troubleNote, turnoutOf, whenPaid, type Hub, type Kind, type Phase, type RatesByKind, type Season, type Showcase, type Trouble,
 } from '../ui/top10.ts';
 import { caseLink } from './top10-plays.ts';
 
@@ -22,6 +22,8 @@ export interface Data {
   showcase?: Showcase;
   hub: Hub | null;
   trouble: Trouble;
+  /** What each ballot pays (the bot's settings, from admin.json). */
+  rates: RatesByKind;
   signInHere: boolean;
   /** A year's results (/top10/<year>, or /top10 once they're out): the results view draws the page. */
   shown?: resultsView.Data;
@@ -149,8 +151,17 @@ export function render(ctx: Ctx, d: Data): Safe {
       ${past}
     </section>` : ''}
 
-    <section class="section small faint">
-      <p>${t('Bananas: 20 🍌 for a ballot, and 1 🍌 per word of write-up (up to 40) for each player on your list, +30 when everyone on it has 40 words, and +5 each time a player thanks you. Paid after the mods’ review, once voting closes.')}
-        ${t('Each ballot pays on its own, so doing both pays twice.')}</p>
-    </section>`;
+    <section class="section small faint">${bananasNote(ctx, d)}</section>`;
+}
+
+/** What the ballots pay: one line when both pay the same, else one each (an admin can set them apart). */
+function bananasNote(ctx: Ctx, d: Data): Safe {
+  const { t } = ctx;
+  const { year, alltime } = d.rates;
+  const same = (Object.keys(year) as (keyof typeof year)[]).every(k => year[k] === alltime[k]);
+  if (same) return html`<p>${t('Bananas: {pays}.', { pays: ballotPays(ctx, year) })} ${whenPaid(ctx)}
+    ${t('Each ballot pays on its own, so doing both pays twice.')}</p>`;
+  return html`<p>🍌 <b>${kindName(ctx, 'year', d.season.year)}</b>: ${ballotPays(ctx, year)}.</p>
+    <p>🍌 <b>${kindName(ctx, 'alltime', d.season.year)}</b>: ${ballotPays(ctx, alltime)}.</p>
+    <p>${t('Each ballot pays on its own, so doing both pays twice.')} ${whenPaid(ctx)}</p>`;
 }

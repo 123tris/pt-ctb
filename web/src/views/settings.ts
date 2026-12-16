@@ -3,7 +3,9 @@
 // `maplinks` cookie, which only the server sets: maplinks/maplinks.js), the language (client/i18n.ts), the song
 // previews' volume (client/preview.ts), motion (client/ui.ts, and index.html before the first paint) and usage counting
 // (the privacy page's switch, views/privacy.ts). Then the osu! account: the sign-in, with the player's region, which
-// the site keeps (client/regions.ts), and the snipe shield (client/you.ts, client/bananas.ts), which the bot keeps.
+// the site keeps (client/regions.ts), the snipe shield (client/you.ts, client/bananas.ts), which the bot keeps, and
+// what's kept on the account for the bot as well as here (client/account.ts): how it draws your score cards and whether
+// it DMs you receipts. Signed in, map links are kept on the account too, so every browser you sign in on follows them.
 //
 // Each setting is its heading, its control and at most one note; a choice is a radio group drawn as the toggle buttons
 // (DESIGN.md §9), the checked one pressed. Beside each heading, "Saved." shows for a moment after a change
@@ -20,6 +22,7 @@ import { playerLink, type Players } from '../ui/players.ts';
 import { signInButton, shieldButton, shieldNote } from '../ui/bananas.ts';
 import { regionOptions } from '../ui/regions.ts';
 import { browserSection, type Block } from './privacy.ts';
+import type { AccountSettings } from '../client/account.ts';
 
 /** Where the bot's map links open: the map's page here, or osu!'s (maplinks/maplinks.js CHOICES). */
 export type MapLinks = 'ptcatch' | 'osu';
@@ -38,6 +41,8 @@ export interface Account {
   region: string | null;
   /** Their region is the starting one from their osu!world profile, which they haven't picked here themself. */
   regionImported?: boolean;
+  /** What's kept on their osu! account (client/account.ts), or null when it can't be read (no Bananas on this copy). */
+  settings?: AccountSettings | null;
 }
 
 export interface Data {
@@ -86,7 +91,7 @@ export const percent = ({ t, fmt }: Ctx, n: number): string => (n > 0 ? `${fmt.n
  * Where the bot's map links open. Switching asks the server, which keeps the cookie (settings.mount.ts). The group's
  * name is its heading and the "Open on" beside the choices.
  */
-function mapLinks(ctx: Ctx, current: MapLinks): Safe {
+function mapLinks(ctx: Ctx, current: MapLinks, onAccount: boolean): Safe {
   const { t, th } = ctx;
   return html`<fieldset class="setting" id="map-links" aria-labelledby="map-links-h map-links-on">
     <legend>${heading(ctx, 'map-links', t('Map links'))}</legend>
@@ -95,8 +100,34 @@ function mapLinks(ctx: Ctx, current: MapLinks): Safe {
       ${choice('map-links', 'ptcatch', 'PT Catch', current, 'PT Catch')}
       ${choice('map-links', 'osu', 'osu!', current, 'osu!')}
     </div>
-    <p class="small faint">${th('A map this site has nothing on always opens on osu!. The choice stays in the browser it was made in: on your phone, type {cmd} in Discord and open its link from there.', { cmd: html`<span class="kbd">!maplinks</span>` })}</p>
+    <p class="small faint">${onAccount
+      ? th('A map this site has nothing on always opens on osu!. It’s kept on your osu! account: every browser you sign in on follows it, and {cmd} in Discord changes it too.', { cmd: html`<span class="kbd">!maplinks</span>` })
+      : th('A map this site has nothing on always opens on osu!. The choice stays in the browser it was made in: on your phone, type {cmd} in Discord and open its link from there.', { cmd: html`<span class="kbd">!maplinks</span>` })}</p>
   </fieldset>`;
+}
+
+/** How the bot draws your score cards in Discord (!scorestyle), kept on the account: classic until you pick. */
+function scoreStyle(ctx: Ctx, current: string): Safe {
+  const { t, th } = ctx;
+  return html`<fieldset class="setting" id="score-style">
+    <legend>${heading(ctx, 'score-style', t('Score cards'))}</legend>
+    <div class="choices">
+      ${choice('score-style', 'classic', t('Classic'), current, 'Classic cards')}
+      ${choice('score-style', 'bathbot', 'Bathbot', current, 'Bathbot cards')}
+      ${choice('score-style', 'sleek', 'Sleek', current, 'Sleek cards')}
+    </div>
+    <p class="small faint">${th('How the bot draws your score cards in Discord, as {cmd} sets it.', { cmd: html`<span class="kbd">!scorestyle</span>` })}</p>
+  </fieldset>`;
+}
+
+/** Whether the bot DMs you once it has handled what you sent from the site (!receipts): a switch, on until turned off. */
+function receipts(ctx: Ctx, on: boolean): Safe {
+  const { t } = ctx;
+  return html`<section class="setting" id="receipts">
+    ${heading(ctx, 'receipts', t('Receipts'))}
+    <div class="btn-row"><button class="btn btn-small" type="button" id="receipts-switch" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-describedby="receipts-note" data-track="Receipts">${t('DMs from the bot')}<span class="switch-state" aria-hidden="true">${on ? t('On') : t('Off')}</span></button></div>
+    <p class="small faint" id="receipts-note" aria-live="polite">${t('Once the bot has handled a tip, a purchase or a bounty you sent from here, it tells you in Discord: done, or not done and why.')}</p>
+  </section>`;
 }
 
 /** The language: English, Português, or the browser's, with the one that is now. */
@@ -192,6 +223,7 @@ function account(ctx: Ctx, who: Account | null, signInHere: boolean): Safe {
     ${who.region === null ? '' : region(ctx, who.region, Boolean(who.regionImported))}
     ${who.shield === null ? '' : html`<div class="btn-row">${shieldButton(ctx, who.shield)}</div>
     ${shieldNote(ctx)}`}
+    ${who.settings ? html`${scoreStyle(ctx, who.settings.scoreStyle ?? 'classic')}${receipts(ctx, who.settings.receipts !== 'off')}` : ''}
   </section>`;
 }
 
@@ -201,7 +233,7 @@ export function render(ctx: Ctx, data: Data): Safe {
     ${pageHead({ title: title(ctx) })}
     <section class="section settings-group" id="browser">
       <h2>${t('In this browser')}</h2>
-      ${mapLinks(ctx, data.mapLinks)}
+      ${mapLinks(ctx, data.mapLinks, Boolean(data.account?.settings))}
       ${language(ctx, data.lang, data.browserLang)}
       ${previews(ctx, data.volume)}
       ${motion(ctx, data.motion, data.deviceReduced)}
