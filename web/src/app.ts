@@ -77,8 +77,9 @@ async function route({ newPage = false, newView = false } = {}): Promise<void> {
   }
   const query: Query = Object.fromEntries(new URLSearchParams(search));
   const section = path.split('/')[0];
-  // A tab picked from a place's strip while it's stuck under the bar: the new tab opens at its top (settleTabs).
-  const fromStrip = newView && Boolean(document.activeElement?.closest('.tabs-place'));
+  // A tab picked from a place's strip while it's stuck under the bar: the new tab opens at its top (settleTabs). Some
+  // only change the query (Community's feed: /activity?view=plays), which isn't a new view of the path.
+  const fromStrip = !newPage && Boolean(document.activeElement?.closest('.tabs-place'));
 
   markNav(path);
   closeMenus();
@@ -92,7 +93,7 @@ async function route({ newPage = false, newView = false } = {}): Promise<void> {
     if (newView) root.classList.add('switching');
     else root.innerHTML = String(loading(ctx));
   }, 150);
-  const focused = newView && root.contains(document.activeElement);
+  const focused = fromStrip || (newView && root.contains(document.activeElement));
   root.setAttribute('aria-busy', 'true');
   try {
     const page = await pageModule(found.pattern);

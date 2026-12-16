@@ -20,7 +20,13 @@ Ported:
 - a player's yearly recap (`/recap/:id/:year?`), from their pack where the old page read their whole file;
 - the shop (`/shop`): the wallet from economy.json, the visitor's badges and best plays from their head file, and the
   buying itself through Bananas requests (`client/bananas.ts`);
-- Activity and Records;
+- Community's feed (`/activity`; the place was called Activity until its Ranking history tab) and Records;
+- the ranking history (`/history`, new): Portugal's top 10 on any day over the years, from one static file in the repo
+  (`assets/ranking-history/timeline.json`, taken in with `tools/import-history.mjs`). The core pack adds today's names
+  and says who has a profile here to link to; without it the page still draws, with names that aren't links.
+  `ui/ranking-history.ts` works out the days and the lines, and `ui/ranking-chart.ts` draws the lines. Moving through
+  the days only changes the heading, the rows that are different, the picked player's place and the chart's marker. The
+  old client has no such page.
 - the players list, commands, glossary, privacy and how to join;
 - the maps list (`/maps`), from the search pack: a search takes 1–5 ms instead of 20–60, with the same results in the
   same order (`test/maps.test.mjs` checks them against the old search's). A first visit draws its first page from
@@ -150,7 +156,7 @@ percentile; the 30 days to 2026-11-05 say the same within a few percent.
 | Challenges, Completion | 342 ms | 525 ms | 1.0 s | 5% |
 | Profile | 302 ms | 505 ms | 1.3 s | 9% |
 | Maps | 268 ms | 479 ms | 844 ms | 0% |
-| Activity | 232 ms | 474 ms | 987 ms | 2% |
+| Activity (now Community) | 232 ms | 474 ms | 987 ms | 2% |
 
 | Data download (not from the browser's cache) | Median | 75th % | 95th % | Over 1 s |
 |---|---|---|---|---|

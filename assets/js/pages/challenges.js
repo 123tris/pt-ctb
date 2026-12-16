@@ -24,7 +24,7 @@ import { t, th, tn } from '../core/i18n.js';
 // The week, the month's King of the hill and the bounties are what's on now: a map in more than one of them carries
 // the others' chips (core/challenge-chips.js), here and on its map page.
 const TABS = [
-  { slug: 'week', label: t('This week'), intro: th('A new map every Monday. The community votes for the next one on Discord; the week’s best plays and the vote are on {activity}.', { activity: html`<a href="/activity?view=week">${t('Activity')}</a>` }) },
+  { slug: 'week', label: t('This week'), intro: th('A new map every Monday. The community votes for the next one on Discord; the week’s best plays and the vote are on the {activity} page.', { activity: html`<a href="/activity?view=week">${t('Community')}</a>` }) },
   // Only once the export has hill.json (the bot started King of the hill): see `shown` below.
   { slug: 'hill', label: t('King of the hill'), intro: th('A pool of maps each month, one per slot, in an Open and an easier Challenger tier (from November 2026: 6–9★ and 4.5–6.5★). Hold a map’s best play when the month ends to keep its crown. {more}', { more: html`<a href="/glossary?at=crown">${t('How crowns work')}</a>` }) },
   // Only once the export has duels.json (the bot started duels), like King of the hill.

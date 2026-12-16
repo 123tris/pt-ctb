@@ -59,7 +59,7 @@ function feed(list, events, index, maps) {
 export default async function activityPage(root, { query, isCurrent }) {
   const [data, index, ch] = await Promise.all([activity(), playerIndex(), challenges().catch(() => null)]);
   if (!isCurrent()) return;
-  setTitle(t('Activity'));
+  setTitle(t('Community'));
   // "This week" (the bot's Monday recap) only appears once the bot has written something for it.
   const weekly = hasWeekly(ch?.weekly) ? ch.weekly : null;
   const view = query.view === 'plays' ? 'plays' : query.view === 'week' && weekly ? 'week' : 'events';
@@ -71,14 +71,14 @@ export default async function activityPage(root, { query, isCurrent }) {
 
   root.innerHTML = String(html`
     <header class="page-head">
-      <h1>${t('Activity')}</h1>
+      <h1>${t('Community')}</h1>
       <p>${t('Snipes, crowns, bounties, new top plays, Dan passes and leaderboard climbs from the last four months.')}</p>
     </header>
     ${tabs([
       { href: '/activity', label: t('Events'), active: view === 'events' },
       { href: '/activity?view=plays', label: t('Recent plays'), active: view === 'plays' },
       ...(weekly ? [{ href: '/activity?view=week', label: t('This week'), active: view === 'week' }] : []),
-    ], t('Activity views'))}
+    ], t('Community'))}
     ${view === 'events' ? html`<div id="kinds" class="mb-3">${chipGroup(t('Show'), 'kind', [
       ['', t('All')], ...groups.map(([k, label]) => [k, label]),
     ], kind)}</div>

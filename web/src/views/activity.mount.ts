@@ -1,4 +1,4 @@
-// The Activity page's browser half: the kind chips redraw the feed (kept in the address, the count announced), and
+// Community's feed, its browser half: the kind chips redraw the feed (kept in the address, the count announced), and
 // "Show more" adds the next events in place.
 
 import type { Ctx } from '../kernel/ctx.ts';

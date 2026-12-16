@@ -440,18 +440,20 @@ draws it; a new class may add layout, never a second look for the same thing.
 - **A place's pages are tabs** (`placeTabs()`, `.tabs-place`). The top bar names seven places and has no menus
   (below); a place with more than one page shows them as tabs under the page's H1, which is the place's name:
   Leaderboards (the boards and Records), Goals (Completion, Snipe targets, Dan course), Challenges (This week, King of
-  the hill, Duels, Bounties, Player-made) and Maps (Search maps, pp calculator). This strip stays under the top bar
-  once the page scrolls past it, solid like the bar; on phones it is one row that scrolls sideways. A pick from a
-  stuck strip opens the new tab at its top. Other tab strips (a profile's lists, a comparison's sections) stay where
-  they are.
+  the hill, Duels, Bounties, Player-made), Community (Events, Recent plays, This week, Ranking history) and Maps
+  (Search maps, pp calculator). This strip stays under the top bar once the page scrolls past it, solid like the bar;
+  on phones it is one row that scrolls sideways. A pick from a stuck strip opens the new tab at its top. Other tab
+  strips (a profile's lists, a comparison's sections) stay where they are.
 
 ### Top bar (`.topbar`)
 
 - **One row:** the brand, the places, then the search, the gear and You. No dropdowns on the places: each name is a
   link to the page people use most there (`web/src/places.ts` has the list, and which place every page is in).
-- **The places** are Leaderboards, Goals, Challenges, Activity, Top 10, Maps and Games. Goals holds what a player
-  works towards over months; Challenges only what runs on a clock or between players. The grouping follows the usage
-  counts (Completion is in over half of all sessions), so move a page only with counts that say so.
+- **The places** are Leaderboards, Goals, Challenges, Community, Top 10, Maps and Games. Goals holds what a player
+  works towards over months; Challenges only what runs on a clock or between players; Community what the country's
+  players did, lately and over the years. The grouping follows the usage counts (Completion is in over half of all
+  sessions), so move a page only with counts that say so. "Top 10" names the yearly vote only: the country's ten best
+  players over the years are Community's "Ranking history".
 - **The gear** (`.more`) holds what isn't a place: Settings, Shop, How to join, Glossary, Bot commands and the
   language. It's a menu like You's (below), and it names the page that's open.
 - **Search** is a field in the bar where it fits (English, above 1180px) and a button that opens it in a row under the
@@ -673,6 +675,8 @@ quantities).*
 - **One series** is the accent. Grid lines are `--border`, axis text `--text-faint` at 12px, tracks `--surface-3`.
 - **Two sides** (Compare): the accent for the first player and one other colour for the second, always labelled with
   names.
+- **One of many** (the ranking history's ten and more players): the picked one is the accent, over everyone else in
+  `--input-border`. A line through the middle of a range has the range as a band of the accent around it.
 - **Categories** use the `--cat-*` colours, always with a word in the legend.
 - **Dashed means estimated** (`.line-dashed`), and the legend says so. Dashes mean nothing else anywhere.
 - **Every chart** has an accessible name listing its values, is keyboard-focusable with arrow-key readout

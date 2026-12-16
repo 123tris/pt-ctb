@@ -1,0 +1,294 @@
+// node --test web/test/history.test.mjs
+// Community's ranking history (/history) drawn in Node, from a small history of its own: the ranking a day shows, the
+// names people had then, how each position is known, the changes, who was #1, time in the top 10, playing, and the
+// chart's lines. Then every ranking in the site's own file, in both languages.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { makeText } from '../src/kernel/i18n.ts';
+import { makeFmt } from '../src/kernel/fmt.ts';
+import {
+  changeFrom, dateOf, dayOf, leaders, linesOf, nameOn, playFrom, rankingOn, stays, timeline,
+} from '../src/ui/ranking-history.ts';
+import { dayMark, plotOf, rankingChart } from '../src/ui/ranking-chart.ts';
+import {
+  chartLabel, chartSentence, chartTip, dayText, dayTile, legend, playerStats, queryOf, rankingRows, readState, render,
+} from '../src/views/history.ts';
+import { PT } from '../../assets/js/core/pt.js';
+
+const NOW = Date.UTC(2020, 4, 1) / 1000;
+function contextIn(lang, me = null) {
+  const text = makeText(lang, lang === 'pt' ? PT : {});
+  return { ...text, fmt: makeFmt(text, { now: () => NOW }), now: () => NOW, data: 'https://data.example/', me };
+}
+const en = contextIn('en'), pt = contextIn('pt');
+/** Markup as what it says: without its tags, and with one space where there's any. */
+const said = markup => String(markup).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+// ---- A small history ----
+
+/** Ten rows: the ones given, then others (ids from 21) with less pp than the last of them. */
+const ten = (...first) => [...first, ...Array.from({ length: 10 - first.length }, (_, i) => [21 + i, 1000 - i * 10, 'c', 0, 1])];
+
+const history = {
+  generated: '2020-05-01', start: '2020-01-01', last: '2020-04-30', follow: 1, recalc: ['2020-04-02'], approx: [8, 9, 10, 11, 12, 42],
+  players: {
+    1: { name: 'Ana', names: [['2020-01-11', 'Ana Velha'], ['2020-04-02', 'Ana']] },
+    2: { name: 'Bo', names: [] },
+    3: { name: '<b>Zé</b>', names: [['2020-01-01', '<b>Zé</b>']] },
+    ...Object.fromEntries([21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 34, 35, 36].map(id => [id, { name: `Player ${id}`, names: [] }])),
+  },
+  frames: [
+    ['2020-01-01', '2020-01-05', ten([1, 5000, 'c', 0, 1], [2, 4000, 'c', 0, 1], [3, 3000, 'c', 0, 1])],
+    ['2020-01-06', '2020-01-10', ten([1, 5100, 'c', 0, 1], [2, 4100, 'c', 0, 1], [3, 3000, 'h', '2020-01-05', 1])],
+    // Bo passes Ana; then ten weeks with nothing read, and a day that was only worked out, with people seen only then.
+    ['2020-01-11', '2020-01-20', ten([2, 5200, 'c', 0, 1], [1, 5100, 'h', '2020-01-10', 1], [3, 3000, 'h', '2020-01-10', 1])],
+    ['2020-04-01', '2020-04-01', ten([2, 5300, 'e', 0, 8], [1, 5200, 'e', 0, 9], [3, 4000, 'e', 0, 10], [31, 3900, 'e', 0, 42],
+      [32, 3800, 'e', '2020-01-20', 1], [33, 3700, 'e', '2020-04-20', 8], [34, [3000, 3600], 'e', '2020-01-20', 1], [35, [null, 2900], 'e', '2020-01-20', 1],
+      [36, [2000, null], 'e', '2020-01-20', 1], [0, [null, 1900], 'u', null, -1])],
+    // Ana is out of it, then back.
+    ['2020-04-02', '2020-04-10', ten([2, 5000, 'c', 0, 1], [3, 3100, 'c', 0, 1])],
+    ['2020-04-11', '2020-04-30', ten([1, 6000, 'c', 0, 1], [2, 5000, 'c', 0, 1], [3, 3100, 'c', 0, 1])],
+  ],
+  notes: [],
+};
+const tl = timeline(history);
+const day = date => dayOf(date);
+
+/** A stand-in for the site's players: Ana, who has a newer name there, and Bo. */
+const site = {
+  players: {
+    rows: 2, id: [1, 2], name: { at: row => ['Ana do Site', 'Bo'][row] }, avatar64: { at: () => '' }, avatar128: { at: () => '' },
+    colour: [0, 0], colourUntil: [0, 0],
+  },
+};
+const data = { tl, core: site };
+const rowsOn = (ctx, date, from = data) => rankingRows(ctx, from, { day: day(date), player: 1, chart: 'pp' }).map(String);
+
+test('The address has the day, the player and the chart; anything else is the default', () => {
+  const start = { day: day('2020-04-30'), player: 1, chart: 'pp' };
+  assert.deepEqual(readState(data, {}), start);
+  assert.deepEqual(readState(data, { date: '2020-01-12', player: '2', chart: 'position' }), { day: day('2020-01-12'), player: 2, chart: 'position' });
+  for (const query of [{ date: 'soon' }, { date: '2020-13-40' }, { player: '99' }, { player: '__proto__' }, { chart: 'x' }]) assert.deepEqual(readState(data, query), start);
+  assert.equal(readState(data, { date: '2013-01-01' }).day, day('2020-01-01'));
+  assert.equal(readState(data, { date: '2033-01-01' }).day, day('2020-04-30'));
+  const { query, defaults } = queryOf(data, start);
+  assert.deepEqual(query, defaults);
+});
+
+test('A day shows its ranking; one without readings shows the latest before it, and says so', () => {
+  assert.deepEqual([rankingOn(tl, day('2020-01-08')).frame, rankingOn(tl, day('2020-01-08')).ago], [1, 0]);
+  const gap = rankingOn(tl, day('2020-03-01'));
+  assert.deepEqual([gap.frame, dateOf(gap.day), gap.ago], [2, '2020-01-20', 41]);
+
+  assert.deepEqual(dayText(en, data, day('2020-01-08')), { title: 'Ranking on 8 Jan 2020', status: '10 of 10 positions confirmed.' });
+  assert.equal(dayText(en, data, day('2020-01-21')).status, 'No reading on this day: the ranking is from 20 Jan 2020, 1 day earlier. 10 of 10 positions confirmed.');
+  assert.equal(dayText(en, data, day('2020-04-01')).status, '0 of 10 positions confirmed.');
+  const { title, status } = dayText(pt, data, day('2020-03-01'));
+  assert.match(title, /^Classificação a 1 mar\. 2020$/);
+  assert.match(status, /^Sem leituras neste dia: a classificação é de 20 jan\. 2020, 41 dias antes\. 10 de 10 posições confirmadas\.$/);
+});
+
+test('Names are the ones they had then, with today’s beside an older one', () => {
+  assert.equal(nameOn(tl, 1, day('2020-01-15')), 'Ana Velha');
+  assert.equal(nameOn(tl, 1, day('2020-01-02')), 'Ana Velha', 'before the first page with a name, the first one');
+  assert.equal(nameOn(tl, 1, day('2020-04-02')), 'Ana');
+  assert.equal(nameOn(tl, 2, day('2020-01-02')), 'Bo', 'no page at all: today’s');
+
+  assert.match(rowsOn(en, '2020-01-15')[1], /Ana Velha<\/span><\/a><span class="rh-now">now Ana do Site<\/span>/);
+  assert.match(rowsOn(pt, '2020-01-15')[1], /agora Ana do Site/);
+  assert.match(rowsOn(en, '2020-04-20', { tl, core: null })[0], /Ana<\/span><\/span><\/div>/, 'the same name then and now is said once');
+});
+
+test('Each position says how it’s known: read, worked out, or not at all', () => {
+  const how = row => row.match(/<td class="col-opt rh-how">(.*?)<\/td>/)[1];
+  const pp = row => said(row.match(/<td class="num">(.*?)<\/td>/)[1]);
+  const rows = rowsOn(en, '2020-04-01');
+  assert.deepEqual(rows.map(how), [
+    'Estimated from world rank', 'Estimated from score dates', 'Estimated between two readings',
+    'Estimated', // a source the page has no words for yet
+    'Estimated, pp from 20 Jan 2020', 'Estimated, pp from 20 Apr 2020', 'Estimated, read 20 Jan 2020', 'Estimated, read 20 Jan 2020', 'Estimated, read 20 Jan 2020',
+    'Not in any source',
+  ]);
+  assert.deepEqual(rows.map(pp), [
+    '≈ about 5,300 pp', '≈ about 5,200 pp', '≈ about 4,000 pp', '≈ about 3,900 pp', '3,800 pp', '≈ about 3,700 pp',
+    '3,000–3,600 pp', 'under 2,900 pp', 'over 2,000 pp', 'under 1,900 pp',
+  ]);
+  assert.ok(rows.every(row => row.includes('rh-est')));
+  assert.match(rows[9], /Unknown player/);
+
+  const read = rowsOn(en, '2020-01-12');
+  assert.deepEqual(read.slice(0, 3).map(how), ['Confirmed', 'Confirmed on 10 Jan 2020', 'Confirmed on 10 Jan 2020']);
+  assert.ok(!read.some(row => row.includes('rh-est')));
+  assert.deepEqual(rowsOn(pt, '2020-04-01').map(how).slice(6), ['Estimada, lida a 20 jan. 2020', 'Estimada, lida a 20 jan. 2020', 'Estimada, lida a 20 jan. 2020', 'Em nenhuma fonte']);
+  // On phones the same is under the name (the column folds away), after who that is now.
+  assert.match(read[1], /<div class="cell-sub">now Ana do Site · Confirmed on 10 Jan 2020<\/div>/);
+});
+
+test('Only the site’s own players link to their profile, and names are escaped', () => {
+  const rows = rowsOn(en, '2020-01-12');
+  assert.match(rows[0], /<a class="player" href="\/player\/2">/);
+  assert.match(rows[2], /<span class="player"><img [^>]*src="https:\/\/a\.ppy\.sh\/3"/);
+  assert.ok(rows[2].includes('&lt;b&gt;Zé&lt;/b&gt;') && !rows[2].includes('<b>Zé'));
+  assert.ok(!rowsOn(en, '2020-01-12', { tl, core: null }).some(row => row.includes('/player/')), 'without the packs, nobody has a link');
+  const page = String(render(en, data, readState(data, {})));
+  assert.ok(!page.includes('/player/3"') && !page.includes('<b>Zé'));
+});
+
+test('The picked player is marked in the ranking, and so are you', () => {
+  const rows = rankingRows(contextIn('en', 2), data, { day: day('2020-01-12'), player: 1, chart: 'pp' }).map(String);
+  assert.match(rows[0], /^<tr class="me">/);
+  assert.match(rows[1], /^<tr class="target">/);
+});
+
+test('Previous and next change go to the first day of another order, past the days it only had other pp', () => {
+  assert.equal(dateOf(changeFrom(tl, day('2020-01-02'), 1)), '2020-01-11');
+  assert.equal(dateOf(changeFrom(tl, day('2020-03-01'), 1)), '2020-04-01');
+  assert.equal(dateOf(changeFrom(tl, day('2020-01-15'), -1)), '2020-01-01');
+  assert.equal(dateOf(changeFrom(tl, day('2020-04-01'), -1)), '2020-01-11');
+  assert.equal(dateOf(changeFrom(tl, day('2020-04-20'), 1)), '2020-04-30', 'after the last, the last day');
+  assert.equal(dateOf(changeFrom(tl, day('2020-01-08'), -1)), '2020-01-01', 'before the first, the first day');
+});
+
+test('Who was #1 and the time in the top 10 come from confirmed readings only', () => {
+  assert.deepEqual(leaders(tl).map(l => [dateOf(l.day), l.id, l.pp]), [['2020-01-01', 1, 5000], ['2020-01-11', 2, 5200], ['2020-04-11', 1, 6000]]);
+  const ana = stays(tl).get(1), bo = stays(tl).get(2);
+  assert.deepEqual([ana.days, ana.daysFirst], [5 + 5 + 10 + 20, 5 + 5 + 20], 'the estimated day in April isn’t one');
+  assert.deepEqual([ana.best, dateOf(ana.bestOn), ana.top, dateOf(ana.topOn)], [1, '2020-01-01', 6000, '2020-04-11']);
+  assert.deepEqual([bo.top, dateOf(bo.topOn)], [5200, '2020-01-11'], 'not the 5,300 that was worked out');
+  assert.equal(stays(tl).get(36), undefined, 'never read in it');
+
+  const page = said(render(en, data, readState(data, {})));
+  assert.match(page, /Since Player pp then 11 Apr 2020 Ana do Site 6,000 11 Jan 2020 Bo 5,200 1 Jan 2020 Ana do Site 5,000/);
+  assert.match(page, /Player Days At #1 Highest pp Bo 49 19 5,200/);
+});
+
+test('The picked player’s tile: their place on the day, or that they’re not in it', () => {
+  const tile = (date, player = 1, ctx = en) => said(dayTile(ctx, data, { day: day(date), player, chart: 'pp' }));
+  assert.equal(tile('2020-01-12'), 'On this day #2 5,100 pp');
+  assert.equal(tile('2020-04-01'), 'On this day #2 ≈ about 5,200 pp , estimated');
+  assert.equal(tile('2020-04-05'), 'On this day — not in the top 10');
+  assert.equal(tile('2020-04-05', 1, pt), 'Neste dia — fora do top 10');
+  assert.match(said(playerStats(en, data, { day: day('2020-01-12'), player: 36, chart: 'pp' })), /Best position — Highest pp — Days in the top 10 0$/);
+});
+
+test('Playing moves by days, hurries over a long time without readings, and ends on the last day', () => {
+  assert.equal(playFrom(tl, day('2020-01-02'), 0.1) - day('2020-01-02'), 7.5);
+  assert.equal(playFrom(tl, day('2020-01-12'), 0.05) - day('2020-01-12'), 45, 'twelve times faster while the next ranking is weeks away');
+  assert.equal(dateOf(playFrom(tl, day('2020-01-21'), 5)), '2020-04-01', 'but never past it');
+  assert.equal(playFrom(tl, day('2020-04-29'), 5), day('2020-04-30'));
+});
+
+const shape = line => line.stretches.map(s => [s.estimated ? 'dashed' : 'solid', ...s.points.map(([d, v]) => `${dateOf(d).slice(5)} ${v}`)]);
+
+test('A line is solid where it was read and dashed where it’s estimated, and breaks over gaps and absences', () => {
+  const ana = linesOf(tl, 'pp').get(1);
+  assert.deepEqual(shape(ana), [
+    ['solid', '01-01 5000', '01-05 5000', '01-06 5100', '01-10 5100', '01-11 5100', '01-20 5100'],
+    ['solid', '04-11 6000', '04-30 6000'],
+  ]);
+  // The one estimated day stands alone, too short for a line: a hollow dot. So does April's end, under 20 days.
+  assert.deepEqual(ana.dots.map(d => [dateOf(d.day), d.value, d.estimated]), [['2020-01-20', 5100, false], ['2020-04-01', 5200, true], ['2020-04-30', 6000, false]]);
+
+  const bo = linesOf(tl, 'position').get(2);
+  assert.deepEqual(shape(bo)[0], ['solid', '01-01 2', '01-05 2', '01-06 2', '01-10 2', '01-11 2', '01-11 1', '01-20 1'], 'a place holds until the day it changes');
+  // A range, or another day's pp, isn't a point of the pp line, but it is a place.
+  assert.equal(linesOf(tl, 'pp').get(34), undefined);
+  assert.equal(linesOf(tl, 'pp').get(32), undefined);
+  assert.deepEqual(linesOf(tl, 'position').get(34).dots, [{ day: day('2020-04-01'), value: 7, estimated: true }]);
+});
+
+test('Where only a range is known, the line runs through its middle, with a band around the picked player’s', () => {
+  const ranged = timeline({ ...history, last: '2020-03-01', frames: [
+    ['2020-01-01', '2020-01-01', ten([1, 4000, 'c', 0, 1], [2, 3000, 'c', 0, 1])],
+    ['2020-01-15', '2020-01-15', ten([1, [4000, 5000], 'e', 0, 12], [2, [2000, null], 'e', 0, 12])],
+    ['2020-02-01', '2020-02-01', ten([1, [4200, 5400], 'e', 0, 11], [2, 3100, 'e', 0, 11])],
+    ['2020-02-15', '2020-03-01', ten([1, 5000, 'c', 0, 1], [2, 3200, 'c', 0, 1])],
+  ] });
+  const ana = linesOf(ranged, 'pp').get(1), bo = linesOf(ranged, 'pp').get(2);
+  assert.deepEqual(shape(ana), [['dashed', '01-01 4000', '01-15 4500', '02-01 4800', '02-15 5000'], ['solid', '02-15 5000', '03-01 5000']]);
+  assert.deepEqual(ana.bands.map(b => b.map(([d, low, high]) => `${dateOf(d).slice(5)} ${low}-${high}`)), [['01-01 4000-4000', '01-15 4000-5000', '02-01 4200-5400', '02-15 5000-5000']]);
+  assert.deepEqual([bo.bands, shape(bo)[0]], [[], ['dashed', '01-01 3000', '02-01 3100', '02-15 3200']], 'an open range has no middle');
+  assert.deepEqual(linesOf(ranged, 'position').get(1).bands, []);
+
+  const band = player => String(rankingChart(en, ranged, linesOf(ranged, 'pp'), plotOf(ranged, 'pp', 800), player, '')).match(/class="rh-band" d="([^"]*)"/)[1];
+  assert.match(band(1), /^M[\d. L]+Z$/);
+  assert.equal(band(2), '');
+  const [first, , third] = rankingRows(en, { tl: ranged, core: null }, { day: day('2020-01-20'), player: 1, chart: 'pp' }).map(said);
+  assert.match(first, /4,000–5,000 pp Rough estimate$/);
+  assert.match(third, /Confirmed$/);
+  assert.match(said(rankingRows(en, { tl: ranged, core: null }, { day: day('2020-02-01'), player: 1, chart: 'pp' })[1]), /≈ about 3,100 pp Estimated from dated plays$/);
+});
+
+test('The chart: everyone’s lines at the width it’s shown in, the picked player’s on top, and steps that are steps', () => {
+  for (const width of [343, 1148]) {
+    const plot = plotOf(tl, 'position', width);
+    const svg = String(rankingChart(en, tl, linesOf(tl, 'position'), plot, 2, chartLabel(en, data, { day: 0, player: 2, chart: 'position' })));
+    assert.match(svg, new RegExp(`viewBox="0 0 ${width} `));
+    assert.match(svg, /role="img" tabindex="0" aria-label="Bo’s position while in the top 10/);
+    assert.ok(!/NaN|undefined|Infinity/.test(svg));
+    const picked = svg.slice(svg.indexOf('class="rh-picked"')).match(/<path class="line" d="([^"]*)"/)[1];
+    let [x, y] = [0, 0];
+    for (const [, command, a, b] of picked.matchAll(/([ML])([\d.]+) ([\d.]+)/g)) {
+      if (command === 'L') assert.ok(Math.abs(a - x) < 0.6 || Math.abs(b - y) < 0.6, `a slope in ${picked}`);
+      [x, y] = [Number(a), Number(b)];
+    }
+    assert.equal(plot.dayAt(plot.x(day('2020-02-10'))), day('2020-02-10'));
+    assert.deepEqual([plot.dayAt(-50), plot.dayAt(5000)], [tl.first, tl.last]);
+    assert.ok(plot.y(1) < plot.y(10), '#1 is on top');
+  }
+  const plot = plotOf(tl, 'pp', 800);
+  assert.ok(plot.y(6000) < plot.y(5000) && plot.y(0) > plot.y(5000));
+  assert.match(dayMark(plot, day('2020-01-12'), 5100, 'x'), /<line class="x" .*<circle class="rh-here"/);
+  assert.ok(!dayMark(plot, day('2020-01-12'), null, 'x').includes('circle'));
+  // The days osu! recalculated pp are only on the pp chart, and in its key.
+  const recalc = kind => [String(rankingChart(en, tl, linesOf(tl, kind), plotOf(tl, kind, 800), 1, '')).includes('rh-recalc'), said(legend(en, data, { day: 0, player: 1, chart: kind })).includes('recalculated')];
+  assert.deepEqual([recalc('pp'), recalc('position')], [[true, true], [false, false]]);
+});
+
+test('The chart’s bubble has the day’s ten, and the live region the picked player’s', () => {
+  const tip = said(chartTip(en, data, day('2020-04-01'), 1));
+  assert.match(tip, /^1 Apr 2020 1\. Bo ≈ 5,300 2\. Ana Velha ≈ 5,200 3\. /);
+  assert.match(tip, /7\. Player 34 3,000–3,600 .*10\. Unknown player under 1,900 0 of 10 positions confirmed\.$/);
+  assert.match(said(chartTip(en, data, day('2020-03-01'), 1)), /Ranking of 20 Jan 2020, 41 days earlier/);
+  assert.equal(chartSentence(en, data, day('2020-04-01'), 1), '1 Apr 2020: Ana Velha #2, about 5,200 pp.');
+  assert.equal(chartSentence(en, data, day('2020-04-05'), 1), '5 Apr 2020: Ana isn’t in the top 10.');
+  assert.equal(chartSentence(pt, data, day('2020-01-12'), 1), '12 jan. 2020: Ana Velha #2, 5100 pp.');
+});
+
+test('The page is a tab of Community, in both languages', () => {
+  for (const [ctx, place, tab, heading] of [[en, 'Community', 'Ranking history', 'Ranking on 1 Mar 2020'], [pt, 'Comunidade', 'Histórico', 'Classificação a 1 mar. 2020']]) {
+    const page = String(render(ctx, data, readState(data, { date: '2020-03-01' })));
+    assert.deepEqual([...page.matchAll(/<h1[^>]*>(.*?)<\/h1>/g)].map(m => said(m[1])), [place]);
+    assert.deepEqual([...page.matchAll(/<a [^>]*aria-current="page"[^>]*>(.*?)<\/a>/g)].map(m => said(m[1])), [tab]);
+    assert.ok(page.includes(`<h2 id="rh-title">${heading}</h2>`));
+    assert.match(page, /id="rh-slider" min="18262" max="18382" step="1" value="18322"/);
+    assert.match(page, /id="rh-date" min="2020-01-01" max="2020-04-30" value="2020-03-01"/);
+    assert.equal((page.slice(page.indexOf('rh-table'), page.indexOf('rh-note')).match(/<tr class=/g) ?? []).length, 10);
+    assert.match(page, /<a href="\/history\?date=2020-04-11" data-day="18363">/);
+  }
+});
+
+test('The sources: dated plays and the rough years are only explained with a file that has them', () => {
+  const page = approx => said(render(en, { tl: timeline({ ...history, approx }), core: null }, readState(data, {})));
+  const both = page([8, 9, 10, 11, 12]), neither = page([8, 9, 10]);
+  assert.ok(both.includes('the dated plays this site keeps') && both.includes('Before July 2014'));
+  assert.ok(!neither.includes('dated plays') && !neither.includes('Before July 2014') && neither.includes('Sources and accuracy'));
+});
+
+test('The site’s own file: every ranking draws, in both languages', () => {
+  const real = { tl: timeline(JSON.parse(fs.readFileSync(new URL('../../assets/ranking-history/timeline.json', import.meta.url), 'utf8'))), core: null };
+  for (const ctx of [en, pt]) {
+    for (const from of real.tl.from) {
+      const state = { day: from, player: real.tl.history.follow, chart: 'pp' };
+      const rows = rankingRows(ctx, real, state).map(String);
+      const markup = `${rows.join('')}${dayTile(ctx, real, state)}${chartTip(ctx, real, from, state.player)}`;
+      assert.equal(rows.length, 10);
+      assert.ok(!/NaN|undefined|null|Invalid/.test(markup), `${dateOf(from)}: ${said(markup)}`);
+    }
+    const page = String(render(ctx, real, readState(real, {})));
+    assert.ok(!/NaN|undefined|Invalid/.test(page));
+    for (const kind of ['pp', 'position']) assert.ok(!/NaN|undefined|Infinity/.test(String(rankingChart(ctx, real.tl, linesOf(real.tl, kind), plotOf(real.tl, kind, 343), real.tl.history.follow, ''))));
+  }
+});

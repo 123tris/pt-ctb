@@ -27,6 +27,8 @@ export const PAGE_MODULES: Readonly<Record<string, { entry: string; old?: string
   'maps': { entry: 'maps', old: 'maps' },
   'map/:id': { entry: 'map', old: 'map' },
   'activity': { entry: 'activity', old: 'activity' },
+  // The ranking history, from the site's own file (assets/ranking-history): no old page.
+  'history': { entry: 'history' },
   'challenges/:tab?': { entry: 'challenges', old: 'challenges' },
   'duel/:id': { entry: 'duel', old: 'duel' },
   'games/:game?': { entry: 'games', old: 'games' },

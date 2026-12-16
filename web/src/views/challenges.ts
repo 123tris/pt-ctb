@@ -126,7 +126,7 @@ const labels = challengeLabels;
 function intro(ctx: Ctx, slug: Slug): Value {
   const { t, th } = ctx;
   switch (slug) {
-    case 'week': return th('A new map every Monday. The community votes for the next one on Discord; the week’s best plays and the vote are on {activity}.', { activity: html`<a href="/activity?view=week">${t('Activity')}</a>` });
+    case 'week': return th('A new map every Monday. The community votes for the next one on Discord; the week’s best plays and the vote are on the {activity} page.', { activity: html`<a href="/activity?view=week">${t('Community')}</a>` });
     case 'hill': return hill.intro(ctx);
     case 'duels': return duels.intro(ctx);
     case 'dan': return dan.intro(ctx);

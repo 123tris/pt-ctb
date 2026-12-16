@@ -45,7 +45,8 @@ and is imported by both the exporter and the pages, so the two can't drift apart
 | `/rankings/ranked/{year}` | The Ranked tab by year ranked: pp from plays on the maps ranked (or approved) that year alone, catch maps and converts alike, each map's best-pp play weighted as osu! does (no bonus pp). From the years pack (`engine/…/Export/Build.Years.cs`) |
 | `/players`, `/player/{id}/{tab}` | Player list (the header search's "all results", not in the nav; `?region={code}` for one region's players) and profiles (scores, Dan, pp history, the player's region) |
 | `/maps`, `/map/{id}` | Map search and per-map Portuguese leaderboards |
-| `/activity`, `/activity?view=plays` | Snipes, top plays, Dan passes, overtakes; recent plays |
+| `/activity`, `/activity?view={plays,week}` | Community: snipes, top plays, Dan passes, overtakes (`?kind=` for one kind); recent plays; the bot's weekly recap |
+| `/history` | Community's Ranking history: Portugal's osu!catch top 10 on any day over the years (`?date=`), one player followed over the years (`?player=`, `?chart=position`), who was #1 and the days in the top 10. From a file in the repo, not the export (below) |
 | `/challenges/{week,dan,targets}` | This week (map of the week); the Dan course (`?stage={n}`; old `/dan` links redirect here); snipe targets (vulnerable #1s, bounties, one-player maps, unclaimed) |
 | `/challenges/duels`, `/duel/{id}` | Duels: rated 1v1s played in osu! lobbies (the ladder, duels being played, the latest results), and each duel round by round, the link the bot posts with a result. Only once the bot writes `Duels/` |
 | `/challenges/community`, `/challenge/{id}`, `/challenge/new` | Community challenges: point races players make for each other (a list of maps, points for your grade on each, prizes for the first to reach the target: bananas the bot holds, or something the creator hands over, like osu! supporter). Posting one costs 2,000 bananas; the site's own (`challenges/house.js`) are free and paid by the house. The list, each challenge's standings, and the creator's form. From the site's endpoints (`challenges/`), not the export |
@@ -71,6 +72,23 @@ choose that. Discord doesn't say who clicked, so the choice is the browser's `ma
 `/maplinks/{osu,ptcatch}`: followed as a link from the map page the first time a bot link lands there, or from the
 bot's `!maplinks` (which lands on Settings' map links, saying it's saved), and asked with a POST by the Settings page,
 which stays where it is. A map the site has nothing on (no plays, no challenge running on it) always goes to osu!.
+
+### The ranking history's data
+
+`/history` draws one file, `assets/ranking-history/timeline.json` (about 40 KB compressed), which is in the repo and
+loaded on that page only. It's made in another project, "Portugal History Ranking Scraper", out of archived rankings and
+profiles. To take a new copy of it:
+
+```powershell
+node tools/import-history.mjs "<the project>\data\timeline.json"
+npm test
+```
+
+Then commit the two files it wrote, the data and its address (`web/src/gen/ranking-history.ts`). The address has the
+content's hash in it, so nobody is shown an old copy, and the new data is live with the next deploy. The script checks
+the file first: if anything in it would mislead or break the page, it says what and changes nothing. It also says what
+is different from the file before, and when the page's own words about the sources need another look.
+`tools/lib/ranking-history.mjs` describes the format.
 
 ## Running it
 

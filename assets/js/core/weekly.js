@@ -1,5 +1,5 @@
 // The weekly recap the bot posts on Discord every Monday (challenges.json `weekly`): the week so far, the open vote for a
-// coming map of the week and past weeks. In full on Activity's "This week" tab; as a short summary on the home page.
+// coming map of the week and past weeks. In full on Community's "This week" tab; as a short summary on the home page.
 
 import { html } from './html.js';
 import { S } from './model.js';
@@ -69,7 +69,7 @@ function pastWeeks(past, maps, index) {
   ${weeks.some(p => !p.complete) ? html`<p class="faint small mt-2">* ${t('The bot was offline for part of this week, so some plays may be missing.')}</p>` : ''}`;
 }
 
-/** The whole recap (Activity's "This week" tab). Each part only appears once the bot has written it. */
+/** The whole recap (Community's "This week" tab). Each part only appears once the bot has written it. */
 export function weeklyRecap(weekly, maps, index) {
   if (!hasWeekly(weekly)) return empty(t('The first weekly recap arrives with the bot’s Monday post.'));
   const { current, mapVote, past = [] } = weekly;

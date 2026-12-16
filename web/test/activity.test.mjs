@@ -1,5 +1,5 @@
 // node --test web/test/activity.test.mjs
-// The Activity page drawn in Node from an export (skipped without one): the feed, its filters, recent plays and the
+// Community's feed drawn in Node from an export (skipped without one): the feed, its filters, recent plays and the
 // weekly recap, against activity.json and challenges.json.
 
 import test from 'node:test';

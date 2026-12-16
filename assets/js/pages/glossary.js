@@ -12,7 +12,7 @@ const SECTIONS = [
     [t('Combo, misses and FC'), t('Combo counts fruit caught in a row. A miss breaks it. An FC (full combo) means no misses at all.')],
     [t('Grades'), th('In osu!catch the grade comes from accuracy alone: {X} is 100%, {S} over 98%, {A} over 94%, {B} over 90%, {C} over 85%, and {D} below that. Silver letters mean the play used HD or FL.',
       Object.fromEntries(['X', 'S', 'A', 'B', 'C', 'D'].map(g => [g, gradeBadge(g)])))],
-    [t('#1 and snipes'), t('The best Portuguese score on a map is its #1. Taking someone’s #1 is a snipe, and the Activity page lists every one.')],
+    [t('#1 and snipes'), t('The best Portuguese score on a map is its #1. Taking someone’s #1 is a snipe, and the Community page lists every one.')],
   ]],
   [t('Leaderboards'), [
     [t('Converts'), t('osu!standard maps played in catch mode. osu! converts them automatically, so every standard map is also a catch map. This community keeps its own pp leaderboard for them.')],

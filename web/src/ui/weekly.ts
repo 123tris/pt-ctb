@@ -1,5 +1,5 @@
 // The week's pass race as the bot runs it, as assets/js/core/weekly.js draws it: the week so far (home) and the whole
-// recap (Activity's "This week"). challenges.json (or home.json) carries `weekly`: { current: { start, end, passes,
+// recap (Community's "This week"). challenges.json (or home.json) carries `weekly`: { current: { start, end, passes,
 // players, complete, top, most }, mapVote, past }.
 
 import { html, type Safe } from '../kernel/html.ts';
@@ -122,7 +122,7 @@ function pastWeeks(ctx: Ctx, past: PastWeek[], maps: Record<string, MapMeta>, pl
   ${weeks.some(p => !p.complete) ? html`<p class="faint small mt-2">* ${t('The bot was offline for part of this week, so some plays may be missing.')}</p>` : ''}`;
 }
 
-/** The whole recap (Activity's "This week" tab). Each part only appears once the bot has written it. */
+/** The whole recap (Community's "This week" tab). Each part only appears once the bot has written it. */
 export function weeklyRecap(ctx: Ctx, weekly: Weekly | null | undefined, maps: Record<string, MapMeta>, players: Players): Safe {
   const { t, fmt } = ctx;
   if (!weekly || !hasWeekly(weekly)) return empty(t('The first weekly recap arrives with the bot’s Monday post.'));

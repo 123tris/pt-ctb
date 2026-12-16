@@ -20,6 +20,11 @@
 /assets/img/*
   Cache-Control: public, max-age=604800
 
+# The ranking history (/history): its address has the hash of its content in it (web/src/gen/ranking-history.ts, written
+# by tools/import-history.mjs), so browsers can keep it like the code below.
+/assets/ranking-history/*
+  Cache-Control: public, max-age=31536000, immutable
+
 # Code and fonts are only ever asked for as x.js?v=<hash of all the code> (tools/build-site.mjs puts it on every
 # address in index.html, every import and every url() in the CSS), so a deploy that changes any of them changes every
 # address, and an address never gets other content: browsers can keep them for a year without asking again. (The old

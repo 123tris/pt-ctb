@@ -68,6 +68,9 @@ const ROUTES: { pattern: RegExp; first: (m: RegExpMatchArray, query: URLSearchPa
   // maps-top.json for a first visit's first page, which needn't wait for the search pack (entries/maps.ts).
   { pattern: /^maps$/, first: () => ({ packs: [CORE, SEARCH], json: ['maps-top.json'] }) },
   { pattern: /^activity$/, first: () => ({ packs: [CORE], json: ['activity.json', 'challenges.json'] }) },
+  // The ranking history: the players, for their links. The history itself comes with the site, not with the data
+  // (entries/history.ts).
+  { pattern: /^history$/, first: () => ({ packs: [CORE], json: [] }) },
   { pattern: /^records$/, first: () => ({ packs: [CORE], json: ['records.json', 'economy.json'] }) },
   // The bot's list; an export without one shows the hand-written list.
   { pattern: /^commands$/, first: () => ({ packs: [], json: ['commands.json'] }) },

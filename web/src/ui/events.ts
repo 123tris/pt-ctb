@@ -146,7 +146,7 @@ function quip(ctx: Ctx, e: ActivityEvent): string | null {
 }
 
 /**
- * Plays worth a tip (a snipe, top play, Dan, crown, duel won or claim): on the Activity page, for a signed-in player,
+ * Plays worth a tip (a snipe, top play, Dan, crown, duel won or claim): on Community's feed, for a signed-in player,
  * never their own.
  */
 const TIPPABLE = new Set(['snipe', 'top', 'dan', 'crown', 'duel', 'bounty']);

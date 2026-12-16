@@ -10,6 +10,7 @@ export const PAGES = [
   'maps',
   'map/:id',
   'activity',
+  'history',
   'challenges/:tab?',
   'duel/:id',
   'games/:game?',

@@ -1,4 +1,4 @@
-// /activity for the app's router: the events feed, recent plays and the weekly recap, from activity.json and
+// /activity (Community) for the app's router: the events feed, recent plays and the weekly recap, from activity.json and
 // challenges.json (optional, for "This week") with players from the core pack.
 
 import { page } from '../client/page.ts';
@@ -16,7 +16,7 @@ export default page<Data>({
     ]);
     return { core, activity, challenges };
   },
-  title: ctx => ctx.t('Activity'),
+  title: ctx => ctx.t('Community'),
   render: (ctx, data, { query }) => render(ctx, data, readState(ctx, data, query)),
   mount: (root, ctx, data, { query }) => mount(root, ctx, data, readState(ctx, data, query)),
 });

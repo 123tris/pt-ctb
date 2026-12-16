@@ -1,11 +1,13 @@
-// The Activity page (/activity), as assets/js/pages/activity.js draws it: the events feed, filtered by kind, the recent
-// plays, and the bot's weekly recap. From activity.json and challenges.json, with players from the core pack.
+// Community's feed (/activity), as assets/js/pages/activity.js draws it: the events, filtered by kind, the recent
+// plays, and the bot's weekly recap. From activity.json and challenges.json, with players from the core pack. The
+// place's other page, the ranking history, is views/history.ts; ui/community-tabs.ts has the title and tabs they share.
 
 import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { S } from '../kernel/model.ts';
-import { chipGroup, empty, resultCount, tabs } from '../ui/page.ts';
+import { chipGroup, empty, resultCount } from '../ui/page.ts';
+import { communityHead } from '../ui/community-tabs.ts';
 import { eventItem, type ActivityEvent } from '../ui/events.ts';
 import { scoreRow, type Cat, type Play } from '../ui/scores.ts';
 import { hasWeekly, weeklyRecap, type Weekly } from '../ui/weekly.ts';
@@ -98,16 +100,9 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
       scoreRow(ctx, { s: s as Play, meta: data.activity.maps[(s as Play)[S.MAP]], player: uid, players: data.core.players, cat }))}</div>`
     : feed(ctx, data, shown);
   return html`
-    <header class="page-head">
-      <h1>${t('Activity')}</h1>
-      <p>${t('Snipes, crowns, bounties, new top plays, Dan passes and leaderboard climbs from the last four months.')}</p>
-    </header>
-    ${tabs([
-      { href: '/activity', label: t('Events'), active: state.view === 'events' },
-      { href: '/activity?view=plays', label: t('Recent plays'), active: state.view === 'plays' },
-      ...(weekly ? [{ href: '/activity?view=week', label: t('This week'), active: state.view === 'week' }] : []),
-    ], t('Activity views'))}
-    ${state.view === 'events' ? html`<div id="kinds" class="mb-3">${chipGroup(t('Show'), 'kind', [
+    ${communityHead(ctx, state.view, { week: Boolean(weekly) })}
+    ${state.view === 'events' ? html`<p class="muted tabs-intro">${t('Snipes, crowns, bounties, new top plays, Dan passes and leaderboard climbs from the last four months.')}</p>
+    <div id="kinds" class="mb-3">${chipGroup(t('Show'), 'kind', [
       ['', t('All')], ...groupsOf(ctx, data).map(([k, label]): [string, string] => [k, label]),
     ], state.kind)}</div>
     <p class="result-count" id="count">${resultCount(ctx, shown.length, data.activity.events.length, 'event')}</p>` : ''}

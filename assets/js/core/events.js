@@ -111,7 +111,7 @@ function quip(e) {
 }
 
 /**
- * Plays worth a tip: a snipe, a top play, a Dan pass, a crown, a duel won or a claim. Only on the Activity page (`tips`), only for a
+ * Plays worth a tip: a snipe, a top play, a Dan pass, a crown, a duel won or a claim. Only on Community's feed (`tips`), only for a
  * signed-in player, never on their own.
  */
 const TIPPABLE = new Set(['snipe', 'top', 'dan', 'crown', 'duel', 'bounty']);

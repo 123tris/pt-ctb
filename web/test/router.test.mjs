@@ -59,7 +59,7 @@ test('the page table: every address the old app loads, with the same new entry a
 const ADDRESSES = [
   '', '/', 'rankings', 'rankings/loved', 'rankings/mods', 'rankings/', 'rankings/ranked/2024', 'rankings/converts/2024',
   'rankings/ranked/x', 'rankings/ranked/2024/x', 'players', 'player/3821475', 'player/3821475/loved',
-  'player/3821475/converts', 'player/abc', 'player', 'player/1/2/3', 'maps', 'map/2311555', 'map', 'map/x', 'activity',
+  'player/3821475/converts', 'player/abc', 'player', 'player/1/2/3', 'maps', 'map/2311555', 'map', 'map/x', 'activity', 'history',
   'challenges', 'challenges/dan', 'challenges/hill', 'challenges/bounties', 'dan', 'dan/x', 'verify', 'duel/7', 'duel',
   'games', 'games/guess', 'games/daily', 'games/quiz', 'calculator', 'compare', 'compare/1', 'compare/1/2', 'compare/1/2/3',
   'compare/x/y', 'records', 'shop', 'admin', 'recap/3821475', 'recap/3821475/2024', 'recap', 'commands', 'join', 'team',
@@ -106,7 +106,7 @@ test('the top bar\u2019s places: every link opens a page of its own place, and C
   const html = fs.readFileSync(path.join(repo, 'index.html'), 'utf8');
   const nav = html.slice(html.indexOf('<nav id="nav"'), html.indexOf('</nav>'));
   const links = [...nav.matchAll(/<a class="nav-top" href="\/([^"]*)" data-place="(\w+)"/g)].map(m => [m[1], m[2]]);
-  assert.deepEqual(links.map(([, place]) => place), ['leaderboards', 'goals', 'challenges', 'activity', 'top10', 'maps', 'games']);
+  assert.deepEqual(links.map(([, place]) => place), ['leaderboards', 'goals', 'challenges', 'community', 'top10', 'maps', 'games']);
   for (const [href, place] of links) {
     assert.ok(match(href), href);
     assert.equal(placeOf(href), place, href);
@@ -120,7 +120,7 @@ test('the top bar\u2019s places: every link opens a page of its own place, and C
   assert.equal(placeOf('challenges/nowhere'), 'goals');
   // Pages under a place that aren't in the bar, and the pages in no place (the gear's menu, the home page).
   for (const [path, place] of [['records', 'leaderboards'], ['player/1/loved', 'leaderboards'], ['compare/1/2', 'leaderboards'], ['recap/1', 'leaderboards'],
-    ['players', 'leaderboards'], ['duel/7', 'challenges'], ['challenge/new', 'challenges'], ['map/5', 'maps'], ['calculator', 'maps'], ['top10/vote', 'top10'],
+    ['players', 'leaderboards'], ['duel/7', 'challenges'], ['challenge/new', 'challenges'], ['map/5', 'maps'], ['calculator', 'maps'], ['top10/vote', 'top10'], ['activity', 'community'], ['history', 'community'],
     ['games/guess', 'games'], ['', null], ['settings', null], ['shop', null], ['join', null], ['glossary', null], ['commands', null], ['admin', null], ['nope', null]]) {
     assert.equal(placeOf(path), place, path);
   }
