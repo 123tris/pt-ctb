@@ -33,7 +33,8 @@ Ported:
 - a duel's page (`/duel/:id`), from its file (`duels/<n>.json`) and the core pack.
 - the admin panel (`/admin`): the players from the core pack (names, the player picker), the rest from the JSON the
   old page reads (admin.json, hill.json, bounties.json) and the admin's own requests from the site's endpoints. Signed
-  out, it loads nothing.
+  out, it loads nothing. Its Status tab (`?tab=status`, new) reads `/api/admin/status` and the core pack (the admins'
+  names).
 
 Still the old client's: nothing a visit loads. The old app and pages (`assets/js`) are the fallback: index.html loads
 the old app where the new one can't load (the github.io copy, served from the repo as it is, has no `assets/web`), and a

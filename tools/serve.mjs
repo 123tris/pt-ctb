@@ -16,6 +16,10 @@
 // kept in a temp folder (served at /local-replays/) and no osu! API (a score is checked against the data). The season
 // is the built-in one unless TOP10_SEASON is set in the shell (top10/season.js), e.g. one that's open now:
 //   TOP10_SEASON='{"year":2026,"opens":"2026-11-01T00:00:00Z","closes":"2026-11-30T23:59:59Z","reveal":"2026-12-02T12:00:00Z","thanksUntil":"2026-12-31T23:59:59Z"}'
+// --economy also answers the admin panel's status tab (/admin?tab=status: GET /api/admin/status, status/api.js), with the
+// usage database too when --usage is on. Cloudflare's own figures need CF_ACCOUNT_ID and CF_API_TOKEN in the shell (a
+// real token: a way to try one before it goes on the Pages project), or --cf-sample for made-up ones
+// (tools/lib/cloudflare-sample.mjs).
 //
 // Review aids, for requests to localhost only (tools/local-review.js, never deployed): a "Design: after / before"
 // button sits in the corner. "Before" sets a cookie, and then the site is served as it was where this branch last took
@@ -51,10 +55,15 @@ const economy = process.argv.includes('--economy') ? await economyFunctions() : 
  * which player to be instead of asking osu! (localhost only; it makes a real session token with the local secret).
  */
 async function economyFunctions() {
-  const [{ sqliteD1 }, api, { makeSession }, { makeProof }, { recordSignin }, top10] = await Promise.all([
+  const [{ sqliteD1 }, api, { makeSession }, { makeProof }, { recordSignin }, top10, status, { cloudflareSample }] = await Promise.all([
     import('./lib/d1-sqlite.mjs'), import('../economy/api.js'), import('../signin/session.js'), import('../signin/proof.js'), import('../economy/store.js'),
-    import('../top10/api.js'),
+    import('../top10/api.js'), import('../status/api.js'), import('./lib/cloudflare-sample.mjs'),
   ]);
+  // The status tab's Cloudflare figures: made up (--cf-sample), the shell's real token, or none.
+  const sample = process.argv.includes('--cf-sample');
+  const cloudflare = sample ? { CF_ACCOUNT_ID: 'sample', CF_API_TOKEN: 'sample' }
+    : process.env.CF_ACCOUNT_ID && process.env.CF_API_TOKEN ? { CF_ACCOUNT_ID: process.env.CF_ACCOUNT_ID, CF_API_TOKEN: process.env.CF_API_TOKEN } : {};
+  const fetcher = sample ? cloudflareSample() : fetch;
   const file = path.join(os.tmpdir(), 'ptctb-economy-local.sqlite');
   console.log(`Bananas Functions over ${file}: DAILY_SEED, ECONOMY_INBOX_KEY and the session secret are all "local".`);
   const env = {
@@ -74,6 +83,7 @@ async function economyFunctions() {
     'GET /api/top10/plays': top10.plays, 'POST /api/top10/plays': top10.addPlay, 'POST /api/top10/thanks': top10.thank,
     'GET /api/top10/results': top10.results, 'GET /api/top10/admin/queue': top10.adminQueue,
     'POST /api/top10/admin/action': top10.adminAction, 'POST /api/top10/admin/finalize': top10.adminFinalize,
+    'GET /api/admin/status': (request, e) => status.adminStatus(request, { ...e, ...(usage && { USAGE: usage.env.USAGE, STATS_PASSWORD: usage.env.STATS_PASSWORD }), ...cloudflare }, undefined, { fetcher }),
   };
   /** The routes with an :id in them (functions/api/top10/plays/[id]/…). */
   const routeFor = (method, pathname) => {

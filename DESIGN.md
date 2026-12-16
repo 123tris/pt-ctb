@@ -593,6 +593,12 @@ Prefer status as words in the line under a name (`.profile-line`): Foundations d
   other actions are the same two steps. Esc steps back.
 - **The log** puts your requests the bot hasn't answered first ("waiting for the bot, up to 15 minutes"), refusals as
   the code in words, and shows 15 lines until "Show all".
+- **The Status tab** (`?tab=status`) starts with "Needs attention": each item is its state in words ("Problem" in the
+  red badge, "Check" in the accent one), problems first, or "Nothing needs you right now." Each free-plan limit is a
+  `.goal-bar` meter (`role="meter"`) with the figure on its right and, under it, the share and when it starts over. The
+  bar turns red only from 90%, and always beside "Near the limit" or "Over the limit". The figures are short (4.1M,
+  125 MB) and every table's numbers are right-aligned. It reads Cloudflare's figures only on a visit or Refresh, never
+  on a timer.
 
 ### Settings (`/settings`)
 - **Two groups**, each under its H2: "In this browser" (Map links first, as most visitors come from the bot's
