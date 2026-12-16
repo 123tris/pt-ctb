@@ -11,7 +11,7 @@ import { DEFAULT_RATES_BY_KIND, bananasFor, fullWords, kindOf, myBallotOf, rates
 import { byPp, careerOf } from '../src/ui/top10-players.ts';
 import { editorOf, shownCandidates } from '../src/views/top10-ballot.ts';
 import { render as hub } from '../src/views/top10-hub.ts';
-import { finalizePreview } from '../src/views/top10-admin.ts';
+import { finalizePreview, render as adminPage } from '../src/views/top10-admin.ts';
 import { PT } from '../../assets/js/core/pt.js';
 
 const NOW = Date.parse('2026-12-10T12:00:00Z') / 1000;
@@ -101,26 +101,30 @@ test('the hub: both ballots, each with its turnout, where yours is and its way i
 test('what a ballot pays: the bot’s settings from admin.json, each ballot its own, the defaults without them', () => {
   assert.deepEqual(ratesOf(null), DEFAULT_RATES_BY_KIND);
   const rates = ratesOf({ settings: [
-    { key: 'Bananas.Top10WordsPerBanana', value: 5 }, { key: 'Bananas.Top10AllTimeAllFull', value: 50 },
-    { key: 'Bananas.Top10Ballot', value: 'lots' }, { key: 'Bananas.Top10AllTimeWordsPerBanana', value: 0 }, { key: 'Bananas.Record', value: 99 },
+    { key: 'Bananas.Top10BananasPerWord', value: 5 }, { key: 'Bananas.Top10AllTimeAllFull', value: 50 },
+    { key: 'Bananas.Top10Ballot', value: 'lots' }, { key: 'Bananas.Top10AllTimeBananasPerWord', value: 0 }, { key: 'Bananas.Record', value: 99 },
   ] });
-  assert.deepEqual(rates.year, { ...DEFAULT_RATES_BY_KIND.year, wordsPerBanana: 5 });
+  assert.deepEqual(rates.year, { ...DEFAULT_RATES_BY_KIND.year, bananasPerWord: 5 });
   assert.deepEqual(rates.alltime, { ...DEFAULT_RATES_BY_KIND.alltime, allFull: 50 });
-  // As the bot pays: a banana every 5 words, 40 at the most, from 200 words.
-  assert.equal(fullWords(rates.year), 200);
-  assert.deepEqual([0, 4, 5, 99, 200, 1000].map(n => bananasFor(n, rates.year)), [0, 0, 1, 19, 40, 40]);
+  // As the bot pays: 5 bananas a word, 40 at the most, from 8 words (3 a word would need 14: 13 pay 39).
+  assert.equal(fullWords(rates.year), 8);
+  assert.equal(fullWords({ ...rates.year, bananasPerWord: 3 }), 14);
+  assert.deepEqual([0, 1, 7, 8, 1000].map(n => bananasFor(n, rates.year)), [0, 5, 35, 40, 40]);
   assert.deepEqual([9, 40, 400].map(n => bananasFor(n)), [9, 40, 40]);
   const ctx = ctxFor();
-  assert.match(String(wordMeter(ctx, 100, [], { rates: rates.year })), /🍌 20 of 40/);
-  assert.match(String(wordMeter(ctx, 200, [], { rates: rates.year })), /t10-meter-full/);
-  assert.doesNotMatch(String(wordMeter(ctx, 40, [], { rates: rates.year })), /t10-meter-full/);
+  assert.match(String(wordMeter(ctx, 4, [], { rates: rates.year })), /🍌 20 of 40/);
+  assert.match(String(wordMeter(ctx, 8, [], { rates: rates.year })), /t10-meter-full/);
+  assert.match(String(wordMeter(ctx, 8, [], { rates: rates.year })), /🍌 40 of 40</);
+  assert.doesNotMatch(String(wordMeter(ctx, 7, [], { rates: rates.year })), /t10-meter-full/);
   // The hub says it, both ballots apart once they differ, in both languages.
   const hubData = { season: SEASON, turnout: 0, turnouts: { year: 0, alltime: 0 }, me: null };
   for (const lang of ['en', 'pt']) {
     const same = String(hub(ctxFor(lang), { season: SEASON, phase: 'open', hub: hubData, trouble: null, rates: DEFAULT_RATES_BY_KIND, signInHere: false }));
     assert.match(same, lang === 'pt' ? /1 🍌 por palavra de texto \(até 40\)/ : /1 🍌 per word of write-up \(up to 40\)/);
+    assert.match(same, lang === 'pt' ? /pagam assim que submetes/ : /pay as soon as you submit/);
     const apart = String(hub(ctxFor(lang), { season: SEASON, phase: 'open', hub: hubData, trouble: null, rates, signInHere: false }));
-    assert.match(apart, lang === 'pt' ? /1 🍌 por cada 5 palavras de texto \(até 40, com 200 palavras\)/ : /1 🍌 per 5 words of write-up \(up to 40, at 200 words\)/);
+    assert.match(apart, lang === 'pt' ? /5 🍌 por palavra de texto \(até 40, com 8 palavras\)/ : /5 🍌 per word of write-up \(up to 40, at 8 words\)/);
+    assert.match(apart, lang === 'pt' ? /pagam assim que submetes/ : /pay as soon as you submit/);
     assert.match(apart, lang === 'pt' ? /\+50 quando todos tiverem 40 palavras/ : /\+50 when everyone on it has 40 words/);
   }
 });
@@ -137,13 +141,27 @@ test('finalize’s preview: both kinds, the one left unpublished said so, and a 
   const old = String(finalizePreview(ctx, core, { dryRun: false, results, payouts: [], thanks: [] }));
   assert.doesNotMatch(old, /all time/);
   assert.match(old, /Finalized\./);
-  // The payouts as the bot pays them, at the settings' rates: 5 a word here, so 100 words pay 20 and none is full.
-  const rates = { ...DEFAULT_RATES_BY_KIND, year: { ...DEFAULT_RATES_BY_KIND.year, wordsPerBanana: 5 } };
-  const writeups = [1, 2, 3, 4, 5].map(subject => ({ subject, words: 100 }));
-  const paid = String(finalizePreview(ctx, core, { dryRun: true, results, payouts: [{ osuId: 9, type: 'top10.payout', payload: { writeups, allFull: true } }], thanks: [] }, rates));
-  assert.match(paid, /All 200\+/);
-  assert.match(paid, /<td class="num">120<\/td>/);
-  assert.doesNotMatch(paid, /✓/);
+  // What each ballot pays as the bot works it out, at the settings' rates: 5 a word here, so 8 words are full. Five full
+  // write-ups pay 20 + 200 + 30; with one of 3 words, 20 + 160 + 15 and no bonus.
+  const rates = { ...DEFAULT_RATES_BY_KIND, year: { ...DEFAULT_RATES_BY_KIND.year, bananasPerWord: 5 } };
+  const full = [1, 2, 3, 4, 5].map(subject => ({ subject, words: 100 }));
+  const short = [...full.slice(0, 4), { subject: 5, words: 3 }];
+  const payout = (osuId, writeups) => ({ osuId, type: 'top10.payout', payload: { writeups, allFull: true } });
+  const paid = String(finalizePreview(ctx, core, { dryRun: true, results, payouts: [payout(9, full), payout(8, short)], thanks: [] }, rates));
+  assert.match(paid, /All 8\+/);
+  assert.match(paid, /<td>✓<\/td><td class="num">250<\/td>/);
+  assert.match(paid, /<td><\/td><td class="num">195<\/td>/);
+  assert.match(paid, /finalize only sends the bot what one is still owed/);
+});
+
+test('the admin page pays the submitted ballots until finalize, and says ballots are paid as they’re submitted', () => {
+  const core = { players: { rows: 0, id: [], name: { at: () => '' } } };
+  const queue = finalized => ({ year: 2026, phase: 'open', finalized, writeups: [], plays: [], ballots: [], log: [] });
+  const page = finalized => String(adminPage(ctxFor(), { kind: 'year', core, signInHere: false, status: 200, trouble: null, queue: queue(finalized), rates: DEFAULT_RATES_BY_KIND }));
+  assert.match(page(false), /<button class="btn btn-small" type="button" data-pay >Pay submitted ballots<\/button>/);
+  assert.match(page(true), /data-pay disabled>Pay submitted ballots/);
+  assert.match(page(false), /Ballots are paid as they’re submitted/);
+  assert.match(String(adminPage(ctxFor('pt'), { kind: 'year', core, signInHere: false, status: 200, trouble: null, queue: queue(false), rates: DEFAULT_RATES_BY_KIND })), /Pagar boletins submetidos/);
 });
 
 test('the mods’ log on your ballot: all-time targets name the right player and say which ballot', async () => {

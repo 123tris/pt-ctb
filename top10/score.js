@@ -11,7 +11,6 @@ export const POSITIONS = 10;
 export const MIN_PICKS = 5;
 export const MAX_PICKS = 10;
 export const MIN_BALLOTS = 5;
-export const FULL_WORDS = 40;
 
 const round2 = n => Math.round(n * 100) / 100;
 
@@ -111,16 +110,50 @@ export function computeResults({ year, kind = 'year', ballots, writeups = [], fi
 }
 
 /**
- * The requests finalize queues for the bot (§13.6), in order: one `top10.payout` per counted ballot, then one
- * `top10.thanks` per thanks so far on an approved write-up.
+ * One ballot's `top10.payout` for the bot (§13.6). The site sends it when the ballot is submitted, and again whenever
+ * it might pay more (an edit, a mod clearing a flag, finalize): each time the bot pays what the ballot pays now, at
+ * its settings' rates, less what it paid before, and never takes anything back.
+ *
+ * - `ballot`: { voter, picks }.
+ * - `writeups`: that ballot's write-ups, [{ subject, words, flags: [...], mod: 'ok' | 'struck' }].
+ *
+ * The payout lists the unflagged write-ups on picks that mods haven't struck (in list order); a flagged one pays once a
+ * mod clears it. A struck write-up anywhere on the ballot stops its write-ups paying (§3.3 rule 4, §8): its payout
+ * lists none, and allFull is false. allFull: every pick has a listed write-up. Whether each is long enough to pay the
+ * most is the bot's to check, since the rates are its settings. → { osuId, type, payload: { year, kind, ballot,
+ * writeups, allFull } }.
+ */
+export function payoutFor({ year, kind = 'year', ballot, writeups }) {
+  const mine = new Map(writeups.map(w => [w.subject, w]));
+  const struck = writeups.some(w => w.mod === 'struck');
+  const paid = struck ? [] : ballot.picks.map(p => mine.get(p.id)).filter(w => w && w.mod === 'ok' && !w.flags.length && w.words > 0)
+    .map(w => ({ subject: w.subject, words: w.words }));
+  const allFull = !struck && ballot.picks.length > 0 && ballot.picks.every(p => paid.some(w => w.subject === p.id));
+  return { osuId: ballot.voter, type: 'top10.payout', payload: { year, kind, ballot: true, writeups: paid, allFull } };
+}
+
+/**
+ * Whether payout payload `after` might pay more than `before` (the last one sent for that ballot, or null): a write-up
+ * on it is new or longer, or every pick is now written up, or its list changed while every pick is (the bonus may
+ * now be borne out). Otherwise the bot would pay nothing more for it, so it isn't sent.
+ */
+export function mightPayMore(before, after) {
+  if (!before) return true;
+  const words = new Map(before.writeups.map(w => [w.subject, w.words]));
+  if (after.writeups.some(w => w.words > (words.get(w.subject) ?? 0))) return true;
+  if (!after.allFull) return false;
+  return !before.allFull || after.writeups.length !== before.writeups.length;
+}
+
+/**
+ * The requests finalize queues for the bot (§13.6), in order: one `top10.payout` per counted ballot (payoutFor: the
+ * bot pays only what a ballot is still owed, since each was paid as it was submitted), then one `top10.thanks` per
+ * thanks so far on an approved write-up.
  *
  * - `ballots`: the counted ballots, [{ voter, picks }].
  * - `writeups`: every write-up on them, [{ voter, subject, words, flags: [...], mod: 'ok' | 'struck' }].
  * - `thanks`: [{ subject, voter }], the subject thanking the voter's write-up about them.
  *
- * A payout lists the approved, unflagged write-ups on picks (in list order). A struck write-up anywhere on the ballot
- * costs the ballot all its write-up bananas (§3.3 rule 4, §8): its payout then lists none, and allFull is false; the
- * ballot's own 20 stays. allFull: every pick has an approved, unflagged write-up of FULL_WORDS or more.
  * Every payload carries the ballots' `kind` ('year' or 'alltime', §13.11): { year, kind, ballot, writeups, allFull }
  * and { year, kind, subject }. Returns [{ osuId, type, payload }].
  */
@@ -131,14 +164,7 @@ export function payoutsFor({ year, kind = 'year', ballots, writeups, thanks = []
     byVoter.get(w.voter).set(w.subject, w);
   }
   const counted = new Set(ballots.map(b => b.voter));
-  const payouts = ballots.map(b => {
-    const mine = byVoter.get(b.voter) ?? new Map();
-    const struck = [...mine.values()].some(w => w.mod === 'struck');
-    const paid = struck ? [] : b.picks.map(p => mine.get(p.id)).filter(w => w && w.mod === 'ok' && !w.flags.length && w.words > 0)
-      .map(w => ({ subject: w.subject, words: w.words }));
-    const allFull = !struck && b.picks.length > 0 && b.picks.every(p => paid.some(w => w.subject === p.id && w.words >= FULL_WORDS));
-    return { osuId: b.voter, type: 'top10.payout', payload: { year, kind, ballot: true, writeups: paid, allFull } };
-  });
+  const payouts = ballots.map(b => payoutFor({ year, kind, ballot: b, writeups: [...(byVoter.get(b.voter)?.values() ?? [])] }));
   const thanked = thanks.filter(t => counted.has(t.voter) && byVoter.get(t.voter)?.get(t.subject)?.mod === 'ok')
     .sort((a, b) => a.voter - b.voter || a.subject - b.subject)
     .map(t => ({ osuId: t.voter, type: 'top10.thanks', payload: { year, kind, subject: t.subject } }));

@@ -359,6 +359,7 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
     e.fresh = true;
     toWrite(0);
     announce(kind === 'alltime' ? t('Your top 10 of all time is in') : t('Your top 10 is in'));
+    toast(t('Your bananas are on their way: the bot pays them in the next few minutes.'));
   }
 
   async function withdraw(button: HTMLButtonElement): Promise<void> {

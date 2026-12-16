@@ -31,13 +31,16 @@
 // shapes the answers from them.
 //
 // Payouts and thanks are rows in economy's `requests` (kinds top10.payout and top10.thanks, with the ballot's kind in
-// the payload), inserted only here, so the bot reads them through /api/economy/inbox like any other request (§13.6).
+// the payload), inserted only here, so the bot reads them through /api/economy/inbox like any other request (§13.6). A
+// ballot's payout goes in when it's submitted and again when it might pay more (queuePayouts); the bot pays each time
+// only what the ballot is still owed.
 //
 // Free plan: a ballot save is one statement batch of up to 3 (the ballot row, deleted write-ups, upserted write-ups,
 // with only the write-ups that changed written); finalize is one batch of 3 whatever the turnout (the requests go in
 // as one INSERT … SELECT over a JSON array, since D1 counts each statement against its 50 queries per call).
 
 import { ensureSchema as ensureEconomy, iso, lisbonDay } from '../economy/store.js';
+import { mightPayMore } from './score.js';
 
 export const KINDS = ['year', 'alltime'];
 export const SCOPES = ['year', 'alltime'];
@@ -527,23 +530,85 @@ export async function finalizeInputs(db, year, closes, kind = 'year') {
 }
 
 /**
- * Saves the results of each published kind (`published`: [{ kind, results }]) and queues the payouts (from score.js
- * payoutsFor, both kinds) as requests for the bot, all in one batch: if the year was already finalized, a results
- * row's primary key refuses it and nothing at all is written. Returns the payouts with their requestIds, or null when
- * the year was already finalized.
+ * Which of these `top10.payout` requests (score.js payoutFor) to send: each one that might pay more than the last one
+ * sent for its ballot (score.js mightPayMore; one the bot refused doesn't count). One the bot hasn't decided yet is
+ * replaced by the newer, so it pays for the ballot as it is now. One query, whatever the number of ballots.
+ * → { send: [payout], replace: [requestId] }.
  */
-export async function saveFinal(db, { year, published, payouts, admin }, now) {
+export async function planPayouts(db, payouts) {
+  if (!payouts.length) return { send: [], replace: [] };
+  await ensureEconomy(db);
+  const key = (osuId, p) => `${osuId}:${p.year}:${p.kind ?? 'year'}`;
+  const { results } = await db.prepare(`SELECT id, osu_id, payload, status FROM requests WHERE kind = 'top10.payout'
+    AND osu_id IN (SELECT value FROM json_each(?1)) ORDER BY seq`).bind(JSON.stringify([...new Set(payouts.map(p => p.osuId))])).all();
+  const last = new Map();
+  for (const r of results) {
+    const payload = parse(r.payload, null);
+    if (payload && r.status !== 'rejected') last.set(key(r.osu_id, payload), { id: r.id, status: r.status, payload });
+  }
+  const send = [];
+  const replace = [];
+  for (const p of payouts) {
+    const before = last.get(key(p.osuId, p.payload));
+    if (before?.status === 'pending') {
+      if (JSON.stringify(before.payload) === JSON.stringify(p.payload)) continue;
+      replace.push(before.id);
+    } else if (!mightPayMore(before?.payload ?? null, p.payload)) continue;
+    send.push(p);
+  }
+  return { send, replace };
+}
+
+/** The statements that queue `requests` rows ({ osuId, type, payload } each, with its requestId) in one INSERT … SELECT. */
+const insertRequests = (db, queued, now) => db.prepare(`INSERT INTO requests (id, osu_id, kind, payload, created, day)
+  SELECT json_extract(value, '$.id'), json_extract(value, '$.osu'), json_extract(value, '$.kind'), json_extract(value, '$.payload'), ?2, ?3
+  FROM json_each(?1) ORDER BY key`)
+  .bind(JSON.stringify(queued.map(p => ({ id: p.requestId, osu: p.osuId, kind: p.type, payload: JSON.stringify(p.payload) }))), now, lisbonDay(now));
+
+/** Drops requests the bot hasn't decided yet (a newer one replaces each). */
+const dropPending = (db, ids) => db.prepare("DELETE FROM requests WHERE status = 'pending' AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(ids));
+
+/**
+ * Queues ballots' payouts for the bot (planPayouts says which): a query and a batch of two, whatever the number of
+ * ballots. Returns the requests queued, with their requestIds.
+ */
+export async function queuePayouts(db, payouts, now) {
+  const { send, replace } = await planPayouts(db, payouts);
+  if (!send.length) return [];
+  const queued = send.map(p => ({ ...p, requestId: requestId() }));
+  await db.batch([...(replace.length ? [dropPending(db, replace)] : []), insertRequests(db, queued, now)]);
+  return queued;
+}
+
+/** The submitted ballots of a kind (not void, nor drafts) with their write-ups, for queuePayouts: [{ ballot, writeups }]. */
+export async function submittedBallots(db, year, kind = 'year') {
+  await ensureSchema(db);
+  const [{ results: rows }, { results: writeups }] = await Promise.all([
+    db.prepare("SELECT * FROM top10_ballots WHERE year = ? AND kind = ? AND status = 'submitted' ORDER BY submitted_at, osu_id").bind(year, kind).all(),
+    db.prepare(`SELECT w.* FROM top10_writeups w JOIN top10_ballots b ON b.year = w.year AND b.kind = w.kind AND b.osu_id = w.voter
+      WHERE w.year = ? AND w.kind = ? AND b.status = 'submitted'`).bind(year, kind).all(),
+  ]);
+  const byVoter = new Map();
+  for (const w of writeups.map(writeupOf)) byVoter.set(w.voter, [...(byVoter.get(w.voter) ?? []), w]);
+  return rows.map(r => ({ ballot: { voter: r.osu_id, picks: parse(r.picks, []) }, writeups: byVoter.get(r.osu_id) ?? [] }));
+}
+
+/**
+ * Saves the results of each published kind (`published`: [{ kind, results }]) and queues the requests for the bot
+ * (`payouts`: the payouts planPayouts says to send, then the thanks; `replace`: the undecided payouts they replace),
+ * all in one batch: if the year was already finalized, a results row's primary key refuses it and nothing at all is
+ * written. Returns the requests with their requestIds, or null when the year was already finalized.
+ */
+export async function saveFinal(db, { year, published, payouts, replace = [], admin }, now) {
   await Promise.all([ensureSchema(db), ensureEconomy(db)]);
   const queued = payouts.map(p => ({ ...p, requestId: requestId() }));
-  const rows = queued.map(p => ({ id: p.requestId, osu: p.osuId, kind: p.type, payload: JSON.stringify(p.payload) }));
   const summary = published.map(p => `${p.kind} ${p.results.ballots} ballots`).join(', ');
   try {
     await db.batch([
       ...published.map(p => db.prepare('INSERT INTO top10_results (year, kind, json, finalized_at, "by") VALUES (?, ?, ?, ?, ?)')
         .bind(year, p.kind, JSON.stringify(p.results), now, admin)),
-      db.prepare(`INSERT INTO requests (id, osu_id, kind, payload, created, day)
-        SELECT json_extract(value, '$.id'), json_extract(value, '$.osu'), json_extract(value, '$.kind'), json_extract(value, '$.payload'), ?2, ?3
-        FROM json_each(?1) ORDER BY key`).bind(JSON.stringify(rows), now, lisbonDay(now)),
+      ...(replace.length ? [dropPending(db, replace)] : []),
+      insertRequests(db, queued, now),
       logStatement(db, { year, admin, action: 'finalize', target: `results:${year}`, reason: `${summary}; ${payouts.length} requests` }, now),
     ]);
   } catch (e) {

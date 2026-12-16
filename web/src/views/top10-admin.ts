@@ -172,9 +172,10 @@ function kindPreview(ctx: Ctx, core: CorePack, r: any, payouts: any[], thankRows
     ${dataTable(t('Results'), html`${col('#', 'num')}${col(t('Player'))}${col(t('Score'), 'num')}${col(t('Points'), 'num')}${col(t('Lists'), 'num')}${col(t('#1s'), 'num')}${col(t('Best–worst'))}`,
       ranking.map(x => html`<tr><td class="num">${x.rank}</td><td>${playerLinkId(ctx, core.players, x.id, 'avatar-sm')}</td><td class="num"><b>${fmt.num(x.score, 2)}</b></td>
         <td class="num">${fmt.num(x.points, 1)}</td><td class="num">${t('{n} of {of}', { n: fmt.num(x.lists), of: fmt.num(x.eligible) })}</td><td class="num">${fmt.num(x.firsts)}</td><td>#${x.best}–#${x.worst}</td></tr>`))}
-    <h3 class="t10-h3">${t('Payouts the bot will get')}</h3>
+    <h3 class="t10-h3">${t('What each ballot pays')}</h3>
     <p class="small muted">${t('The bot works the amounts out itself; these are what its settings pay now: {ballot} a ballot, {writeups}, +{all} when all are {full}+ words. Plus {n} thanks at {thanks} each.', {
-      ballot: fmt.num(rates.ballot), writeups: writeupRate(ctx, rates), all: fmt.num(rates.allFull), full: fmt.num(peak), n: fmt.num(thanks.length), thanks: fmt.num(rates.thanks) })}</p>
+      ballot: fmt.num(rates.ballot), writeups: writeupRate(ctx, rates), all: fmt.num(rates.allFull), full: fmt.num(peak), n: fmt.num(thanks.length), thanks: fmt.num(rates.thanks) })}
+      ${t('Each ballot was paid as it was submitted, so finalize only sends the bot what one is still owed.')}</p>
     ${dataTable(t('Payouts'), html`${col(t('Voter'))}${col(t('Paid write-ups'), 'num')}${col(t('All {n}+', { n: fmt.num(peak) }))}${col('🍌', 'num')}`,
       pays.map(p => html`<tr><td>${playerLinkId(ctx, core.players, p.osuId, 'avatar-sm')}</td><td class="num">${fmt.num(p.payload.writeups.length)}</td><td>${allFull(p) ? '✓' : ''}</td><td class="num">${fmt.num(bananas(p))}</td></tr>`))}`;
 }
@@ -194,7 +195,10 @@ export function render(ctx: Ctx, d: Data, filter: WriteupFilter = 'flagged'): Sa
     <section class="section card" aria-labelledby="t10a-fin-h">
       <h2 class="card-h" id="t10a-fin-h">${t('Finalize and pay')}</h2>
       <p class="small muted">${t('Both ballots at once: a ballot with fewer than 5 counted lists is left unpublished without holding the other back.')}</p>
-      <p class="small muted">${t('Computes the results and queues the payouts for the bot. Preview it first: the real run happens once, after voting closes.')}
+      <p class="small muted">${t('Ballots are paid as they’re submitted, and again when an edit or a cleared flag earns more.')}
+        ${t('Pay submitted ballots sends the bot what every submitted ballot is still owed: use it for the ones submitted before ballots were paid at submit, or after a change to the rates.')}</p>
+      <div class="btn-row"><button class="btn btn-small" type="button" data-pay ${q.finalized ? raw('disabled') : ''}>${t('Pay submitted ballots')}</button></div>
+      <p class="small muted">${t('Finalize computes the results and queues the thanks, and what any ballot is still owed. Preview it first: the real run happens once, after voting closes.')}
         ${q.phase ? html` ${t('Phase: {phase}.', { phase: q.phase })}` : ''}${q.finalized ? html` <b>${t('Already finalized.')}</b>` : ''}</p>
       <div class="btn-row"><button class="btn btn-small" type="button" data-dry>${t('Preview (dry run)')}</button>
         <button class="btn btn-small btn-primary" type="button" data-final disabled>${t('Finalize for real')}</button></div>

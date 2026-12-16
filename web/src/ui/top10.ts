@@ -410,8 +410,8 @@ export const flagList = (flags: Writeup['flags']): string[] =>
 export interface Rates {
   /** A counted ballot. */
   ballot: number;
-  /** Words of a write-up per banana (1: a banana a word). */
-  wordsPerBanana: number;
+  /** What each word of a write-up pays, up to writeupMax. */
+  bananasPerWord: number;
   /** The most one write-up pays. */
   writeupMax: number;
   /** The bonus when every pick has a write-up that pays the most. */
@@ -422,11 +422,11 @@ export interface Rates {
 }
 export type RatesByKind = Readonly<Record<Kind, Rates>>;
 
-export const DEFAULT_RATES: Rates = Object.freeze({ ballot: 20, wordsPerBanana: 1, writeupMax: 40, allFull: 30, thanks: 5, thanksCap: 50 });
+export const DEFAULT_RATES: Rates = Object.freeze({ ballot: 20, bananasPerWord: 1, writeupMax: 40, allFull: 30, thanks: 5, thanksCap: 50 });
 export const DEFAULT_RATES_BY_KIND: RatesByKind = Object.freeze({ year: DEFAULT_RATES, alltime: DEFAULT_RATES });
 
 const RATE_KEYS: Record<keyof Rates, string> = {
-  ballot: 'Ballot', wordsPerBanana: 'WordsPerBanana', writeupMax: 'WriteupMax', allFull: 'AllFull', thanks: 'Thanks', thanksCap: 'ThanksCap',
+  ballot: 'Ballot', bananasPerWord: 'BananasPerWord', writeupMax: 'WriteupMax', allFull: 'AllFull', thanks: 'Thanks', thanksCap: 'ThanksCap',
 };
 
 /** Each ballot's rates from admin.json's settings (Bananas.Top10Ballot, Bananas.Top10AllTimeBallot, …); a missing or odd one is the default. */
@@ -436,7 +436,7 @@ export function ratesOf(admin: { settings?: readonly { key?: unknown; value?: un
     const out = { ...DEFAULT_RATES };
     for (const field of Object.keys(RATE_KEYS) as (keyof Rates)[]) {
       const v = values.get(`Bananas.Top10${infix}${RATE_KEYS[field]}`);
-      if (Number.isSafeInteger(v) && (v as number) >= (field === 'wordsPerBanana' ? 1 : 0)) out[field] = v as number;
+      if (Number.isSafeInteger(v) && (v as number) >= (field === 'bananasPerWord' ? 1 : 0)) out[field] = v as number;
     }
     return out;
   };
@@ -444,18 +444,22 @@ export function ratesOf(admin: { settings?: readonly { key?: unknown; value?: un
 }
 
 /** The words a write-up needs to pay the most (the bot's Top10FullWords). */
-export const fullWords = (r: Rates): number => r.writeupMax * Math.max(1, r.wordsPerBanana);
+export const fullWords = (r: Rates): number => Math.ceil(Math.max(0, r.writeupMax) / Math.max(1, r.bananasPerWord));
 
-/** Bananas a write-up on a ranked player earns: 1 per wordsPerBanana words, at most writeupMax (the bot's Top10Writeup). */
+/** Bananas a write-up on a ranked player earns: bananasPerWord a word, at most writeupMax (the bot's Top10Writeup). */
 export const bananasFor = (words: number, r: Rates = DEFAULT_RATES): number =>
-  Math.min(r.writeupMax, Math.floor(Math.max(0, Math.floor(words)) / Math.max(1, r.wordsPerBanana)));
+  Math.min(r.writeupMax, Math.max(0, Math.floor(words)) * Math.max(1, r.bananasPerWord));
 
-/** "1 🍌 per word of write-up (up to 40)", or "1 🍌 per 5 words of write-up (up to 40, at 200 words)". */
+/** "1 🍌 per word of write-up (up to 40)", or "5 🍌 per word of write-up (up to 40, at 8 words)". */
 export function writeupRate({ t, fmt }: Ctx, r: Rates): string {
-  return r.wordsPerBanana <= 1
+  return r.bananasPerWord <= 1
     ? t('1 🍌 per word of write-up (up to {max})', { max: fmt.num(r.writeupMax) })
-    : t('1 🍌 per {per} words of write-up (up to {max}, at {full} words)', { per: fmt.num(r.wordsPerBanana), max: fmt.num(r.writeupMax), full: fmt.num(fullWords(r)) });
+    : t('{n} 🍌 per word of write-up (up to {max}, at {full} words)', { n: fmt.num(r.bananasPerWord), max: fmt.num(r.writeupMax), full: fmt.num(fullWords(r)) });
 }
+
+/** When a ballot's bananas are paid (§13.6): at the submit, then as edits earn more; thanks after the reveal. */
+export const whenPaid = ({ t }: Ctx): string =>
+  t('The ballot and its write-ups pay as soon as you submit, and again when an edit earns more; thanks pay after the reveal.');
 
 /** What one ballot pays, for the season's page: "20 🍌 for a ballot, and 1 🍌 per word of write-up (up to 40) for …". */
 export function ballotPays(ctx: Ctx, r: Rates): string {
@@ -473,8 +477,8 @@ export const flagText = ({ t }: Ctx, flag: string): string => ({
 } as Record<string, string>)[flag] ?? flag;
 
 /**
- * The word counter under a write-up box: "18 words · 🍌 18 of 40", "🍌 40 of 40 (paid after the reveal)" from 40 words,
- * and a bar that fills as you write. `pays` is false for mentions and ones to watch, which earn nothing.
+ * The word counter under a write-up box: "18 words · 🍌 18 of 40", and a bar that fills as you write until the write-up
+ * pays the most. `pays` is false for mentions and ones to watch, which earn nothing.
  */
 export function wordMeter(ctx: Ctx, words: number, flags: readonly string[], { pays = true, rates = DEFAULT_RATES } = {}): Safe {
   const { t, tn, fmt } = ctx;
@@ -485,8 +489,7 @@ export function wordMeter(ctx: Ctx, words: number, flags: readonly string[], { p
   const earned = flagged ? 0 : bananasFor(words, rates);
   const full = !flagged && words >= peak;
   const pct = flagged ? 0 : Math.min(100, Math.round((words / peak) * 100));
-  const text = full ? t('🍌 {n} of {max} (paid after the reveal)', { n: fmt.num(rates.writeupMax), max: fmt.num(rates.writeupMax) })
-    : t('🍌 {n} of {max}', { n: fmt.num(earned), max: fmt.num(rates.writeupMax) });
+  const text = t('🍌 {n} of {max}', { n: fmt.num(earned), max: fmt.num(rates.writeupMax) });
   return html`<div class="t10-meter ${full ? 't10-meter-full' : ''} ${flagged ? 't10-meter-flag' : ''}">
     <div class="t10-meter-bar" role="progressbar" aria-label="${t('Bananas for this write-up')}" aria-valuemin="0" aria-valuemax="${peak}" aria-valuenow="${Math.min(words, peak)}"><span style="width:${pct}%"></span></div>
     <span class="t10-meter-text">${count} · ${text}</span>
@@ -504,7 +507,7 @@ export function rules(ctx: Ctx, season: Season, kind: Kind = 'year'): Safe {
     <li>${t('You can’t vote for yourself.')}</li>
     <li>${t('Lists must be serious: 5 to 10 players. Banter is welcome; being mean isn’t.')}</li>
     <li>${t('One ballot per person. Alts are voided.')}</li>
-    <li class="t10-warn">${t('Mods read every write-up before bananas are paid. Filler, copy-paste or spam is removed, and it costs the ballot all its write-up bananas.')}</li>
+    <li class="t10-warn">${t('Bananas are paid as soon as you submit, and mods read every write-up. Filler, copy-paste or spam is removed, and then the ballot’s write-ups earn nothing more.')}</li>
     <li>${t('You can edit until {when}, Lisbon time.', { when: lisbon(ctx, toSec(season.closes), { weekday: false }) })}</li>
     <li>${t('Write in Portuguese or English.')}</li>
   </ol>`;
@@ -512,7 +515,7 @@ export function rules(ctx: Ctx, season: Season, kind: Kind = 'year'): Safe {
 
 /** The mods' warning (§3.3 rule 4), shown in full where you write, not only in the folded rules. */
 export const modWarning = ({ t }: Ctx): Safe =>
-  html`<p class="t10-modwarn">${t('Mods read every write-up before bananas are paid. Filler, copy-paste or spam is removed, and it costs the ballot all its write-up bananas.')}</p>`;
+  html`<p class="t10-modwarn">${t('Bananas are paid as soon as you submit, and mods read every write-up. Filler, copy-paste or spam is removed, and then the ballot’s write-ups earn nothing more.')}</p>`;
 
 /** The note that ballots are public (decision 7), shown before you submit. */
 export const publicNote = ({ t }: Ctx): Safe =>

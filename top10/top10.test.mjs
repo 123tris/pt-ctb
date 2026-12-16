@@ -125,6 +125,11 @@ const feed = (env, now = OPEN) => call(api.ballots, env, { now, path: '/api/top1
 const mine = (env, as, now = OPEN) => call(api.myBallot, env, { as, now, path: '/api/top10/ballot' });
 const act = (env, as, body, now = CLOSED) => call(api.adminAction, env, { as, now, method: 'POST', path: '/api/top10/admin/action', body });
 const finalize = (env, as, body, now = CLOSED) => call(api.adminFinalize, env, { as, now, method: 'POST', path: '/api/top10/admin/finalize', body });
+const payAll = (env, as, body = {}, now = OPEN) => call(api.adminPay, env, { as, now, method: 'POST', path: '/api/top10/admin/pay', body });
+/** The top10.payout requests queued so far, oldest first: [osuId, payload, status]. */
+const payoutRows = env => (env.ECONOMY.sqlite.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'requests'").get().n
+  ? env.ECONOMY.sqlite.prepare("SELECT osu_id, payload, status FROM requests WHERE kind = 'top10.payout' ORDER BY seq").all().map(r => [r.osu_id, JSON.parse(r.payload), r.status])
+  : []);
 const thank = (env, as, body, now = OPEN) => call(api.thank, env, { as, now, method: 'POST', path: '/api/top10/thanks', body });
 const addPlay = (env, as, body, now = OPEN) => call(api.addPlay, env, { as, now, method: 'POST', path: '/api/top10/plays', body });
 
@@ -832,6 +837,9 @@ test('finalize: admins once voting closed, a dry run first, then once only, with
   const words = (await mine(env, 3)).body.ballot.writeups;
   assert.equal(words[2].words, 12);
   assert.deepEqual(words[4].flags, ['mash']);
+  // Each ballot went to the bot as it was submitted (§13.6), 8's too: a withdrawal takes nothing back.
+  assert.deepEqual(payoutRows(env).map(([osuId]) => osuId), [3, 4, 5, 6, 7, 8]);
+  const requests = () => env.ECONOMY.sqlite.prepare('SELECT COUNT(*) AS n FROM requests').get().n;
   // Thanks before finalize: 1 thanks 3 (paid), 3 thanks 5 (struck below: not paid), 9 thanks 3 (a mention: paid).
   await thank(env, 1, { voter: 3 });
   await thank(env, 3, { voter: 5 });
@@ -848,8 +856,7 @@ test('finalize: admins once voting closed, a dry run first, then once only, with
   assert.equal(dry.body.dryRun, true);
   assert.equal(dry.body.results.year.ballots, 5);
   assert.equal(env.ECONOMY.sqlite.prepare('SELECT COUNT(*) AS n FROM top10_results').get().n, 0, 'a dry run saves nothing');
-  assert.equal(env.ECONOMY.sqlite.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'requests'").get().n === 0
-    || env.ECONOMY.sqlite.prepare('SELECT COUNT(*) AS n FROM requests').get().n === 0, true, 'and queues nothing');
+  assert.equal(requests(), 6, 'and queues nothing');
   const payload = (writeups, allFull) => ({ year: 2026, kind: 'year', ballot: true, writeups, allFull });
   const expected = [
     { osuId: 3, type: 'top10.payout', payload: payload([{ subject: 1, words: 44 }, { subject: 2, words: 12 }, { subject: 5, words: 40 }], false) },
@@ -868,13 +875,15 @@ test('finalize: admins once voting closed, a dry run first, then once only, with
   assert.equal((await call(api.results, env, { now: CLOSED, path: '/api/top10/results' })).status, 404);
   const real = await finalize(env, 1, { year: 2026, dryRun: false });
   assert.equal(real.status, 200);
-  assert.deepEqual([...real.body.payouts, ...real.body.thanks].map(({ requestId, ...p }) => p), expected);
-  assert.ok([...real.body.payouts, ...real.body.thanks].every(p => /^[0-9a-f]{24}$/.test(p.requestId)));
+  assert.deepEqual(real.body.payouts, expected.slice(0, 5), 'what each ballot pays, for the preview');
+  assert.equal(real.body.owed, 0, 'each was paid in full as it was submitted: no payout goes again');
+  assert.deepEqual(real.body.thanks.map(({ requestId, ...p }) => p), expected.slice(5));
+  assert.ok(real.body.thanks.every(p => /^[0-9a-f]{24}$/.test(p.requestId)));
   assert.deepEqual(real.body.results.year, { ...dry.body.results.year, finalizedAt: real.body.results.year.finalizedAt });
   const again = await finalize(env, 2, { year: 2026, dryRun: false });
   assert.deepEqual([again.status, again.body.code], [409, 'already']);
   assert.equal((await finalize(env, 2, { year: 2026, dryRun: true })).status, 409, 'not even a dry run');
-  assert.equal(env.ECONOMY.sqlite.prepare('SELECT COUNT(*) AS n FROM requests').get().n, expected.length, 'queued once');
+  assert.equal(requests(), 6 + 2, 'queued once');
   assert.equal((await call(api.hub, env, { now: CLOSED })).body.finalized, true);
 
   // After finalize: no more strikes or voids, thanks can't be taken back, and a new one is paid at once (once).
@@ -887,12 +896,14 @@ test('finalize: admins once voting closed, a dry run first, then once only, with
   // The bot reads them all through the inbox, unchanged, and acks them.
   const pull = await inboxRoute({ request: new Request(`${BASE}/api/economy/inbox`, { headers: { Authorization: `Bearer ${KEY}` } }), env });
   const { events, cursor } = await pull.json();
+  // The strike on 5's write-up came before the bot read 5's payout, so that went again as the ballot was then.
+  const atSubmit = [expected[0], expected[1], expected[3], expected[4], { osuId: 8, type: 'top10.payout', payload: payload([], false) }, expected[2]];
   assert.deepEqual(events.map(e => [e.kind, e.osuId, e.data.type, e.data.payload]), [
-    ...expected.map(p => ['request', p.osuId, p.type, p.payload]),
+    ...[...atSubmit, ...expected.slice(5)].map(p => ['request', p.osuId, p.type, p.payload]),
     ['request', 3, 'top10.thanks', { year: 2026, kind: 'year', subject: 4 }],
     ['request', 4, 'top10.thanks', { year: 2026, kind: 'year', subject: 2 }],
   ]);
-  assert.deepEqual(events[0].data.requestId, real.body.payouts[0].requestId);
+  assert.deepEqual(events[6].data.requestId, real.body.thanks[0].requestId);
   const ack = await ackRoute({ request: new Request(`${BASE}/api/economy/ack`, { method: 'POST', headers: { Authorization: `Bearer ${KEY}` }, body: JSON.stringify({ cursor, results: [{ requestId: events[0].data.requestId, status: 'accepted' }] }) }), env });
   assert.deepEqual(await ack.json(), { ok: true, updated: 1 });
 
@@ -904,6 +915,53 @@ test('finalize: admins once voting closed, a dry run first, then once only, with
   assert.deepEqual(shown.body.ranking.slice(0, 2).map(r => [r.id, r.rank, r.lists]), [[1, 1, 5], [2, 2, 5]]);
   assert.equal((await call(api.results, env, { now: REVEALED, path: '/api/top10/results?year=2027' })).status, 404);
   assert.equal((await call(api.results, env, { now: REVEALED, path: '/api/top10/results?year=2024' })).status, 404, 'no results that year');
+});
+
+test('a ballot is paid as it’s submitted, and again only when it might pay more: an edit, a cleared flag, the catch-up', async () => {
+  const env = envWith();
+  const payload = (writeups, allFull) => ({ year: 2026, kind: 'year', ballot: true, writeups, allFull });
+  await save(env, 3, { picks: picks(4, 5, 6, 7, 8), writeups: { 4: { body: essay(10, 1) }, 5: { body: 'sdfghj zxcvbn hjklmn real' } } });
+  assert.deepEqual(payoutRows(env), [], 'a draft pays nothing');
+  await submit(env, 3);
+  // The flagged write-up pays nothing yet.
+  assert.deepEqual(payoutRows(env), [[3, payload([{ subject: 4, words: 10 }], false), 'pending']]);
+  await submit(env, 3);
+  assert.equal(payoutRows(env).length, 1, 'submitting again sends nothing new');
+
+  // An edit while it's still pending replaces it, so the bot pays the ballot as it is now.
+  await save(env, 3, { writeups: { 4: { body: essay(20, 1) } } });
+  assert.deepEqual(payoutRows(env), [[3, payload([{ subject: 4, words: 20 }], false), 'pending']]);
+  env.ECONOMY.sqlite.prepare("UPDATE requests SET status = 'accepted'").run(); // the bot paid it
+
+  // An edit that adds nothing (shorter, or a new intro) sends nothing; one that adds words does.
+  await save(env, 3, { intro: 'Hello.', writeups: { 4: { body: essay(12, 1) } } });
+  assert.equal(payoutRows(env).length, 1);
+  await save(env, 3, { writeups: { 6: { body: essay(3, 2) } } });
+  assert.deepEqual(payoutRows(env).at(-1), [3, payload([{ subject: 4, words: 12 }, { subject: 6, words: 3 }], false), 'pending']);
+
+  // A mod clearing the flag sends what it adds; a strike sends nothing and takes nothing back.
+  assert.equal((await act(env, 1, { action: 'restore', target: { voter: 3, subject: 5 } }, OPEN)).body.changed, true);
+  assert.deepEqual(payoutRows(env).at(-1)[1].writeups.map(w => w.subject), [4, 5, 6]);
+  assert.equal(payoutRows(env).length, 2, 'it replaced the pending one');
+  env.ECONOMY.sqlite.prepare("UPDATE requests SET status = 'accepted'").run();
+  await act(env, 1, { action: 'strike', target: { voter: 3, subject: 6 }, reason: 'filler' }, OPEN);
+  assert.equal(payoutRows(env).length, 2);
+
+  // Every pick written up: the bonus may be owed, so it goes (the bot checks the words).
+  await save(env, 4, { picks: picks(3, 5, 6, 7, 8), writeups: Object.fromEntries([3, 5, 6, 7].map(id => [id, { body: essay(8, id) }])) });
+  await submit(env, 4);
+  env.ECONOMY.sqlite.prepare("UPDATE requests SET status = 'accepted'").run();
+  await save(env, 4, { writeups: { 8: { body: essay(8, 8) } } });
+  assert.equal(payoutRows(env).at(-1)[1].allFull, true);
+
+  // The catch-up, for ballots submitted before payouts went out at submit: admins only, each one that's owed once.
+  env.ECONOMY.sqlite.prepare('DELETE FROM requests WHERE osu_id = 4').run();
+  await save(env, 5, { picks: picks(3, 4, 6, 7, 8) });
+  assert.equal((await payAll(env, 6)).status, 403);
+  assert.deepEqual((await payAll(env, 1)).body, { ballots: 2, queued: 1 }, '3 had its payout already; 5 is a draft');
+  assert.deepEqual(payoutRows(env).at(-1)[0], 4);
+  assert.deepEqual((await payAll(env, 1)).body, { ballots: 2, queued: 0 }, 'and not twice');
+  assert.equal((await payAll(env, 1, { year: 2025 })).body.code, 'year');
 });
 
 test('finalize refuses a turnout under 5, and leaves the year open for a later try', async () => {
@@ -1539,7 +1597,7 @@ test('Legendary plays: any year, 10 each with at most 5 of your own, apart from 
   assert.equal((await addPlay(env, 4, { score: String(4000000005) })).status, 201, 'the yearly showcase counts on its own');
 });
 
-test('finalize does both kinds; one under 5 ballots stays unpublished, pays nothing, and doesn’t block the other', async () => {
+test('finalize does both kinds; one under 5 ballots stays unpublished, pays nothing more, and doesn’t block the other', async () => {
   const env = envWith();
   for (const voter of [3, 4, 5, 6, 7]) {
     await save(env, voter, { picks: picks(10, 11, 12, 13, 14) });
@@ -1559,7 +1617,8 @@ test('finalize does both kinds; one under 5 ballots stays unpublished, pays noth
   assert.equal(real.status, 200);
   assert.deepEqual(real.body.unpublished, [{ kind: 'alltime', ballots: 2 }]);
   assert.deepEqual(env.ECONOMY.sqlite.prepare('SELECT year, kind FROM top10_results').all().map(r => [r.year, r.kind]), [[2026, 'year']]);
-  assert.equal(env.ECONOMY.sqlite.prepare("SELECT COUNT(*) AS n FROM requests WHERE json_extract(payload, '$.kind') = 'alltime'").get().n, 0);
+  // The all-time ballots were paid as they were submitted; finalize adds nothing for them.
+  assert.equal(env.ECONOMY.sqlite.prepare("SELECT COUNT(*) AS n FROM requests WHERE json_extract(payload, '$.kind') = 'alltime'").get().n, 2);
   // Once only: the all-time results can't be published later.
   assert.equal((await finalize(env, 1, { year: 2026, dryRun: false })).body.code, 'already');
   const missing = await call(api.results, env, { now: REVEALED, path: '/api/top10/results?kind=alltime' });
