@@ -28,6 +28,8 @@ export interface RankingHistory {
   approx: readonly number[];
   players: Readonly<Record<string, { name: string; names: readonly (readonly [from: string, name: string])[] }>>;
   frames: readonly Frame[];
+  /** The first day that's from the site itself, not from the file (joinDays); none without any. */
+  siteFrom?: string;
 }
 
 /**
@@ -41,6 +43,75 @@ export const EXPLAINED_SOURCES: readonly number[] = [8, 9, 10, 11, 12, 14];
 const DAY = 864e5;
 export const dayOf = (date: string): number => Date.parse(`${date}T00:00:00Z`) / DAY;
 export const dateOf = (day: number): string => new Date(day * DAY).toISOString().slice(0, 10);
+
+// ---- The site's own days ------------------------------------------------------------------------------------------
+
+/**
+ * The days the export adds, one a day (ranking-days.json, tools/lib/ranking-days.mjs): c is osu!'s ranking as last read
+ * that day, e the players in order of the pp they had then, for a day without a complete reading. An id of 0 is someone
+ * the site doesn't show.
+ */
+export interface SiteDays {
+  days: readonly (readonly [date: string, status: 'c' | 'e', rows: readonly (readonly [id: number, pp: number])[]])[];
+  names: Readonly<Record<string, readonly (readonly [from: string, name: string])[]>>;
+}
+
+/** osu!'s own ranking, in the file's source numbers. */
+const LIVE = 7;
+/** How many days a confirmed position holds (status h), as in the file. */
+const HOLDS = 14;
+
+/**
+ * A ranking from `from`, as it's known on a later day without one: what was confirmed is held for two weeks. Null once
+ * nothing in it is, and the page then says which day's it shows.
+ */
+function heldRows(rows: readonly Row[], from: number, day: number): Row[] | null {
+  let held = false;
+  const out = rows.map((row): Row => {
+    const [id, pp, status, read, source] = row;
+    if (status !== 'c' && status !== 'h') return row;
+    const on = status === 'h' && read ? read : dateOf(from);
+    if (day - dayOf(on) > HOLDS) return [id, pp, 'e', on, source];
+    held = true;
+    return [id, pp, 'h', on, source];
+  });
+  return held ? out : null;
+}
+
+/**
+ * The history with the site's own days after its last one. The days the file has come from the file, whatever the site
+ * has for them, so a newer file takes over the days it adds.
+ */
+export function joinDays(history: RankingHistory, site: SiteDays | null): RankingHistory {
+  const days = (site?.days ?? []).filter(([date]) => date > history.last);
+  if (!days.length) return history;
+
+  const frames = [...history.frames];
+  for (const [date, status, rows] of days) {
+    const [, to, before] = frames[frames.length - 1];
+    for (let day = dayOf(to) + 1; day < dayOf(date); day++) {
+      const held = heldRows(before, dayOf(to), day);
+      if (!held) break;
+      frames.push([dateOf(day), dateOf(day), held]);
+    }
+    frames.push([date, date, rows.map(([id, pp]): Row => (id ? [id, pp, status, status === 'c' ? 0 : date, LIVE] : [0, pp, 'u', 0, LIVE]))]);
+  }
+
+  const players: Record<string, RankingHistory['players'][string]> = { ...history.players };
+  for (const id of new Set(days.flatMap(([, , rows]) => rows.map(([player]) => player)))) {
+    if (!id) continue;
+    const named = site!.names[id] ?? [];
+    const had = players[id];
+    const names = [...(had?.names ?? [])];
+    for (const [from, name] of named) {
+      const last = names[names.length - 1];
+      if (!last || (from > last[0] && name !== last[1])) names.push([from, name]);
+    }
+    // The file's "now" is as old as the file: the latest name is the site's.
+    players[id] = { name: named[named.length - 1]?.[1] ?? had?.name ?? String(id), names };
+  }
+  return { ...history, last: days[days.length - 1][0], siteFrom: days[0][0], players, frames };
+}
 
 /** The history with its frames' days as numbers, which everything below works with. */
 export interface Timeline {

@@ -282,6 +282,7 @@ public sealed partial class Build
         Step("completion", BuildCompletion);
         Step("quiz", BuildQuiz);
         Step("history", BuildHistory);
+        Step("ranking days", BuildRankingDays);
         Step("heads", BuildHeads);
         Step("meta and state", BuildMetaAndState);
         Step("emit", EmitFiles);

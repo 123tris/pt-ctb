@@ -46,7 +46,7 @@ and is imported by both the exporter and the pages, so the two can't drift apart
 | `/players`, `/player/{id}/{tab}` | Player list (the header search's "all results", not in the nav; `?region={code}` for one region's players) and profiles (scores, Dan, pp history, the player's region) |
 | `/maps`, `/map/{id}` | Map search and per-map Portuguese leaderboards |
 | `/activity`, `/activity?view={plays,week}` | Community: snipes, top plays, Dan passes, overtakes (`?kind=` for one kind); recent plays; the bot's weekly recap |
-| `/history` | Community's Ranking history: Portugal's osu!catch top 10 on any day over the years (`?date=`), one player followed over the years (`?player=`, `?chart=position`), who was #1 and the days in the top 10. From a file in the repo, not the export (below) |
+| `/history` | Community's Ranking history: Portugal's osu!catch top 10 on any day over the years (`?date=`), one player followed over the years (`?player=`, `?chart=position`), who was #1 and the days in the top 10. From a file in the repo, and the days since then from the export (below) |
 | `/challenges/{week,dan,targets}` | This week (map of the week); the Dan course (`?stage={n}`; old `/dan` links redirect here); snipe targets (vulnerable #1s, bounties, one-player maps, unclaimed) |
 | `/challenges/duels`, `/duel/{id}` | Duels: rated 1v1s played in osu! lobbies (the ladder, duels being played, the latest results), and each duel round by round, the link the bot posts with a result. Only once the bot writes `Duels/` |
 | `/challenges/community`, `/challenge/{id}`, `/challenge/new` | Community challenges: point races players make for each other (a list of maps, points for your grade on each, prizes for the first to reach the target: bananas the bot holds, or something the creator hands over, like osu! supporter). Posting one costs 2,000 bananas; the site's own (`challenges/house.js`) are free and paid by the house. The list, each challenge's standings, and the creator's form. From the site's endpoints (`challenges/`), not the export |
@@ -89,6 +89,14 @@ content's hash in it, so nobody is shown an old copy, and the new data is live w
 the file first: if anything in it would mislead or break the page, it says what and changes nothing. It also says what
 is different from the file before, and when the page's own words about the sources need another look.
 `tools/lib/ranking-history.mjs` describes the format.
+
+From 17 December 2026 on, the export adds each day itself (`ranking-days.json`, with the rest of the data on R2; its
+record is in `state/state.json`), so the history goes on without a commit or a deploy. A day's ranking is the last
+complete one the bot read from osu! that UTC day: ten places, each held by one player. Today's shows as soon as it's read,
+and changes until midnight UTC. A finished day without a complete reading gets the players in order of the pp they had
+then, marked as estimated; a day the bot read nothing has the ranking before it, held for up to 14 days.
+`tools/lib/ranking-days.mjs` has the rules, and the engine the same ones (`Export/Build.RankingDays.cs`). The page adds
+only the days after the file's last one: a newer file takes over the days it has, with nothing to change in the export.
 
 ## Running it
 

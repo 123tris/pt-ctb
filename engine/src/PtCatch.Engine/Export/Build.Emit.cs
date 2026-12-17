@@ -64,7 +64,8 @@ public sealed partial class Build
             .Set("events", ArrayOf(keptStateEvents))
             .Set("weeks", weeks)
             .Set("cleared", completionFirsts)
-            .Set("unlocks", unlocksSeen);
+            .Set("unlocks", unlocksSeen)
+            .Set("rankingDays", rankingDaysRecord);
     }
 
     private static byte[] NodeBytes(JsNode node, JsJsonWriter w)
@@ -120,6 +121,10 @@ public sealed partial class Build
         }
         jobs.Add(("unlocks.json", w => NodeBytes(unlocksFile, w)));
         jobs.Add(("history.json", w => NodeBytes(historyFile, w)));
+        if (rankingDaysFile != null)
+        {
+            jobs.Add(("ranking-days.json", w => NodeBytes(rankingDaysFile, w)));
+        }
         jobs.Add(("maps-top.json", MapsTopBytes));
         jobs.Add(("maps-search.json", MapsSearchBytes));
         jobs.Add(("search-maps.json", SearchMapsBytes));

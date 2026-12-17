@@ -16,6 +16,7 @@ import { duelsBlock, duelMapIds } from './duels.mjs';
 import { poolsBlock } from './pools.mjs';
 import { economyBlock, unlocks } from './economy.mjs';
 import { adminFile } from './admin.mjs';
+import { rankingDays } from './ranking-days.mjs';
 
 const DAY = 86400;
 const BUCKETS = 128;
@@ -1005,6 +1006,9 @@ export function build({ bot, beatmaps, homeCountry, now, state: previous, pastOf
   // as an approximation. The recorded series above always wins from its first day on.
   history.reconstructed = reconstructHistory(people, history.days[0]);
 
+  // The ranking history's new days: the country's top 10 as read that day (ranking-days.mjs).
+  const topTen = rankingDays({ kept: previous.rankingDays, people: [...people.values()], hidden, history, today });
+
   // ---- Player head files -----------------------------------------------------------------------------------------
   // players/{id}-head.json: what a profile needs to show its first page without the whole file. Each list's first
   // HEAD_ROWS rows in the profile's default order (most pp first; a stable sort, as in the browser, so ties match),
@@ -1084,6 +1088,8 @@ export function build({ bot, beatmaps, homeCountry, now, state: previous, pastOf
     cleared: goal.firsts,
     // When each badge was first seen on a player, "key:osuId" → unix seconds (0: held before unlocks were tracked).
     unlocks: unlocked.seen,
+    // The country's top 10 day by day since RANKING_FROM, restricted players included (ranking-days.mjs).
+    rankingDays: topTen.record,
   };
 
   return {
@@ -1107,6 +1113,7 @@ export function build({ bot, beatmaps, homeCountry, now, state: previous, pastOf
       ...(admin ? { 'admin.json': admin } : {}),
       'unlocks.json': unlocked.file,
       'history.json': history,
+      ...(topTen.file ? { 'ranking-days.json': topTen.file } : {}),
       // The Maps page's rows leave out the mapper, which only the header search uses.
       'maps-top.json': { total: mapsIndex.length, rows: mapsIndex.slice(0, MAPS_TOP).map(r => r.slice(0, 9)) },
       'maps-search.json': encodeMapsSearch(mapsIndex.map(r => r.slice(0, 9))),

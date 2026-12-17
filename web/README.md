@@ -22,7 +22,8 @@ Ported:
   buying itself through Bananas requests (`client/bananas.ts`);
 - Community's feed (`/activity`; the place was called Activity until its Ranking history tab) and Records;
 - the ranking history (`/history`, new): Portugal's top 10 on any day over the years, from one static file in the repo
-  (`assets/ranking-history/timeline.json`, taken in with `tools/import-history.mjs`). The core pack adds today's names
+  (`assets/ranking-history/timeline.json`, taken in with `tools/import-history.mjs`), and the days since then from the
+  export's `ranking-days.json` (`joinDays` puts them together). The core pack adds today's names
   and says who has a profile here to link to; without it the page still draws, with names that aren't links.
   `ui/ranking-history.ts` works out the days and the lines, and `ui/ranking-chart.ts` draws the lines. Moving through
   the days only changes the heading, the rows that are different, the picked player's place and the chart's marker. The

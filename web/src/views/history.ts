@@ -147,7 +147,9 @@ export function dayText(ctx: Ctx, { tl }: Data, day: number): { title: string; s
   const confirmed = t('{n} of {total} positions confirmed.', { n: shown.rows.filter(isConfirmed).length, total: shown.rows.length });
   return {
     title: t('Ranking on {date}', { date: dateText(ctx, day) }),
-    status: shown.ago
+    status: tl.history.siteFrom && day === tl.last && day === Math.floor(ctx.now() / 86400)
+      ? `${confirmed} ${t('It’s today’s ranking so far, and can change until midnight UTC.')}`
+      : shown.ago
       ? `${t('No reading on this day: the ranking is from {date}, {days} earlier.', { date: dateText(ctx, shown.day), days: tn(shown.ago, '{n} day', '{n} days') })} ${confirmed}`
       : confirmed,
   };
@@ -274,11 +276,14 @@ function sources(ctx: Ctx, tl: Timeline): Safe {
   const { t, th } = ctx;
   const has = (number: number) => tl.history.approx.includes(number);
   const part = (title: string, ...text: Value[]) => html`<section class="card"><h3>${title}</h3>${text.map(p => html`<p class="small muted">${p}</p>`)}</section>`;
+  const { siteFrom } = tl.history;
   return html`<div class="grid grid-2">
-      ${part(t('Readings'), th('Daily readings are from {osudaily}, which only follows players who signed up there. Rankings and profiles saved by the {wayback} and {crawl} fill in the rest, with a few more from {osutrack}, a tournament’s sheet, players’ own videos and the osu! forum. The #1 of 5 February 2015 is from what that player wrote on their own profile. The last day is osu!’s own ranking.', {
+      ${part(t('Readings'), th('Daily readings are from {osudaily}, which only follows players who signed up there. Rankings and profiles saved by the {wayback} and {crawl} fill in the rest, with a few more from {osutrack}, a tournament’s sheet, players’ own videos and the osu! forum. The #1 of 5 February 2015 is from what that player wrote on their own profile.', {
         osudaily: source('https://osudaily.net/', 'osudaily'), wayback: source('https://web.archive.org/', 'Wayback Machine'),
         crawl: source('https://commoncrawl.org/', 'Common Crawl'), osutrack: source('https://ameobea.me/osutrack/', 'osu!track'),
-      }))}
+      }), siteFrom
+        ? t('Since {date} this site adds each day itself, from osu!’s own ranking: the last time it was read before midnight UTC. A day without a complete reading has the players in order of the pp they had then, as an estimate.', { date: dateText(ctx, dayOf(siteFrom)) })
+        : t('The last day is osu!’s own ranking.'))}
       ${part(t('Estimates'), ...(has(11) ? [t('From March 2014 to early 2021, the dated plays this site keeps show how a player’s pp grew: each play counts for what it was worth that day, and the total is matched to the readings before and after. It’s typically 0.1% off between two readings, 1.3% for someone without any, and 2% in 2014. Where it could be more than 6% off, only a range is shown.')] : []),
         t('World ranks give the pp of more days. A saved profile has its player’s world rank on each of the 90 days before, and 41 lists that other players kept between 2017 and 2022 have the world’s first 1,000 to 5,000 players in their exact order, without pp: that comes from the players just above and below whose pp is known. It’s typically 0.3% off, nine in ten within 2%.'),
         t('Otherwise, the dates of a player’s top scores show when their pp grew (typically 0.1% off, nine in ten within 2%), or only a range where newer scores replaced the old ones. Failing that too, it’s taken to have grown steadily from one reading to the next: typically under 1% off, nine in ten within 5%.'))}

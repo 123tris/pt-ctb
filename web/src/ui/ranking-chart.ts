@@ -80,6 +80,9 @@ const bands = (line: Line | undefined, plot: Plot) => (line?.bands ?? []).map(ba
   return `M${[...edge(2), ...edge(1).reverse()].join('L')}Z`;
 }).join('');
 
+/** Half the width of a year's name. */
+const YEAR_HALF = 16;
+
 /** The grid: a line per 2,500 pp or per position, each year's name, and the days osu! recalculated everyone's pp. */
 function grid(ctx: Ctx, tl: Timeline, plot: Plot): string {
   const { fmt } = ctx;
@@ -91,9 +94,10 @@ function grid(ctx: Ctx, tl: Timeline, plot: Plot): string {
   if (plot.kind === 'pp') for (let pp = 0; pp <= ceiling(tl); pp += narrow ? 2 * PP_STEP : PP_STEP) out += line(pp, fmt.num(pp));
   else for (let position = 1; position <= 10; position++) out += line(position, `#${position}`);
 
-  // Counted from the last year back, so the latest has its name whichever are left out.
+  // Counted from the last year back, so the latest has its name whichever are left out. One just begun is at the right
+  // edge, where its name is kept inside the chart.
   for (let year = Number(dateOf(tl.last).slice(0, 4)); dayOf(`${year}-01-01`) >= tl.first; year -= narrow ? 2 : 1)
-    out += `<text x="${at(plot.x(dayOf(`${year}-01-01`)))}" y="${plot.height - 8}" text-anchor="middle">${year}</text>`;
+    out += `<text x="${at(Math.min(plot.x(dayOf(`${year}-01-01`)), plot.width - YEAR_HALF))}" y="${plot.height - 8}" text-anchor="middle">${year}</text>`;
   if (plot.kind === 'pp') {
     for (const day of tl.history.recalc) out += `<line class="rh-recalc" x1="${at(plot.x(dayOf(day)))}" x2="${at(plot.x(dayOf(day)))}" y1="${PAD.t}" y2="${bottom}"/>`;
   }

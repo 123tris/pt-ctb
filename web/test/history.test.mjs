@@ -9,13 +9,15 @@ import fs from 'node:fs';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
 import {
-  changeFrom, dateOf, dayOf, leaders, linesOf, nameOn, playFrom, rankingOn, stays, timeline,
+  changeFrom, dateOf, dayOf, joinDays, leaders, linesOf, nameOn, playFrom, rankingOn, stays, timeline,
 } from '../src/ui/ranking-history.ts';
 import { dayMark, plotOf, rankingChart } from '../src/ui/ranking-chart.ts';
 import {
   chartLabel, chartSentence, chartTip, dayText, dayTile, legend, playerStats, queryOf, rankingRows, readState, render,
 } from '../src/views/history.ts';
 import { PT } from '../../assets/js/core/pt.js';
+import { problemsIn } from '../../tools/lib/ranking-history.mjs';
+import { firstData } from '../src/routes.ts';
 
 const NOW = Date.UTC(2020, 4, 1) / 1000;
 function contextIn(lang, me = null) {
@@ -298,6 +300,79 @@ test('The sources: dated plays and the rough years are only explained with a fil
   const both = page([8, 9, 10, 11, 12]), neither = page([8, 9, 10]);
   assert.ok(both.includes('the dated plays this site keeps') && both.includes('Before March 2014'));
   assert.ok(!neither.includes('dated plays') && !neither.includes('Before March 2014') && neither.includes('Sources and accuracy'));
+});
+
+// ---- The days the export adds ----
+
+/** The site's own days, as ranking-days.json has them: places 1 to 10 by the ids given, 7000 pp and down. */
+const siteDay = (date, status, ids) => [date, status, ids.map((id, i) => [id, 7000 - i * 100])];
+const SAME = [1, 2, 3, 21, 22, 23, 24, 25, 26, 27];
+
+test('The site’s days follow the file’s last one, and the file wins where both have a day', () => {
+  const site = { days: [siteDay('2020-04-29', 'c', SAME), siteDay('2020-04-30', 'c', SAME), siteDay('2020-05-01', 'c', [2, 1, 3, 21, 22, 23, 24, 25, 26, 77]), siteDay('2020-05-02', 'e', SAME)],
+    names: { 1: [['2020-04-29', 'Ana'], ['2020-05-01', 'Ana Nova']], 77: [['2020-05-01', 'Rui']] } };
+  const joined = joinDays(history, site);
+  assert.deepEqual(problemsIn(joined), []);
+  assert.deepEqual([joined.last, joined.siteFrom, joined.frames.length], ['2020-05-02', '2020-05-01', history.frames.length + 2]);
+  assert.deepEqual(joined.frames.slice(0, history.frames.length), history.frames);
+  const both = { tl: timeline(joined), core: null };
+  assert.equal(nameOn(both.tl, 1, day('2020-04-30')), 'Ana');
+  assert.equal(nameOn(both.tl, 1, day('2020-05-01')), 'Ana Nova');
+  assert.equal(both.tl.history.players[77].name, 'Rui');
+  const how = date => rankingRows(en, both, { day: day(date), player: 1, chart: 'pp' }).map(row => String(row).match(/rh-how">(.*?)<\/td>/)[1]);
+  assert.deepEqual(how('2020-05-01'), Array(10).fill('Confirmed'));
+  assert.deepEqual(how('2020-05-02'), Array(10).fill('Estimated, pp from 2 May 2020'));
+  // They count where the file's do: the new #1, and the days in the top 10 (not the estimated one).
+  assert.deepEqual(leaders(both.tl).at(-1), { day: day('2020-05-01'), id: 2, pp: 7000, about: false });
+  assert.equal(stays(both.tl).get(1).days, stays(tl).get(1).days + 1);
+  assert.equal(stays(both.tl).get(77).days, 1);
+
+  // A newer file takes over its days; one past all of the site's leaves none.
+  const newer = { ...history, last: '2020-05-01', frames: [...history.frames, ['2020-05-01', '2020-05-01', ten([1, 6000, 'c', 0, 1])]] };
+  assert.deepEqual(joinDays(newer, site).frames.slice(-2).map(f => f[0]), ['2020-05-01', '2020-05-02']);
+  assert.deepEqual(joinDays(newer, site).frames.at(-2), newer.frames.at(-1));
+  assert.equal(joinDays({ ...newer, last: '2020-05-02' }, site).siteFrom, undefined);
+  for (const none of [null, { days: [], names: {} }]) assert.equal(joinDays(history, none), history);
+});
+
+test('Days nobody read hold what was confirmed for two weeks, then show no ranking of their own', () => {
+  const joined = timeline(joinDays(history, { days: [siteDay('2020-05-03', 'c', SAME), siteDay('2020-05-30', 'c', SAME)], names: {} }));
+  assert.deepEqual(problemsIn(joined.history), []);
+  const statusOn = date => { const { rows, ago } = rankingOn(joined, day(date)); return [rows[0][2], rows[0][3], ago]; };
+  assert.deepEqual(statusOn('2020-05-01'), ['h', '2020-04-30', 0]);
+  assert.deepEqual(statusOn('2020-05-04'), ['h', '2020-05-03', 0]);
+  assert.deepEqual(statusOn('2020-05-17'), ['h', '2020-05-03', 0]);
+  assert.deepEqual(statusOn('2020-05-18'), ['h', '2020-05-03', 1]);
+  assert.match(dayText(en, { tl: joined, core: null }, day('2020-05-20')).status, /^No reading on this day: the ranking is from 17 May 2020, 3 days earlier\./);
+});
+
+test('A year just begun has its name inside the chart', () => {
+  const joined = timeline(joinDays(history, { days: [siteDay('2021-01-01', 'c', SAME)], names: {} }));
+  for (const width of [343, 1148]) {
+    const chart = String(rankingChart(en, joined, linesOf(joined, 'pp'), plotOf(joined, 'pp', width), 1, ''));
+    assert.ok(Number(chart.match(/<text x="([\d.]+)"[^>]*>2021<\/text>/)[1]) <= width - 16);
+  }
+});
+
+test('Someone the site doesn’t show keeps their place, without a name', () => {
+  const joined = joinDays(history, { days: [siteDay('2020-05-01', 'c', [1, 0, ...SAME.slice(2)])], names: {} });
+  assert.deepEqual(problemsIn(joined), []);
+  assert.match(String(rankingRows(en, { tl: timeline(joined), core: null }, { day: day('2020-05-01'), player: 1, chart: 'pp' })[1]), /Unknown player/);
+});
+
+test('Today’s ranking says it can still change, and the sources say whose days these are', () => {
+  const joined = { tl: timeline(joinDays(history, { days: [siteDay('2020-05-01', 'c', SAME)], names: {} })), core: null };
+  assert.equal(dayText(en, joined, day('2020-05-01')).status, '10 of 10 positions confirmed. It’s today’s ranking so far, and can change until midnight UTC.');
+  assert.equal(dayText(pt, joined, day('2020-05-01')).status, '10 de 10 posições confirmadas. É a classificação de hoje até agora, e pode mudar até à meia-noite UTC.');
+  const tomorrow = { ...en, now: () => NOW + 86400 };
+  for (const [ctx, from, date] of [[tomorrow, joined, '2020-05-01'], [en, joined, '2020-04-30'], [en, data, '2020-04-30']]) assert.equal(dayText(ctx, from, day(date)).status, '10 of 10 positions confirmed.');
+
+  const page = (ctx, from) => said(render(ctx, from, readState(from, {})));
+  assert.match(page(en, joined), /Since 1 May 2020 this site adds each day itself/);
+  assert.match(page(pt, joined), /Desde 1 mai\. 2020, é este site que acrescenta cada dia/);
+  assert.match(String(render(en, joined, readState(joined, {}))), /id="rh-date" min="2020-01-01" max="2020-05-01" value="2020-05-01"/);
+  assert.ok(!page(en, joined).includes('The last day is osu!’s own ranking') && page(en, data).includes('The last day is osu!’s own ranking'));
+  assert.deepEqual(firstData('/history').json, ['ranking-days.json']);
 });
 
 test('The site’s own file: every ranking draws, in both languages', () => {

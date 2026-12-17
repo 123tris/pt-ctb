@@ -22,6 +22,9 @@ export const YEARS = 'packs/years.ptcb';
 /** The Leaderboards tabs that add a JSON file to the core pack (the others are the core pack alone). */
 const BOARD_JSON: Record<string, string> = { mods: 'modrankings.json', plays: 'topplays.json', kings: 'records.json' };
 
+/** The ranking history's days since the file in the repo was made, which the export adds. */
+export const RANKING_DAYS = 'ranking-days.json';
+
 /** What the home page shows beyond the players: a small JSON file the engine writes with the packs. */
 export const HOME = 'packs/home.json';
 
@@ -68,9 +71,9 @@ const ROUTES: { pattern: RegExp; first: (m: RegExpMatchArray, query: URLSearchPa
   // maps-top.json for a first visit's first page, which needn't wait for the search pack (entries/maps.ts).
   { pattern: /^maps$/, first: () => ({ packs: [CORE, SEARCH], json: ['maps-top.json'] }) },
   { pattern: /^activity$/, first: () => ({ packs: [CORE], json: ['activity.json', 'challenges.json'] }) },
-  // The ranking history: the players, for their links. The history itself comes with the site, not with the data
-  // (entries/history.ts).
-  { pattern: /^history$/, first: () => ({ packs: [CORE], json: [] }) },
+  // The ranking history: the players, for their links, and the latest days. The rest of it comes with the site, not with
+  // the data (entries/history.ts).
+  { pattern: /^history$/, first: () => ({ packs: [CORE], json: [RANKING_DAYS] }) },
   { pattern: /^records$/, first: () => ({ packs: [CORE], json: ['records.json', 'economy.json'] }) },
   // The bot's list; an export without one shows the hand-written list.
   { pattern: /^commands$/, first: () => ({ packs: [], json: ['commands.json'] }) },
