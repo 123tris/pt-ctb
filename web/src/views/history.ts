@@ -181,7 +181,7 @@ export function dayTile(ctx: Ctx, { tl }: Data, { day, player }: State): Safe {
     : stat(t('On this day'), `#${i + 1}`, html`${ppOf(ctx, tl, rows[i])}, ${t('estimated')}`, 'rh-then rh-est');
 }
 
-/** The picked player's figures: the day's, then their best and how long they were in it, from what was read. */
+/** The picked player's figures: the day's, then their best, from what was read, and how long they were in it. */
 export function playerStats(ctx: Ctx, data: Data, state: State): Safe {
   const { t, fmt } = ctx;
   const stay = staysIn(data.tl).get(state.player);
@@ -238,12 +238,16 @@ export function chartSentence(ctx: Ctx, { tl }: Data, day: number, player: numbe
 
 // ---- The tables and the sources ------------------------------------------------------------------------------------
 
+/** A date, after an ≈ when what happened on it is estimated (screen readers hear that instead). */
+const markedDate = (ctx: Ctx, day: number, estimated: boolean): Safe =>
+  html`${estimated ? html`<span aria-hidden="true">≈ </span><span class="sr-only">${ctx.t('Estimated')} </span>` : ''}<a href="/history?date=${dateOf(day)}" data-day="${day}">${dateText(ctx, day)}</a>`;
+
 /** Who was #1, the latest first. Each date shows that day's ranking. */
 function leaderTable(ctx: Ctx, data: Data): Safe {
   const { t } = ctx;
   return dataTable(t('Who was #1'), html`${col(t('Since'))}${col(t('Player'))}${col(t('pp then'), 'num')}`,
-    html`${leaders(data.tl).reverse().map(({ day, id, pp, about }) => html`<tr>
-        <td><a href="/history?date=${dateOf(day)}" data-day="${day}">${dateText(ctx, day)}</a></td>
+    html`${leaders(data.tl).reverse().map(({ day, id, pp, about, estimated }) => html`<tr>
+        <td>${markedDate(ctx, day, estimated)}</td>
         <td class="cell-player"><div class="rh-name">${person(ctx, data, id, nameNow(data, id))}</div></td>
         <td class="num">${ppFigure(ctx, pp, about)}</td>
       </tr>`)}`);
@@ -252,14 +256,18 @@ function leaderTable(ctx: Ctx, data: Data): Safe {
 /** How many of the longest stays show before "Show all". */
 const STAYS_SHOWN = 12;
 
+/** Days, and under them how many are confirmed: just the number on phones, where the text above the table says what it is. */
+const daysCell = ({ tn, fmt }: Ctx, days: number, confirmed: number): Safe =>
+  html`<td class="num">${fmt.num(days)}${days ? html`<div class="rh-confirmed">${fmt.num(confirmed)}<span class="rh-word"> ${tn(confirmed, 'confirmed|days', 'confirmed')}</span></div>` : ''}</td>`;
+
 function stayTable(ctx: Ctx, data: Data): Safe {
-  const { t, fmt } = ctx;
+  const { t } = ctx;
   const all = [...staysIn(data.tl)].sort(([, a], [, b]) => b.days - a.days);
   return html`${dataTable(t('Days in the top 10'), html`${col(t('Player'))}${col(t('Days'), 'num')}${col(t('At #1'), 'num')}${col(t('Highest pp'), 'num col-opt')}`,
     html`${all.map(([id, stay], i) => html`<tr ${i < STAYS_SHOWN ? '' : raw('hidden')}>
         <td class="cell-player"><div class="rh-name">${person(ctx, data, id, nameNow(data, id))}</div></td>
-        <td class="num">${fmt.num(stay.days)}</td>
-        <td class="num">${fmt.num(stay.daysFirst)}</td>
+        ${daysCell(ctx, stay.days, stay.confirmed)}
+        ${daysCell(ctx, stay.daysFirst, stay.confirmedFirst)}
         <td class="num col-opt">${stay.top ? ppFigure(ctx, stay.top, stay.topAbout) : '—'}</td>
       </tr>`)}`)}
       ${all.length > STAYS_SHOWN ? html`<p class="mt-3"><button class="btn btn-small" type="button" id="rh-all">${t('Show all {n} players', { n: all.length })}</button></p>` : ''}`;
@@ -320,7 +328,7 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
         <div>
           <div class="field"><label for="rh-player">${t('Follow a player')}</label><select class="select" id="rh-player" name="player">${playerOptions(ctx, data, state.player)}</select></div>
           <div class="stats rh-stats" id="rh-stats">${playerStats(ctx, data, state)}</div>
-          <p class="small faint rh-note">${t('Best position, highest pp and days count confirmed readings only.')}</p>
+          <p class="small faint rh-note">${t('Best position and highest pp count confirmed readings only.')}</p>
         </div>
       </div>
       <section class="section">
@@ -332,12 +340,12 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
       <div class="section grid grid-2 rh-tables">
         <section>
           <h2>${t('Who was #1')}</h2>
-          <p class="small muted">${t('From confirmed readings, so a change may have come earlier than its date, by months in the years with few readings.')}</p>
+          <p class="small muted">${t('Estimated changes are in it too, marked ≈: their date can be off, and between players close in pp they may not have happened.')}</p>
           ${leaderTable(ctx, data)}
         </section>
         <section>
           <h2>${t('Days in the top 10')}</h2>
-          <p class="small muted">${t('Confirmed days only. Daily readings start in August 2017, so earlier players were in it for longer than this.')}</p>
+          <p class="small muted">${t('Estimated days count too, and a ranking counts until the next one. The small number is how many of the days are confirmed: daily readings start in August 2017.')}</p>
           ${stayTable(ctx, data)}
         </section>
       </div>

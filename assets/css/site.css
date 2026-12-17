@@ -2398,13 +2398,17 @@ a.tn-match:hover { border-color: var(--border-strong); background: var(--surface
 .legend .rh-key-recalc { width: 1px; height: 12px; }
 .rh-plot + .legend .legend-dashed { cursor: auto; }
 
-.rh-tables { gap: var(--sp-8); align-items: start; }
-@media (max-width: 940px) { .rh-tables { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); } }
+/* The days' table needs the more room of the two. */
+.rh-tables { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--sp-8); align-items: start; }
+/* Under a number of days: how many of them are confirmed. */
+.rh-confirmed { margin-top: 2px; color: var(--text-dim); font-size: var(--fs-xs); font-weight: 400; white-space: nowrap; }
+@media (max-width: 1180px) { .rh-tables { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); } }
 @media (max-width: 760px) {
   .rh-head p { min-height: 3.1em; }
   /* Every row is two lines: the name, then who that is now and how it's known. */
   .rh-table .rh-how, .rh-now { display: none; }
   .rh-table .cell-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rh-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 600px) {
   .rh-odd { display: none; }
@@ -2420,6 +2424,10 @@ a.tn-match:hover { border-color: var(--border-strong); background: var(--surface
 }
 @media (max-width: 480px) {
   .rh-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* So a date and a pp with an ≈ each, and a name, fit beside each other. */
+  .rh-tables :is(th, td) { padding-inline: var(--sp-1); }
+  .rh-tables :is(th, td):first-child { padding-left: 6px; }
+  .rh-tables :is(th, td):last-child { padding-right: 6px; }
   .rh-bar > .btn, .rh-bar > .input { width: 100%; min-width: 0; padding-inline: var(--sp-2); }
 }
 

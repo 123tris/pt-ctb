@@ -143,12 +143,12 @@ test('An approximate pp has its ≈ wherever it shows, on a confirmed position t
   assert.match(then[0], /≈ about 5,100 pp Confirmed on 1 Jan 2020$/);
   assert.match(then[1], /≈ about 3,900 pp Estimated from their own profile$/);
 
-  assert.deepEqual(leaders(read.tl), [{ day: day('2020-01-01'), id: 1, pp: 5000, about: true }]);
+  assert.deepEqual(leaders(read.tl), [{ day: day('2020-01-01'), id: 1, pp: 5000, about: true, estimated: false }]);
   assert.deepEqual(leaders(tl).map(l => l.about), [false, false, false]);
   const page = said(render(en, read, readState(read, {})));
   assert.match(page, /Highest pp ≈ about 5,000 on 1 Jan 2020/);
   assert.match(page, /Since Player pp then 1 Jan 2020 Ana ≈ about 5,000 Days/);
-  assert.match(page, /At #1 Highest pp Ana 9 9 ≈ about 5,000 .* 9 0 3,000 .*Bo 1 0 ≈ about 4,000/);
+  assert.match(page, /At #1 Highest pp Ana 12 9 confirmed 12 9 confirmed ≈ about 5,000 Bo 12 1 confirmed 0 ≈ about 4,000 .*Zé.* 12 9 confirmed 0 3,000/);
 });
 
 test('Only the site’s own players link to their profile, and names are escaped', () => {
@@ -176,17 +176,43 @@ test('Previous and next change go to the first day of another order, past the da
   assert.equal(dateOf(changeFrom(tl, day('2020-01-08'), -1)), '2020-01-01', 'before the first, the first day');
 });
 
-test('Who was #1 and the time in the top 10 come from confirmed readings only', () => {
+test('Who was #1 and the time in the top 10 count estimates too; the best position and highest pp are only as read', () => {
   assert.deepEqual(leaders(tl).map(l => [dateOf(l.day), l.id, l.pp]), [['2020-01-01', 1, 5000], ['2020-01-11', 2, 5200], ['2020-04-11', 1, 6000]]);
   const ana = stays(tl).get(1), bo = stays(tl).get(2);
-  assert.deepEqual([ana.days, ana.daysFirst], [5 + 5 + 10 + 20, 5 + 5 + 20], 'the estimated day in April isn’t one');
+  // From 11 January the ranking shows until the day before 1 April's, 81 days; 10 of them were read.
+  assert.deepEqual([ana.days, ana.daysFirst], [5 + 5 + 81 + 1 + 20, 5 + 5 + 20], 'the days without a reading and the estimated one count');
+  assert.deepEqual([ana.confirmed, ana.confirmedFirst], [5 + 5 + 10 + 20, 5 + 5 + 20], 'but aren’t confirmed');
+  const first = [...stays(tl).values()].reduce((n, stay) => n + stay.daysFirst, 0);
+  assert.equal(first, tl.last - tl.first + 1, 'somebody was #1 on every day');
   assert.deepEqual([ana.best, dateOf(ana.bestOn), ana.top, dateOf(ana.topOn)], [1, '2020-01-01', 6000, '2020-04-11']);
   assert.deepEqual([bo.top, dateOf(bo.topOn)], [5200, '2020-01-11'], 'not the 5,300 that was worked out');
-  assert.equal(stays(tl).get(36), undefined, 'never read in it');
+  assert.deepEqual(stays(tl).get(36), { days: 1, daysFirst: 0, confirmed: 0, confirmedFirst: 0, best: 0, bestOn: 0, top: 0, topOn: 0, topAbout: false }, 'never read in it');
+  assert.equal(stays(tl).get(0), undefined, 'nobody knows who it was');
 
   const page = said(render(en, data, readState(data, {})));
   assert.match(page, /Since Player pp then 11 Apr 2020 Ana do Site 6,000 11 Jan 2020 Bo 5,200 1 Jan 2020 Ana do Site 5,000/);
-  assert.match(page, /Player Days At #1 Highest pp Bo 49 19 5,200/);
+  assert.match(page, /Player Days At #1 Highest pp Bo 121 49 confirmed 91 19 confirmed 5,200/);
+  assert.match(page, /Player 36 1 0 confirmed 0 —/);
+});
+
+test('A turn at #1 that starts with an estimate is marked on its date and its pp', () => {
+  const guessed = { tl: timeline({ ...history, last: '2020-02-10', frames: [
+    ['2020-01-01', '2020-01-01', ten([1, 5000, 'c', 0, 1], [2, 4000, 'c', 0, 1])],
+    ['2020-01-10', '2020-01-10', ten([2, 5100, 'e', 0, 11], [1, 5000, 'e', 0, 11])],
+    ['2020-01-20', '2020-01-20', ten([2, 5150, 'c', 0, 1], [1, 5000, 'c', 0, 1])],
+    ['2020-02-01', '2020-02-01', ten([1, [5100, 5300], 'e', 0, 12], [2, 5150, 'e', 0, 11])],
+    ['2020-02-05', '2020-02-05', ten([0, [5300, null], 'u', null, -1], [1, 5200, 'e', 0, 11])],
+    // An estimate whose pp is another day's, from a source that isn't one of the approximate ones.
+    ['2020-02-10', '2020-02-10', ten([2, 5400, 'e', '2020-01-20', 7], [1, 5200, 'e', 0, 11])],
+  ] }), core: null };
+  assert.deepEqual(leaders(guessed.tl).map(l => [dateOf(l.day), l.id, l.pp, l.about, l.estimated]), [
+    ['2020-01-01', 1, 5000, false, false], ['2020-01-10', 2, 5100, true, true], ['2020-02-01', 1, [5100, 5300], false, true], ['2020-02-10', 2, 5400, true, true],
+  ]);
+  const page = ctx => String(render(ctx, guessed, readState(guessed, {})));
+  assert.match(said(page(en)), /pp then ≈ Estimated 10 Feb 2020 Bo ≈ about 5,400 ≈ Estimated 1 Feb 2020 Ana 5,100–5,300 ≈ Estimated 10 Jan 2020 Bo ≈ about 5,100 1 Jan 2020 Ana 5,000 Days/);
+  assert.match(page(en), /<span aria-hidden="true">≈ <\/span><span class="sr-only">Estimated <\/span><a href="\/history\?date=2020-01-10" data-day=/);
+  assert.match(said(page(pt)), /≈ Estimada 10 jan\. 2020 Bo/);
+  assert.match(said(page(pt)), /Bo 36 2 confirmados 23 1 confirmado 5150/);
 });
 
 test('The picked player’s tile: their place on the day, or that they’re not in it', () => {
@@ -195,7 +221,8 @@ test('The picked player’s tile: their place on the day, or that they’re not 
   assert.equal(tile('2020-04-01'), 'On this day #2 ≈ about 5,200 pp , estimated');
   assert.equal(tile('2020-04-05'), 'On this day — not in the top 10');
   assert.equal(tile('2020-04-05', 1, pt), 'Neste dia — fora do top 10');
-  assert.match(said(playerStats(en, data, { day: day('2020-01-12'), player: 36, chart: 'pp' })), /Best position — Highest pp — Days in the top 10 0$/);
+  assert.match(said(playerStats(en, data, { day: day('2020-01-12'), player: 36, chart: 'pp' })), /Best position — Highest pp — Days in the top 10 1$/);
+  assert.match(said(playerStats(en, data, { day: day('2020-01-12'), player: 2, chart: 'pp' })), /Days in the top 10 121 91 at #1$/, 'as in the table');
 });
 
 test('Playing moves by days, hurries over a long time without readings, and ends on the last day', () => {
@@ -322,10 +349,10 @@ test('The site’s days follow the file’s last one, and the file wins where bo
   const how = date => rankingRows(en, both, { day: day(date), player: 1, chart: 'pp' }).map(row => String(row).match(/rh-how">(.*?)<\/td>/)[1]);
   assert.deepEqual(how('2020-05-01'), Array(10).fill('Confirmed'));
   assert.deepEqual(how('2020-05-02'), Array(10).fill('Estimated, pp from 2 May 2020'));
-  // They count where the file's do: the new #1, and the days in the top 10 (not the estimated one).
-  assert.deepEqual(leaders(both.tl).at(-1), { day: day('2020-05-01'), id: 2, pp: 7000, about: false });
-  assert.equal(stays(both.tl).get(1).days, stays(tl).get(1).days + 1);
-  assert.equal(stays(both.tl).get(77).days, 1);
+  // They count where the file's do: the new #1s, and the days in the top 10, the estimated one too.
+  assert.deepEqual(leaders(both.tl).slice(-2), [{ day: day('2020-05-01'), id: 2, pp: 7000, about: false, estimated: false }, { day: day('2020-05-02'), id: 1, pp: 7000, about: true, estimated: true }]);
+  assert.equal(stays(both.tl).get(1).days, stays(tl).get(1).days + 2);
+  assert.deepEqual([stays(both.tl).get(77).days, stays(both.tl).get(1).confirmed], [1, stays(tl).get(1).confirmed + 1]);
 
   // A newer file takes over its days; one past all of the site's leaves none.
   const newer = { ...history, last: '2020-05-01', frames: [...history.frames, ['2020-05-01', '2020-05-01', ten([1, 6000, 'c', 0, 1])]] };

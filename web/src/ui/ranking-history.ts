@@ -188,30 +188,35 @@ export function changeFrom(tl: Timeline, day: number, step: -1 | 1): number {
   return tl.from[k];
 }
 
-/** A turn at #1: the day its player is first seen there, and their pp then. */
+/** A turn at #1: the first day its player is there, and their pp then. */
 export interface Leader {
   day: number;
   id: number;
-  pp: number;
-  /** Whether that pp is an approximate one. */
+  pp: number | Range;
+  /** Whether that pp is an approximate one (a range says so itself). */
   about: boolean;
+  /** Whether it starts with a ranking that was worked out, not read. */
+  estimated: boolean;
 }
 
-/** Everyone who has been #1, in order. Read that day only. */
+/** Everyone who has been #1, in order, as the rankings have it: confirmed or estimated. */
 export function leaders(tl: Timeline): Leader[] {
   const out: Leader[] = [];
   tl.history.frames.forEach(([, , [row]], k) => {
-    const [id, pp, status] = row;
-    if (id && status === 'c' && !isRange(pp) && out[out.length - 1]?.id !== id) out.push({ day: tl.from[k], id, pp, about: isApprox(tl, row) });
+    const [id, pp] = row, estimated = !isConfirmed(row);
+    if (id && out[out.length - 1]?.id !== id) out.push({ day: tl.from[k], id, pp, about: !isRange(pp) && (estimated || isApprox(tl, row)), estimated });
   });
   return out;
 }
 
-/** A player's time in the top 10, from the confirmed days. */
+/** A player's time in the top 10. */
 export interface Stay {
+  /** Every day a ranking with them in it shows, confirmed or estimated, up to the next ranking; and those at #1. */
   days: number;
-  /** The days at #1. */
   daysFirst: number;
+  /** The confirmed ones of those days. */
+  confirmed: number;
+  confirmedFirst: number;
   /** Their best position and highest pp, as read (status c), each with the first day it was; 0 when nothing was read. */
   best: number;
   bestOn: number;
@@ -224,13 +229,18 @@ export interface Stay {
 export function stays(tl: Timeline): Map<number, Stay> {
   const out = new Map<number, Stay>();
   tl.history.frames.forEach(([, , rows], k) => rows.forEach((row, i) => {
-    if (!isConfirmed(row)) return;
     const [id, pp, status] = row;
+    if (!id) return;
     let stay = out.get(id);
-    if (!stay) out.set(id, stay = { days: 0, daysFirst: 0, best: 0, bestOn: 0, top: 0, topOn: 0, topAbout: false });
-    const days = tl.to[k] - tl.from[k] + 1;
+    if (!stay) out.set(id, stay = { days: 0, daysFirst: 0, confirmed: 0, confirmedFirst: 0, best: 0, bestOn: 0, top: 0, topOn: 0, topAbout: false });
+    // Days without a reading show the ranking before them (rankingOn), so they count as its; the last has none after it.
+    const days = (tl.from[k + 1] ?? tl.to[k] + 1) - tl.from[k];
     stay.days += days;
     if (i === 0) stay.daysFirst += days;
+    if (!isConfirmed(row)) return;
+    const read = tl.to[k] - tl.from[k] + 1;
+    stay.confirmed += read;
+    if (i === 0) stay.confirmedFirst += read;
     if (status !== 'c' || isRange(pp)) return;
     if (!stay.best || i + 1 < stay.best) [stay.best, stay.bestOn] = [i + 1, tl.from[k]];
     if (pp > stay.top) [stay.top, stay.topOn, stay.topAbout] = [pp, tl.from[k], isApprox(tl, row)];
