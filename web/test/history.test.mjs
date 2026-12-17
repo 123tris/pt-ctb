@@ -298,7 +298,7 @@ test('The page is a tab of Community, in both languages', () => {
 test('The sources: dated plays and the rough years are only explained with a file that has them', () => {
   const page = approx => said(render(en, { tl: timeline({ ...history, approx }), core: null }, readState(data, {})));
   const both = page([8, 9, 10, 11, 12]), neither = page([8, 9, 10]);
-  assert.ok(both.includes('the dated plays this site keeps') && both.includes('Before March 2014'));
+  assert.ok(both.includes('dated plays show how') && both.includes('Before March 2014'));
   assert.ok(!neither.includes('dated plays') && !neither.includes('Before March 2014') && neither.includes('Sources and accuracy'));
 });
 
