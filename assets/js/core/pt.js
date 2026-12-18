@@ -564,6 +564,7 @@ export const PT = {
   'osu! recalculated pp': 'O osu! recalculou os pp',
   '{name} inactive: under {n} plays that month': '{name} inativo: menos de {n} jogadas nesse mês',
   '{n} play': ['{n} jogada', '{n} jogadas'],
+  'Greyed out: under {n} plays on osu! that month.': 'A cinzento: menos de {n} jogadas no osu! nesse mês.',
   '{plays} in {month}': '{plays} em {month}',
   '{plays} in {month} so far': '{plays} em {month} até agora',
   'Under {n} plays a month is inactive (osu! counts all modes together).': 'Menos de {n} jogadas num mês conta como inativo (o osu! conta todos os modos juntos).',

@@ -329,8 +329,13 @@ test('A month with under 100 plays is inactive, wherever the player shows that d
 
   const state = { day: day('2020-04-20'), player: 1, chart: 'pp' };
   const [ana, bo] = rankingRows(en, counted, state).map(String);
-  assert.match(ana, /<\/a><button type="button" class="legend-tag" data-tip="1 play in Apr 2020\. Under 100 plays a month is inactive \(osu! counts all modes together\)\."[^>]*>inactive<\/button>/);
+  // In the list, greyed out like inactive players elsewhere, with the reason as its title and for screen readers; no tag.
+  assert.match(ana, /^<tr class="inactive target" title="1 play in Apr 2020\. Under 100 plays a month is inactive \(osu! counts all modes together\)\.">/);
+  assert.match(said(ana), /^1 Ana , inactive: 1 play in Apr 2020\. Under 100 plays/);
+  assert.ok(!ana.includes('legend-tag'));
   assert.ok(!bo.includes('inactive'));
+  assert.match(said(render(en, counted, state)), /approximate pp\. Greyed out: under 100 plays on osu! that month\./);
+  assert.ok(!said(render(en, data, state)).includes('Greyed out'), 'only with counts');
   assert.equal(said(dayTile(en, counted, state)), 'On this day #1 inactive 6,000 pp');
   assert.match(said(chartTip(en, counted, state.day, 1)), /1\. Ana 6,000 inactive 2\. Bo 5,000 3\./);
   assert.equal(chartSentence(en, counted, state.day, 1), '20 Apr 2020: Ana #1, 6,000 pp, inactive (1 play in Apr 2020).');

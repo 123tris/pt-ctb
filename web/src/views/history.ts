@@ -152,11 +152,13 @@ export function rankingRows(ctx: Ctx, data: Data, { day, player }: State): Safe[
     const how = howKnown(ctx, tl, row, tl.from[frame]);
     const then = id ? nameOn(tl, id, day) : '';
     const now = id && nameNow(data, id) !== then ? t('now {name}', { name: nameNow(data, id) }) : '';
-    const tag = id ? inactiveTag(ctx, tl, id, day) : '';
-    const cls = [isConfirmed(row) ? '' : 'rh-est', isRange(row[1]) ? 'rh-range' : '', id && id === player ? 'target' : '', id && id === ctx.me ? 'me' : ''].filter(Boolean).join(' ');
-    return html`<tr class="${cls}">
+    // Someone who hardly played that month is greyed out, as inactive players are on the other boards; the reason is
+    // the row's title, and said to screen readers after the name.
+    const why = id ? inactiveWhy(ctx, tl, id, day) : null;
+    const cls = [isConfirmed(row) ? '' : 'rh-est', isRange(row[1]) ? 'rh-range' : '', why ? 'inactive' : '', id && id === player ? 'target' : '', id && id === ctx.me ? 'me' : ''].filter(Boolean).join(' ');
+    return html`<tr class="${cls}"${why ? html` title="${why}"` : ''}>
         <td class="rank ${i ? '' : 'king-rank'}">${i + 1}</td>
-        <td class="cell-player"><div class="rh-name">${id ? html`${person(ctx, data, id, then)}${tag}${now ? html`<span class="rh-now">${now}</span>` : ''}`
+        <td class="cell-player"><div class="rh-name">${id ? html`${person(ctx, data, id, then)}${why ? html`<span class="sr-only">, ${t('inactive')}: ${why}</span>` : ''}${now ? html`<span class="rh-now">${now}</span>` : ''}`
           : html`<span class="faint">${t('Unknown player')}</span>`}</div><div class="cell-sub">${now ? `${now} · ` : ''}${how}</div></td>
         <td class="num">${ppOf(ctx, tl, row)}</td>
         <td class="col-opt rh-how">${how}</td>
@@ -350,7 +352,7 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
         <div>
           ${dataTable(t('Ranking on the chosen day'), html`${col('#', 'rh-rank')}${col(t('Player'))}${col('pp', 'num rh-pp')}${col(t('How it’s known'), 'col-opt rh-how')}`,
             rankingRows(ctx, data, state), 'rh-table')}
-          <p class="small muted rh-note">${t('Confirmed: the position was read that day or in the two weeks before. Estimated: it was worked out. ≈ marks an approximate pp.')}</p>
+          <p class="small muted rh-note">${t('Confirmed: the position was read that day or in the two weeks before. Estimated: it was worked out. ≈ marks an approximate pp.')}${tl.history.plays ? ` ${t('Greyed out: under {n} plays on osu! that month.', { n: ACTIVE_PLAYS })}` : ''}</p>
         </div>
         <div>
           <div class="field"><label for="rh-player">${t('Follow a player')}</label><select class="select" id="rh-player" name="player">${playerOptions(ctx, data, state.player)}</select></div>
