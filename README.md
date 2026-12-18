@@ -90,6 +90,11 @@ the file first: if anything in it would mislead or break the page, it says what 
 is different from the file before, and when the page's own words about the sources need another look.
 `tools/lib/ranking-history.mjs` describes the format.
 
+The `monthly_plays.json` beside the timeline (each player's plays a month, from their osu! profile, all modes together)
+goes in with it, as of the timeline's last day: the page marks a player inactive in any month with under 100 plays
+(`ACTIVE_PLAYS` in `web/src/ui/ranking-history.ts`), and in the month the counts end in, under its share of 100 so far.
+Without that file nobody is marked, and the script says so. Another file can be named after the timeline.
+
 From 17 December 2026 on, the export adds each day itself (`ranking-days.json`, with the rest of the data on R2; its
 record is in `state/state.json`), so the history goes on without a commit or a deploy. A day's ranking is the last
 complete one the bot read from osu! that UTC day: ten places, each held by one player. Today's shows as soon as it's read,

@@ -30,6 +30,13 @@ export interface RankingHistory {
   frames: readonly Frame[];
   /** The first day that's from the site itself, not from the file (joinDays); none without any. */
   siteFrom?: string;
+  /**
+   * Plays a month ("YYYY-MM"), by osu! id, as their osu! profile counts them (all modes together), up to `playsTo`. A
+   * month that isn't there had none; a player who isn't there has no counts (their profile is gone). Neither is in a
+   * file made before the counts were.
+   */
+  plays?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  playsTo?: string;
 }
 
 /**
@@ -245,6 +252,66 @@ export function stays(tl: Timeline): Map<number, Stay> {
     if (!stay.best || i + 1 < stay.best) [stay.best, stay.bestOn] = [i + 1, tl.from[k]];
     if (pp > stay.top) [stay.top, stay.topOn, stay.topAbout] = [pp, tl.from[k], isApprox(tl, row)];
   }));
+  return out;
+}
+
+// ---- Who was playing ----------------------------------------------------------------------------------------------
+
+/** With fewer plays than this in a month, a player is inactive that month. */
+export const ACTIVE_PLAYS = 100;
+
+/** How much a player played in a month. */
+export interface Activity {
+  /** "YYYY-MM". */
+  month: string;
+  plays: number;
+  inactive: boolean;
+  /** Whether the month was still going when it was counted: it then needs only its share of ACTIVE_PLAYS so far. */
+  sofar: boolean;
+}
+
+/** The last day of a "YYYY-MM" month, in days since 1970. */
+const monthEnd = (month: string): number => Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1) / DAY - 1;
+
+/** How much `id` played in `day`'s month; null where that isn't known: no counts for them, or none yet for the month. */
+export function activityOn(tl: Timeline, id: number, day: number): Activity | null {
+  const { plays, playsTo } = tl.history;
+  const counts = plays?.[id];
+  if (!counts || !playsTo) return null;
+  const month = dateOf(day).slice(0, 7), last = playsTo.slice(0, 7);
+  if (month > last) return null;
+  const share = month === last ? Number(playsTo.slice(8, 10)) / Number(dateOf(monthEnd(month)).slice(8, 10)) : 1;
+  const n = counts[month] ?? 0;
+  return { month, plays: n, inactive: n < ACTIVE_PLAYS * share, sofar: share < 1 };
+}
+
+const spansOf = new WeakMap<Timeline, Map<number, (readonly [from: number, to: number])[]>>();
+
+/**
+ * The days `id` was in the top 10 while inactive, as runs of days from one to another. A ranking counts until the next
+ * one, as on the slider, but not over a time without readings the chart's lines break over (GAP).
+ */
+export function inactiveSpans(tl: Timeline, id: number): readonly (readonly [from: number, to: number])[] {
+  let all = spansOf.get(tl);
+  if (!all) spansOf.set(tl, all = new Map());
+  let out = all.get(id);
+  if (out) return out;
+  const spans: [number, number][] = [];
+  if (tl.history.plays?.[id]) tl.history.frames.forEach(([, , rows], k) => {
+    if (!rows.some(([player]) => player === id)) return;
+    const next = tl.from[k + 1];
+    const end = next !== undefined && next - tl.to[k] <= GAP ? next - 1 : tl.to[k];
+    for (let day = tl.from[k]; day <= end;) {
+      const to = Math.min(end, monthEnd(dateOf(day).slice(0, 7)));
+      if (activityOn(tl, id, day)?.inactive) {
+        const before = spans[spans.length - 1];
+        if (before && before[1] === day - 1) before[1] = to;
+        else spans.push([day, to]);
+      }
+      day = to + 1;
+    }
+  });
+  all.set(id, out = spans);
   return out;
 }
 

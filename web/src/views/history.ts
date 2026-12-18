@@ -9,9 +9,9 @@ import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { chipGroup, col, dataTable, stat } from '../ui/page.ts';
 import { communityHead } from '../ui/community-tabs.ts';
-import { avatar, avatarUrl, nameClass, rowOf } from '../ui/players.ts';
+import { avatar, avatarUrl, nameClass, rowOf, tipTag } from '../ui/players.ts';
 import {
-  dateOf, dayOf, isApprox, isConfirmed, isRange, leaders, nameOn, rankingOn, stays, within,
+  ACTIVE_PLAYS, activityOn, dateOf, dayOf, isApprox, isConfirmed, isRange, leaders, nameOn, rankingOn, stays, within,
   type Kind, type Row, type Stay, type Timeline,
 } from '../ui/ranking-history.ts';
 
@@ -75,6 +75,29 @@ function person(ctx: Ctx, { core }: Data, id: number, name: string): Safe {
     : html`<a class="player" href="/player/${id}">${avatar(ctx, core!.players, row, 'avatar-sm')}<span class="${nameClass(ctx, core!.players, row)}">${name}</span></a>`;
 }
 
+// ---- Who was playing ----------------------------------------------------------------------------------------------
+
+/** "4 plays in Mar 2019", or "… so far" for a month that was still going when it was counted; null for an active one. */
+function playsText(ctx: Ctx, tl: Timeline, id: number, day: number): string | null {
+  const { t, tn, fmt } = ctx;
+  const activity = activityOn(tl, id, day);
+  if (!activity?.inactive) return null;
+  const vars = { plays: tn(activity.plays, '{n} play', '{n} plays'), month: fmt.monthYear(dayOf(`${activity.month}-01`) * 86400) };
+  return activity.sofar ? t('{plays} in {month} so far', vars) : t('{plays} in {month}', vars);
+}
+
+/** Why someone is inactive on a day, as their tag says it; null for someone who isn't, or isn't known to be. */
+export function inactiveWhy(ctx: Ctx, tl: Timeline, id: number, day: number): string | null {
+  const plays = playsText(ctx, tl, id, day);
+  return plays && `${plays}. ${ctx.t('Under {n} plays a month is inactive (osu! counts all modes together).', { n: ACTIVE_PLAYS })}`;
+}
+
+/** The "inactive" tag after a name, in a month they hardly played; nothing otherwise. */
+function inactiveTag(ctx: Ctx, tl: Timeline, id: number, day: number): Safe | '' {
+  const why = inactiveWhy(ctx, tl, id, day);
+  return why ? tipTag(ctx.t('inactive'), why) : '';
+}
+
 // ---- The day's ranking ---------------------------------------------------------------------------------------------
 
 /** A pp, or the range it was in. */
@@ -129,10 +152,11 @@ export function rankingRows(ctx: Ctx, data: Data, { day, player }: State): Safe[
     const how = howKnown(ctx, tl, row, tl.from[frame]);
     const then = id ? nameOn(tl, id, day) : '';
     const now = id && nameNow(data, id) !== then ? t('now {name}', { name: nameNow(data, id) }) : '';
+    const tag = id ? inactiveTag(ctx, tl, id, day) : '';
     const cls = [isConfirmed(row) ? '' : 'rh-est', isRange(row[1]) ? 'rh-range' : '', id && id === player ? 'target' : '', id && id === ctx.me ? 'me' : ''].filter(Boolean).join(' ');
     return html`<tr class="${cls}">
         <td class="rank ${i ? '' : 'king-rank'}">${i + 1}</td>
-        <td class="cell-player"><div class="rh-name">${id ? html`${person(ctx, data, id, then)}${now ? html`<span class="rh-now">${now}</span>` : ''}`
+        <td class="cell-player"><div class="rh-name">${id ? html`${person(ctx, data, id, then)}${tag}${now ? html`<span class="rh-now">${now}</span>` : ''}`
           : html`<span class="faint">${t('Unknown player')}</span>`}</div><div class="cell-sub">${now ? `${now} · ` : ''}${how}</div></td>
         <td class="num">${ppOf(ctx, tl, row)}</td>
         <td class="col-opt rh-how">${how}</td>
@@ -177,8 +201,8 @@ export function dayTile(ctx: Ctx, { tl }: Data, { day, player }: State): Safe {
   const { rows } = rankingOn(tl, day);
   const i = rows.findIndex(([id]) => id === player);
   if (i < 0) return stat(t('On this day'), '—', t('not in the top 10'), 'rh-then');
-  return isConfirmed(rows[i]) ? stat(t('On this day'), `#${i + 1}`, ppOf(ctx, tl, rows[i]), 'rh-then')
-    : stat(t('On this day'), `#${i + 1}`, html`${ppOf(ctx, tl, rows[i])}, ${t('estimated')}`, 'rh-then rh-est');
+  const sub = html`${inactiveTag(ctx, tl, player, day)}${ppOf(ctx, tl, rows[i])}${isConfirmed(rows[i]) ? '' : html`, ${t('estimated')}`}`;
+  return stat(t('On this day'), `#${i + 1}`, sub, isConfirmed(rows[i]) ? 'rh-then' : 'rh-then rh-est');
 }
 
 /** The picked player's figures: the day's, then their best, from what was read, and how long they were in it. */
@@ -213,7 +237,8 @@ export function legend(ctx: Ctx, data: Data, { player, chart }: State): Safe {
   return html`<span><i class="rh-key-picked"></i>${nameNow(data, player)}</span>
         <span><i class="rh-key-others"></i>${t('Other players')}</span>
         <span class="legend-dashed"><i></i>${t('Estimated|line')}</span>
-        ${chart === 'pp' ? html`<span><i class="rh-key-recalc"></i>${t('osu! recalculated pp')}</span>` : ''}`;
+        ${chart === 'pp' ? html`<span><i class="rh-key-recalc"></i>${t('osu! recalculated pp')}</span>` : ''}
+        ${data.tl.history.plays?.[player] ? html`<span><i class="rh-key-idle"></i>${t('{name} inactive: under {n} plays that month', { name: nameNow(data, player), n: ACTIVE_PLAYS })}</span>` : ''}`;
 }
 
 /** What the chart's bubble says about a day: the date, its ten positions, and how many are confirmed. */
@@ -221,7 +246,8 @@ export function chartTip(ctx: Ctx, data: Data, day: number, player: number): Saf
   const { t, tn } = ctx;
   const { tl } = data;
   const { rows, day: from, ago } = rankingOn(tl, day);
-  return html`<b>${dateText(ctx, day)}</b>${rows.map((row, i) => html`<span><i class="${row[0] === player ? 'rh-key-picked' : 'rh-key-others'}"></i>${i + 1}. ${row[0] ? nameOn(tl, row[0], day) : t('Unknown player')} <b>${isAbout(tl, row) ? '≈ ' : ''}${ppText(ctx, row[1])}</b></span>`)}
+  const off = (id: number) => (id && activityOn(tl, id, day)?.inactive ? html` <em class="rh-off">${t('inactive')}</em>` : '');
+  return html`<b>${dateText(ctx, day)}</b>${rows.map((row, i) => html`<span><i class="${row[0] === player ? 'rh-key-picked' : 'rh-key-others'}"></i>${i + 1}. ${row[0] ? nameOn(tl, row[0], day) : t('Unknown player')} <b>${isAbout(tl, row) ? '≈ ' : ''}${ppText(ctx, row[1])}</b>${off(row[0])}</span>`)}
     ${ago ? html`<small>${t('Ranking of {date}, {days} earlier', { date: dateText(ctx, from), days: tn(ago, '{n} day', '{n} days') })}</small>` : ''}
     <small>${t('{n} of {total} positions confirmed.', { n: rows.filter(isConfirmed).length, total: rows.length })}</small>`;
 }
@@ -233,7 +259,8 @@ export function chartSentence(ctx: Ctx, { tl }: Data, day: number, player: numbe
   const i = rows.findIndex(([id]) => id === player);
   const name = nameOn(tl, player, day);
   if (i < 0) return `${dateText(ctx, day)}: ${t('{name} isn’t in the top 10.', { name })}`;
-  return `${dateText(ctx, day)}: ${name} #${i + 1}, ${isAbout(tl, rows[i]) ? `${t('about')} ` : ''}${ppText(ctx, rows[i][1])} pp.`;
+  const plays = playsText(ctx, tl, player, day);
+  return `${dateText(ctx, day)}: ${name} #${i + 1}, ${isAbout(tl, rows[i]) ? `${t('about')} ` : ''}${ppText(ctx, rows[i][1])} pp${plays ? `, ${t('inactive')} (${plays})` : ''}.`;
 }
 
 // ---- The tables and the sources ------------------------------------------------------------------------------------

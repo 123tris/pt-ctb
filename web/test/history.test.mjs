@@ -9,11 +9,11 @@ import fs from 'node:fs';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
 import {
-  changeFrom, dateOf, dayOf, joinDays, leaders, linesOf, nameOn, playFrom, rankingOn, stays, timeline,
+  activityOn, changeFrom, dateOf, dayOf, inactiveSpans, joinDays, leaders, linesOf, nameOn, playFrom, rankingOn, stays, timeline,
 } from '../src/ui/ranking-history.ts';
 import { dayMark, plotOf, rankingChart } from '../src/ui/ranking-chart.ts';
 import {
-  chartLabel, chartSentence, chartTip, dayText, dayTile, legend, playerStats, queryOf, rankingRows, readState, render,
+  chartLabel, chartSentence, chartTip, dayText, dayTile, inactiveWhy, legend, playerStats, queryOf, rankingRows, readState, render,
 } from '../src/views/history.ts';
 import { PT } from '../../assets/js/core/pt.js';
 import { problemsIn } from '../../tools/lib/ranking-history.mjs';
@@ -307,6 +307,45 @@ test('The chart’s bubble has the day’s ten, and the live region the picked p
   assert.equal(chartSentence(en, data, day('2020-04-01'), 1), '1 Apr 2020: Ana Velha #2, about 5,200 pp.');
   assert.equal(chartSentence(en, data, day('2020-04-05'), 1), '5 Apr 2020: Ana isn’t in the top 10.');
   assert.equal(chartSentence(pt, data, day('2020-01-12'), 1), '12 jan. 2020: Ana Velha #2, 5100 pp.');
+});
+
+test('A month with under 100 plays is inactive, wherever the player shows that day; without counts, nobody is', () => {
+  // Ana hardly plays in April, nor at all in February and March; Bo plays enough; player 3 has no counts.
+  const plays = { 1: { '2020-01': 150, '2020-04': 1 }, 2: { '2020-01': 300, '2020-04': 120 } };
+  const counted = { tl: timeline({ ...history, plays, playsTo: '2020-04-30' }), core: site };
+  assert.deepEqual(problemsIn(counted.tl.history), []);
+  const on = (id, date) => activityOn(counted.tl, id, day(date));
+  assert.deepEqual(on(1, '2020-01-05'), { month: '2020-01', plays: 150, inactive: false, sofar: false });
+  assert.deepEqual([on(1, '2020-02-10').inactive, on(1, '2020-04-20').inactive, on(2, '2020-04-20').inactive], [true, true, false]);
+  assert.deepEqual([on(3, '2020-04-20'), on(1, '2020-05-01'), activityOn(tl, 1, day('2020-04-20'))], [null, null, null], 'no counts: not known');
+
+  // The chart shades only Ana's inactive days in the top 10, not the weeks without readings, nor while she's out of it.
+  const spans = id => inactiveSpans(counted.tl, id).map(([from, to]) => `${dateOf(from)}/${dateOf(to)}`);
+  assert.deepEqual([spans(1), spans(2), spans(3)], [['2020-04-01/2020-04-01', '2020-04-11/2020-04-30'], [], []]);
+  const idle = player => String(rankingChart(en, counted.tl, linesOf(counted.tl, 'pp'), plotOf(counted.tl, 'pp', 800), player, '')).match(/<g class="rh-idle">(.*?)<\/g>/)[1];
+  assert.equal((idle(1).match(/<rect /g) ?? []).length, 2);
+  assert.ok(Number(idle(1).match(/width="([\d.]+)"/)[1]) >= 1, 'a single day is still seen');
+  assert.deepEqual([idle(2), idle(3)], ['', '']);
+
+  const state = { day: day('2020-04-20'), player: 1, chart: 'pp' };
+  const [ana, bo] = rankingRows(en, counted, state).map(String);
+  assert.match(ana, /<\/a><button type="button" class="legend-tag" data-tip="1 play in Apr 2020\. Under 100 plays a month is inactive \(osu! counts all modes together\)\."[^>]*>inactive<\/button>/);
+  assert.ok(!bo.includes('inactive'));
+  assert.equal(said(dayTile(en, counted, state)), 'On this day #1 inactive 6,000 pp');
+  assert.match(said(chartTip(en, counted, state.day, 1)), /1\. Ana 6,000 inactive 2\. Bo 5,000 3\./);
+  assert.equal(chartSentence(en, counted, state.day, 1), '20 Apr 2020: Ana #1, 6,000 pp, inactive (1 play in Apr 2020).');
+  assert.match(chartSentence(pt, counted, state.day, 1), /, inativo \(1 jogada em abr\.? 2020\)\.$/);
+  assert.match(said(legend(en, counted, state)), /Ana do Site inactive: under 100 plays that month$/);
+  assert.ok(!said(legend(en, counted, { ...state, player: 3 })).includes('inactive'));
+  assert.match(String(render(pt, counted, state)), />inativo<\/button>/);
+
+  // The month the counts end in needs its share so far: half of April, half of 100.
+  const sofar = timeline({ ...history, plays: { 1: { '2020-04': 49 }, 2: { '2020-04': 50 } }, playsTo: '2020-04-15' });
+  assert.deepEqual([activityOn(sofar, 1, day('2020-04-12')), activityOn(sofar, 2, day('2020-04-12')).inactive], [{ month: '2020-04', plays: 49, inactive: true, sofar: true }, false]);
+  assert.equal(inactiveWhy(en, sofar, 1, day('2020-04-12')), '49 plays in Apr 2020 so far. Under 100 plays a month is inactive (osu! counts all modes together).');
+
+  // A file without counts marks nobody.
+  for (const markup of [...rankingRows(en, data, state), dayTile(en, data, state), chartTip(en, data, state.day, 1), legend(en, data, state)]) assert.ok(!String(markup).includes('inactive'));
 });
 
 test('The page is a tab of Community, in both languages', () => {

@@ -6,7 +6,7 @@
 
 import { html, raw, escape, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
-import { dateOf, dayOf, isRange, within, type Kind, type Line, type Timeline } from './ranking-history.ts';
+import { dateOf, dayOf, inactiveSpans, isRange, within, type Kind, type Line, type Timeline } from './ranking-history.ts';
 
 /** The chart's size in CSS pixels, and where a day and a value are in it. */
 export interface Plot {
@@ -105,9 +105,22 @@ function grid(ctx: Ctx, tl: Timeline, plot: Plot): string {
 }
 
 /**
+ * The time the picked player was in the top 10 but inactive (ranking-history.ts inactiveSpans), shaded from top to
+ * bottom: from the first of those days to the end of the last, and at least a pixel wide.
+ */
+function inactive(tl: Timeline, plot: Plot, player: number): string {
+  const height = plot.height - PAD.t - PAD.b;
+  return inactiveSpans(tl, player).map(([from, to]) => {
+    const x = plot.x(from);
+    return `<rect x="${at(x)}" y="${PAD.t}" width="${at(Math.max(1, plot.x(to + 1) - x))}" height="${at(height)}"/>`;
+  }).join('');
+}
+
+/**
  * The chart: everyone's line muted, the picked player's over them in the accent, what's estimated dashed, and a band
- * over the range their pp was in where that's all that's known. `label` is its text alternative. The last two groups
- * are the chosen day's line and the hover's, which views/history-chart.mount.ts moves.
+ * over the range their pp was in where that's all that's known. Behind them, shading where the picked player hardly
+ * played. `label` is its text alternative. The last two groups are the chosen day's line and the hover's, which
+ * views/history-chart.mount.ts moves.
  */
 export function rankingChart(ctx: Ctx, tl: Timeline, lines: ReadonlyMap<number, Line>, plot: Plot, player: number, label: string): Safe {
   const others = [...lines].filter(([id]) => id !== player).map(([, line]) => line);
@@ -115,7 +128,7 @@ export function rankingChart(ctx: Ctx, tl: Timeline, lines: ReadonlyMap<number, 
   const all = (estimated: boolean) => others.map(line => path(line, plot, estimated)).join('');
   // A wide line in the page's colour under the picked one keeps it apart from the lines it crosses.
   return html`<svg class="chart rh-chart" viewBox="0 0 ${plot.width} ${plot.height}" role="img" tabindex="0" aria-label="${label}">${raw(
-    `${grid(ctx, tl, plot)}
+    `<g class="rh-idle">${inactive(tl, plot, player)}</g>${grid(ctx, tl, plot)}
     <g class="rh-others"><path class="line line-dashed" d="${all(true)}"/><path class="line" d="${all(false)}"/>${others.map(line => dots(line, plot, 2.5)).join('')}</g>
     <path class="rh-band" d="${bands(mine, plot)}"/>
     <g class="rh-edge"><path class="line" d="${path(mine, plot, true)}"/><path class="line" d="${path(mine, plot, false)}"/></g>

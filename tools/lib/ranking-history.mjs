@@ -8,7 +8,9 @@
 //     approx: [source, …],               the sources whose pp is approximate (shown with ≈)
 //     players: { id: { name, names: [[from date, name], …] } },
 //     frames: [[first day, last day, rows], …],   in date order, ten rows each, best first
-//     notes: [html, …] }                 where the numbers come from; the page says it in its own words
+//     notes: [html, …],                  where the numbers come from; the page says it in its own words
+//     plays: { id: { "YYYY-MM": n } },   optional: plays a month by player, from their osu! profile, up to
+//     playsTo }                          this date (tools/import-history.mjs adds both from monthly_plays.json)
 //
 // A row is [osu! id or 0 for unknown, pp or [low, high], status, date of the reading or 0, source]: c confirmed that
 // day, h confirmed up to 14 days before, e estimated; an unknown place is u (or e) with the id 0.
@@ -60,6 +62,7 @@ export function problemsIn(data) {
     }
   }
   if (!Object.hasOwn(players, String(data.follow))) say(`follow (${data.follow}) isn’t one of the players`);
+  checkPlays(data, say);
 
   if (!isList(data.frames) || !data.frames.length) return [...out, 'there are no frames'];
   let end = -Infinity;
@@ -77,6 +80,23 @@ export function problemsIn(data) {
     checkRows(rows, { at, from, to, players, say });
   }
   return out;
+}
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** The plays a month, when the file has them: everyone's a player of its own, with whole numbers up to playsTo. */
+function checkPlays({ plays, playsTo, players }, say) {
+  if (plays === undefined && playsTo === undefined) return;
+  if (!isDate(playsTo)) say(`playsTo isn’t a date (YYYY-MM-DD): ${JSON.stringify(playsTo)}`);
+  if (!plays || typeof plays !== 'object' || isList(plays)) return say('plays isn’t an object of players');
+  for (const [id, months] of Object.entries(plays)) {
+    if (!Object.hasOwn(players, id)) say(`plays: player ${id} isn’t in players`);
+    if (!months || typeof months !== 'object' || isList(months)) { say(`plays: player ${id}’s months aren’t an object`); continue; }
+    for (const [month, n] of Object.entries(months)) {
+      if (!MONTH.test(month) || (isDate(playsTo) && month > playsTo.slice(0, 7))) say(`plays: player ${id}: ${JSON.stringify(month)} isn’t a month up to playsTo`);
+      if (!Number.isInteger(n) || n <= 0) say(`plays: player ${id}, ${month}: ${JSON.stringify(n)} isn’t a number of plays`);
+    }
+  }
 }
 
 /** One ranking's ten rows: each row on its own, nobody twice, and nobody with more pp than the place above. */
@@ -151,6 +171,9 @@ export function report(before, after, named) {
     `${now.frames.toLocaleString('en-GB')} rankings${was('frames')}, for ${now.days} of the days${was('days')}`,
     `${now.confirmed} of all positions confirmed${was('confirmed')}`,
     `${now.players} players${was('players')}`,
+    after.plays
+      ? `plays a month for ${Object.keys(after.plays).length} of them, to ${after.playsTo}`
+      : `no plays a month${before?.plays ? ' (the file before had them)' : ''}: nobody shows as inactive`,
   ];
   const names = (ids, from) => ids.map(id => `${from.players[id].name} (${id})`).join(', ');
   if (before) {

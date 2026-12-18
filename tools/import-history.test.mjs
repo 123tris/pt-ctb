@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addressOf, importHistory } from './import-history.mjs';
+import { addressOf, importHistory, withPlays } from './import-history.mjs';
 import { problemsIn, report } from './lib/ranking-history.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,7 +39,7 @@ test('a good file goes in as one line, under an address with its content’s has
   const root = folder(t);
   const { problems, lines } = importHistory(JSON.stringify(good(), null, 2), root);
   assert.deepEqual(problems, []);
-  assert.deepEqual(lines, ['2020-01-01 to 2020-01-31', '3 rankings, for 77.4% of the days', '77.4% of all positions confirmed', '10 players']);
+  assert.deepEqual(lines, ['2020-01-01 to 2020-01-31', '3 rankings, for 77.4% of the days', '77.4% of all positions confirmed', '10 players', 'no plays a month: nobody shows as inactive']);
   const text = read(root, DATA);
   assert.equal(text, JSON.stringify(good()));
   assert.ok(read(root, MODULE).includes(`RANKING_HISTORY = '${addressOf(text)}';`));
@@ -126,7 +126,7 @@ test('it says which players are new or gone, and what on the page needs another 
   assert.ok(lines.includes('gone: Gone (12)'));
   assert.ok(lines.some(l => l.startsWith('The notes changed.')));
   assert.ok(lines.some(l => /no words for the approximate source 7:/.test(l)));
-  assert.equal(report(good(), good(), [8, 9]).length, 4, 'nothing to say about the same file');
+  assert.equal(report(good(), good(), [8, 9]).length, 5, 'nothing to say about the same file');
 });
 
 test('from the command line: what’s wrong, and an exit code that says so', t => {
@@ -143,6 +143,38 @@ test('from the command line: what’s wrong, and an exit code that says so', t =
   assert.match(stderr, /so nothing was changed/);
   assert.match(stderr, /and 10 more/, 'twenty of the thirty are listed');
   assert.equal(read(repo, MODULE), before);
+});
+
+test('plays a month go in with the file, as of its last day: its own players and months only; bad ones are refused', t => {
+  const root = folder(t);
+  const plays = { 1: { '2019-12': 5, '2020-01': 40, '2020-02': 9 }, 2: { '2020-01': 300 }, 99: { '2020-01': 7 } };
+  const { problems, lines } = importHistory(JSON.stringify(good()), root, JSON.stringify(plays));
+  assert.deepEqual(problems, []);
+  const saved = JSON.parse(read(root, DATA));
+  assert.deepEqual([saved.plays, saved.playsTo], [{ 1: { '2020-01': 40 }, 2: { '2020-01': 300 } }, '2020-01-31']);
+  assert.ok(lines.includes('plays a month for 2 of them, to 2020-01-31'));
+  assert.ok(report(saved, good(), [8, 9]).includes('no plays a month (the file before had them): nobody shows as inactive'));
+
+  assert.deepEqual(importHistory(JSON.stringify(good()), root, '{').problems.map(p => p.slice(0, 31)), ['The plays a month aren’t JSON: ']);
+  for (const [bad, why] of [
+    [{ ...withPlays(good(), plays), playsTo: undefined }, /playsTo isn’t a date/],
+    [{ ...withPlays(good(), plays), plays: { 1: { '2020-13': 4 } } }, /"2020-13" isn’t a month up to playsTo/],
+    [{ ...withPlays(good(), plays), plays: { 1: { '2020-02': 4 } } }, /"2020-02" isn’t a month up to playsTo/],
+    [{ ...withPlays(good(), plays), plays: { 1: { '2020-01': 2.5 } } }, /2\.5 isn’t a number of plays/],
+    [{ ...withPlays(good(), plays), plays: { 99: {} } }, /player 99 isn’t in players/],
+    [{ ...withPlays(good(), plays), plays: [] }, /plays isn’t an object/],
+  ]) assert.match(problemsIn(bad).join('\n'), why);
+});
+
+test('from the command line, the monthly_plays.json beside the file goes in with it', t => {
+  const dir = folder(t), root = folder(t);
+  fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(good()));
+  const run = (...args) => spawnSync(process.execPath, [path.join(repo, 'tools/import-history.mjs'), ...args], { encoding: 'utf8' });
+  assert.match(run(path.join(dir, 'timeline.json'), path.join(dir, 'nope.json')).stderr, /There’s no file .*nope\.json/);
+  // The script writes into the repo it's in, so only what it reads is checked here, through importHistory's lines.
+  fs.writeFileSync(path.join(dir, 'monthly_plays.json'), JSON.stringify({ 1: { '2020-01': 3 } }));
+  const { lines } = importHistory(read(dir, 'timeline.json'), root, read(dir, 'monthly_plays.json'));
+  assert.ok(lines.includes('plays a month for 1 of them, to 2020-01-31'));
 });
 
 test('the file the site has is fit for it, and its address is its content’s', () => {

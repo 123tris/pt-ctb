@@ -2391,6 +2391,10 @@ a.tn-match:hover { border-color: var(--border-strong); background: var(--surface
 .rh-dot { fill: currentColor; }
 .rh-dot-est { fill: var(--bg); stroke: currentColor; stroke-width: 1.5; }
 .rh-recalc { stroke: var(--input-border); stroke-width: 1; }
+/* The picked player's months with under 100 plays, while in the top 10 (ranking-chart.ts inactive). */
+.rh-idle { fill: var(--text-faint); opacity: .16; }
+.legend .rh-key-idle { width: 12px; height: 12px; background: var(--text-faint); opacity: .4; }
+.chart-tip .rh-off { color: var(--text-faint); font-style: normal; font-size: var(--fs-xs); }
 .rh-chosen { stroke: var(--text); stroke-width: 1; }
 .rh-chart .rh-here { fill: var(--accent); stroke: var(--bg); stroke-width: 1.5; }
 .rh-key-picked { background: var(--accent); }

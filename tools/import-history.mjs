@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Takes a new copy of the ranking history (/history: Portugal's osu!catch top 10, day by day) into the site:
 //
-//   node tools/import-history.mjs <file>     e.g. …\Portugal History Ranking Scraper\data\timeline.json
+//   node tools/import-history.mjs <file> [<plays>]   e.g. …\Portugal History Ranking Scraper\data\timeline.json
+//
+// <plays> is the same project's monthly_plays.json, each player's plays a month from their osu! profile: the page
+// marks a month with too few as inactive. Without it, the monthly_plays.json beside <file> is taken, if there is one.
+// The counts are taken to be as of the file's last day, which is when the project read them.
 //
 // It checks the file first (tools/lib/ranking-history.mjs) and, when anything is wrong, says what and changes nothing.
 // A good one becomes assets/ranking-history/timeline.json, and web/src/gen/ranking-history.ts gets its address, which
@@ -32,15 +36,34 @@ export const RANKING_HISTORY = '${address}';
 `;
 
 /**
- * Checks `text` (the new file) and, if it's good, writes it and its address under `root`. Returns the problems, which
- * stop it, or what to say about it.
+ * The file with `plays` (monthly_plays.json: { id: { "YYYY-MM": n } }) in it, as of its last day: only its own
+ * players, and only the months it covers.
  */
-export function importHistory(text, root) {
+export function withPlays(data, plays) {
+  if (!plays || typeof plays !== 'object' || Array.isArray(plays) || !data?.players || typeof data.start !== 'string' || typeof data.last !== 'string') return data;
+  const [from, to] = [data.start.slice(0, 7), data.last.slice(0, 7)];
+  const kept = Object.fromEntries(Object.entries(plays).filter(([id]) => Object.hasOwn(data.players, id)).map(([id, months]) =>
+    [id, Object.fromEntries(Object.entries(months ?? {}).filter(([month, n]) => month >= from && month <= to && n))]));
+  return { ...data, plays: kept, playsTo: data.last };
+}
+
+/**
+ * Checks `text` (the new file) and, if it's good, writes it and its address under `root`; with `playsText`
+ * (monthly_plays.json), the plays a month go in too. Returns the problems, which stop it, or what to say about it.
+ */
+export function importHistory(text, root, playsText = null) {
   let data;
   try {
     data = JSON.parse(text);
   } catch (e) {
     return { problems: [`It isn’t JSON: ${e.message}`], lines: [] };
+  }
+  if (playsText !== null) {
+    try {
+      data = withPlays(data, JSON.parse(playsText));
+    } catch (e) {
+      return { problems: [`The plays a month aren’t JSON: ${e.message}`], lines: [] };
+    }
   }
   const problems = problemsIn(data);
   if (problems.length) return { problems, lines: [] };
@@ -60,10 +83,16 @@ export function importHistory(text, root) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const from = process.argv[2];
   if (!from || !fs.existsSync(from)) {
-    console.error(from ? `There’s no file ${from}.` : 'Which file? node tools/import-history.mjs <timeline.json>');
+    console.error(from ? `There’s no file ${from}.` : 'Which file? node tools/import-history.mjs <timeline.json> [<monthly_plays.json>]');
     process.exit(1);
   }
-  const { problems, lines } = importHistory(fs.readFileSync(from, 'utf8'), path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
+  const plays = process.argv[3] ?? path.join(path.dirname(from), 'monthly_plays.json');
+  if (process.argv[3] && !fs.existsSync(plays)) {
+    console.error(`There’s no file ${plays}.`);
+    process.exit(1);
+  }
+  const playsText = fs.existsSync(plays) ? fs.readFileSync(plays, 'utf8') : null;
+  const { problems, lines } = importHistory(fs.readFileSync(from, 'utf8'), path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), playsText);
   if (problems.length) {
     console.error(`${from} isn’t fit for the site, so nothing was changed:\n${problems.slice(0, LISTED).map(p => `  ${p}`).join('\n')}${problems.length > LISTED ? `\n  and ${problems.length - LISTED} more` : ''}`);
     process.exit(1);
