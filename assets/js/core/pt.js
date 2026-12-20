@@ -2505,7 +2505,7 @@ export const PT = {
   'The first grand final settled the tournament.': 'O torneio ficou decidido na primeira partida da grande final.',
 
   'Use at least 3 characters for the tournament name.': 'Dá ao torneio um nome com pelo menos 3 caracteres.',
-  'Set the sign-up deadline at least 30 minutes from now and within {max} days.': 'Marca o fecho das inscrições para daqui a pelo menos 30 minutos e no máximo {max} dias.',
+  'Set the sign-up deadline at least 15 minutes from now and within {max} days.': 'Marca o fecho das inscrições para daqui a pelo menos 15 minutos e no máximo {max} dias.',
   'Sign-ups close in less than {n} days, so players may not see the tournament in time. Allow {n} days or more unless it’s a test.': 'As inscrições fecham em menos de {n} dias, por isso os jogadores podem não ver o torneio a tempo. Dá-lhes {n} dias ou mais, a não ser que seja um teste.',
   'Opening a round’s maps saves your draft.': 'Ao abrir os mapas de uma ronda, guardas o rascunho.',
   'Enter a whole rank from 2 to {max}.': 'Indica uma posição inteira entre 2 e {max}.',
@@ -2762,7 +2762,7 @@ export const PT = {
   'A tournament’s draft': 'Rascunho de um torneio',
   'Create a tournament': 'Criar um torneio',
   'A name of 3 characters or more': 'Um nome com 3 caracteres ou mais',
-  'Sign-ups close at least 30 minutes from now, and within {max} days': 'As inscrições fecham daqui a pelo menos 30 minutos e no máximo {max} dias',
+  'Sign-ups close at least 15 minutes from now, and within {max} days': 'As inscrições fecham daqui a pelo menos 15 minutos e no máximo {max} dias',
   'The rounds cover the whole bracket': 'As rondas cobrem o bracket todo',
   'The rounds don’t cover the bracket. Change the bracket or the places to start them over.': 'As rondas não cobrem o bracket. Muda o bracket ou as vagas para as recomeçar.',
   'Every round has its dates, in order, after sign-ups close': 'Todas as rondas têm as suas datas, por ordem, depois do fecho das inscrições',

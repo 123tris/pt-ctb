@@ -26,7 +26,7 @@ export const LIMITS = {
   prize: 1000000, // the organiser's own prize money at most
   postingFee: 2000, // what the bot keeps for posting one, as a challenge's
   minTeams: 4, // fewer complete teams when sign-ups close, and it's called off
-  signupMin: 30 * 60, // sign-ups close at least this long after it's sent (seconds)
+  signupMin: 15 * 60, // sign-ups close at least this long after it's sent (seconds)
   signupDays: 2, // closing sooner than this is allowed, with a warning: players may not see it in time
   signupMaxDays: 60, // and close at most this far ahead
   roundMaxDays: 21, // a round's window at most
