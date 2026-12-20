@@ -8,7 +8,7 @@ import type { Ctx } from '../kernel/ctx.ts';
 import { tournamentsApi, problemText, type Answer, type Full } from '../client/tournaments.ts';
 import { go, setTitle } from '../client/ui.ts';
 import { toast } from '../client/fun.ts';
-import { bodyOf, checksOf, fields, formOf, mapProgress, moveDates, publishHint, rankHint, roundReady, roundsFor, summary, title, type Data, type Form, type RoundDraft } from './tournament-new.ts';
+import { bodyOf, checksOf, fields, formOf, mapProgress, moveDates, publishHint, rankHint, roundReady, shortNotice, roundsFor, summary, title, type Data, type Form, type RoundDraft } from './tournament-new.ts';
 
 const NUMBERS = new Set(['places', 'bestOf', 'bans']);
 
@@ -81,6 +81,9 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
     if (maps) maps.textContent = mapProgress(ctx, data, form);
     const hint = $('#tn-rank-hint');
     if (hint) hint.textContent = rankHint(ctx, form);
+    const warn = $('#tn-close-warn');
+    const short = shortNotice(ctx, data, form);
+    if (warn && warn.textContent !== short) { warn.textContent = short; warn.hidden = !short; }
     drawState();
     for (const round of form.rounds) {
       const warning = $(`[data-round-row="${round.n}"] [data-too-few]`);

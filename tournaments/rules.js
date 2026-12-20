@@ -26,7 +26,8 @@ export const LIMITS = {
   prize: 1000000, // the organiser's own prize money at most
   postingFee: 2000, // what the bot keeps for posting one, as a challenge's
   minTeams: 4, // fewer complete teams when sign-ups close, and it's called off
-  signupDays: 2, // sign-ups stay open at least this long after it's sent
+  signupMin: 30 * 60, // sign-ups close at least this long after it's sent (seconds)
+  signupDays: 2, // closing sooner than this is allowed, with a warning: players may not see it in time
   signupMaxDays: 60, // and close at most this far ahead
   roundMaxDays: 21, // a round's window at most
   hourAhead: 3600, // a proposed time is at least this far ahead
@@ -228,7 +229,8 @@ export function cleanDraft(body, { bananas = true } = {}) {
 /**
  * What a draft has to pass before it can be published, as a list the form shows with ✓ and ✕:
  *   name     3 characters or more
- *   close    sign-ups close between LIMITS.signupDays and LIMITS.signupMaxDays from now            { days }
+ *   close    sign-ups close between LIMITS.signupMin and LIMITS.signupMaxDays from now             { short }
+ *            (short: they close sooner than LIMITS.signupDays, which the form warns about but allows)
  *   rounds   the rounds cover the bracket
  *   dates    every round has its days, none longer than LIMITS.roundMaxDays, the first starts after sign-ups close
  *            and each starts no earlier than the one before it                                    { round } (the first that's off)
@@ -248,8 +250,8 @@ export function cleanDraft(body, { bananas = true } = {}) {
  */
 export function draftChecks(draft, { ready = [], now, bananas = false, wallet = null, other = null }) {
   const out = [{ code: 'name', ok: draft.name.length >= LIMITS.name[0] }];
-  const closeOk = draft.close !== null && draft.close >= now + LIMITS.signupDays * 86400 - 3600 && draft.close <= now + LIMITS.signupMaxDays * 86400;
-  out.push({ code: 'close', ok: closeOk, days: LIMITS.signupDays });
+  const closeOk = draft.close !== null && draft.close >= now + LIMITS.signupMin && draft.close <= now + LIMITS.signupMaxDays * 86400;
+  out.push({ code: 'close', ok: closeOk, short: draft.close !== null && draft.close < now + LIMITS.signupDays * 86400 - 3600 });
   const covered = coversBracket(draft.rounds, draft.bracket, draft.places);
   out.push({ code: 'rounds', ok: covered });
   let off = null;

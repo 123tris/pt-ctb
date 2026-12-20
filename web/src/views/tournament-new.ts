@@ -136,8 +136,8 @@ export function checksOf(ctx: Ctx, data: Data, form: Form): ReviewCheck[] {
   const review = checks.map((c): ReviewCheck => {
     switch (c.code) {
       case 'name': return [c.ok, t('A name of 3 characters or more'), t('Use at least 3 characters for the tournament name.'), 'tn-name'];
-      case 'close': return [c.ok, t('Sign-ups stay open for at least {n} days, and close within {max} days', { n: LIMITS.signupDays, max: LIMITS.signupMaxDays }),
-        t('Set the sign-up deadline between {min} and {max} days from now.', { min: LIMITS.signupDays, max: LIMITS.signupMaxDays }), form.closeDay && !form.closeTime ? 'tn-close-time' : 'tn-close-day'];
+      case 'close': return [c.ok, t('Sign-ups close at least 30 minutes from now, and within {max} days', { max: LIMITS.signupMaxDays }),
+        t('Set the sign-up deadline at least 30 minutes from now and within {max} days.', { max: LIMITS.signupMaxDays }), form.closeDay && !form.closeTime ? 'tn-close-time' : 'tn-close-day'];
       case 'rounds': return [c.ok, t('The rounds cover the whole bracket'), t('The rounds don’t cover the bracket. Change the bracket or the places to start them over.'), 'tn-places'];
       case 'dates': return [c.ok, c.ok ? t('Every round has its dates, in order, after sign-ups close')
         : t('{round}: its dates are missing, out of order, before sign-ups close, or longer than {max} days', { round: names([Number(c.round)]) || t('A round'), max: LIMITS.roundMaxDays }), t('Fix the rounds’ dates.'), `tn-first-${c.round}`];
@@ -238,6 +238,14 @@ export function mapProgress(ctx: Ctx, data: Data, form: Form): string {
   return ctx.t('Maps {done}/{total}', { done: form.rounds.filter(r => roundReady(data, r)).length, total: form.rounds.length });
 }
 
+/** A warning when sign-ups close sooner than LIMITS.signupDays: allowed (for tests and quick events), but advised against. */
+export function shortNotice(ctx: Ctx, data: Data, form: Form): string {
+  const close = closeOf(form);
+  return close !== null && close >= data.now && close < data.now + LIMITS.signupDays * 86400 - 3600
+    ? ctx.t('Sign-ups close in less than {n} days, so players may not see the tournament in time. Allow {n} days or more unless it’s a test.', { n: LIMITS.signupDays })
+    : '';
+}
+
 export function rankHint(ctx: Ctx, form: Form): string {
   const n = Number(form.rankLimit);
   return Number.isInteger(n) && n >= 2 && n <= 100000
@@ -251,6 +259,7 @@ export function fields(ctx: Ctx, data: Data, form: Form): Safe {
   const d = data.draft;
   const checks = checksOf(ctx, data, form);
   const failing = checks.find(c => !c[0]);
+  const short = shortNotice(ctx, data, form);
   return html`<form class="challenge-form tn-form" id="tn-form" novalidate>
     <section class="challenge-part tn-part-wide tn-intro">
       <div class="field"><label for="tn-name">${t('Name')} · ${t('At least 3 characters')}</label><input class="input" id="tn-name" data-field="name" minlength="${LIMITS.name[0]}" maxlength="${LIMITS.name[1]}" autocomplete="off" value="${form.name}" placeholder="${t('Winter cup 2v2')}"></div>
@@ -288,9 +297,10 @@ export function fields(ctx: Ctx, data: Data, form: Form): Safe {
     <section class="challenge-part tn-part-wide">
       <h2>${t('Dates and rounds')}</h2>
       <div class="tn-field-row">
-        <div class="field"><label for="tn-close-day">${t('Sign-ups close')}</label><input class="input" id="tn-close-day" data-field="closeDay" type="date" min="${dayOf(data.now + LIMITS.signupDays * 86400 - 3600)}" max="${dayOf(data.now + LIMITS.signupMaxDays * 86400)}" value="${form.closeDay}"></div>
-        <div class="field"><label for="tn-close-time">${t('At (Lisbon time)')}</label><input class="input tn-num" id="tn-close-time" data-field="closeTime" type="time" step="900" value="${form.closeTime}"></div>
+        <div class="field"><label for="tn-close-day">${t('Sign-ups close')}</label><input class="input" id="tn-close-day" data-field="closeDay" type="date" min="${dayOf(data.now + LIMITS.signupMin)}" max="${dayOf(data.now + LIMITS.signupMaxDays * 86400)}" value="${form.closeDay}" aria-describedby="tn-close-warn"></div>
+        <div class="field"><label for="tn-close-time">${t('At (Lisbon time)')}</label><input class="input tn-num" id="tn-close-time" data-field="closeTime" type="time" step="900" value="${form.closeTime}" aria-describedby="tn-close-warn"></div>
       </div>
+      <p class="challenge-warn small" id="tn-close-warn"${short ? '' : raw(' hidden')}>${short}</p>
       <div id="tn-rounds">${roundsTable(ctx, data, form)}</div>
     </section>
 

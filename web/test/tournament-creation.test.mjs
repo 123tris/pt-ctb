@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays } from '../../tournaments/rules.js';
+import { addDays, dayOf } from '../../tournaments/rules.js';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
-import { checksOf, fields, formOf, mapProgress, moveDates, roundsFor } from '../src/views/tournament-new.ts';
+import { checksOf, fields, formOf, mapProgress, moveDates, roundsFor, shortNotice } from '../src/views/tournament-new.ts';
 import { sampleCore, tournamentData } from './tournament-data.mjs';
 
 const { players, info } = sampleCore();
@@ -58,4 +58,22 @@ test('review catches restrictions and amounts that would be silently changed by 
   assert.deepEqual(problems(), ['tn-rank', 'tn-fee', 'tn-prize']);
   Object.assign(form, { rankLimit: '20', fee: '80', prize: '200' });
   assert.deepEqual(problems(), []);
+});
+
+test('sign-ups may close on short notice, 30 minutes ahead at least, with a warning under the deadline', () => {
+  const form = formOf({ ...data, draft: null });
+  const at = t => { form.closeDay = dayOf(t); form.closeTime = new Date(t * 1000).toLocaleTimeString('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); };
+  const closeOk = () => checksOf(ctx, data, form)[1][0];
+  const shown = () => !/id="tn-close-warn" hidden/.test(String(fields(ctx, data, form)));
+  at(now + 3 * 3600);
+  assert.equal(closeOk(), true);
+  assert.equal(shown(), true);
+  assert.match(shortNotice(ctx, data, form), /less than 2 days/);
+  at(now + 40 * 60);
+  assert.equal(closeOk(), true);
+  at(now + 20 * 60);
+  assert.equal(closeOk(), false);
+  at(now + 3 * 86400);
+  assert.equal(closeOk(), true);
+  assert.equal(shown(), false);
 });
