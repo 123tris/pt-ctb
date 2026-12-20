@@ -60,7 +60,7 @@ test('review catches restrictions and amounts that would be silently changed by 
   assert.deepEqual(problems(), []);
 });
 
-test('sign-ups may close on short notice, 30 minutes ahead at least, with a warning under the deadline', () => {
+test('sign-ups may close on short notice, 15 minutes ahead at least, with a warning under the deadline', () => {
   const form = formOf({ ...data, draft: null });
   const at = t => { form.closeDay = dayOf(t); form.closeTime = new Date(t * 1000).toLocaleTimeString('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); };
   const closeOk = () => checksOf(ctx, data, form)[1][0];
@@ -69,9 +69,9 @@ test('sign-ups may close on short notice, 30 minutes ahead at least, with a warn
   assert.equal(closeOk(), true);
   assert.equal(shown(), true);
   assert.match(shortNotice(ctx, data, form), /less than 2 days/);
-  at(now + 40 * 60);
-  assert.equal(closeOk(), true);
   at(now + 20 * 60);
+  assert.equal(closeOk(), true);
+  at(now + 10 * 60);
   assert.equal(closeOk(), false);
   at(now + 3 * 86400);
   assert.equal(closeOk(), true);

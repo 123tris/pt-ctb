@@ -136,8 +136,8 @@ export function checksOf(ctx: Ctx, data: Data, form: Form): ReviewCheck[] {
   const review = checks.map((c): ReviewCheck => {
     switch (c.code) {
       case 'name': return [c.ok, t('A name of 3 characters or more'), t('Use at least 3 characters for the tournament name.'), 'tn-name'];
-      case 'close': return [c.ok, t('Sign-ups close at least 30 minutes from now, and within {max} days', { max: LIMITS.signupMaxDays }),
-        t('Set the sign-up deadline at least 30 minutes from now and within {max} days.', { max: LIMITS.signupMaxDays }), form.closeDay && !form.closeTime ? 'tn-close-time' : 'tn-close-day'];
+      case 'close': return [c.ok, t('Sign-ups close at least 15 minutes from now, and within {max} days', { max: LIMITS.signupMaxDays }),
+        t('Set the sign-up deadline at least 15 minutes from now and within {max} days.', { max: LIMITS.signupMaxDays }), form.closeDay && !form.closeTime ? 'tn-close-time' : 'tn-close-day'];
       case 'rounds': return [c.ok, t('The rounds cover the whole bracket'), t('The rounds don’t cover the bracket. Change the bracket or the places to start them over.'), 'tn-places'];
       case 'dates': return [c.ok, c.ok ? t('Every round has its dates, in order, after sign-ups close')
         : t('{round}: its dates are missing, out of order, before sign-ups close, or longer than {max} days', { round: names([Number(c.round)]) || t('A round'), max: LIMITS.roundMaxDays }), t('Fix the rounds’ dates.'), `tn-first-${c.round}`];
