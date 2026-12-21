@@ -101,7 +101,7 @@ async function economyFunctions() {
   };
   /** POST /api/tournaments/:id/<name> → the function in tournaments/api.js that answers it. */
   const TOURNAMENT_CALLS = {
-    send: 'send', approve: 'approve', return: 'giveBack', cancel: 'cancel', close: 'close', seeds: 'seeds', enter: 'enter', withdraw: 'withdraw',
+    send: 'send', approve: 'approve', return: 'giveBack', cancel: 'cancel', close: 'close', seeds: 'seeds', dates: 'dates', enter: 'enter', withdraw: 'withdraw',
     looking: 'looking', replace: 'replace', team: 'team', 'team/rename': 'teamRename', 'team/invite': 'teamInvite', 'team/remove': 'teamRemove', 'team/answer': 'teamAnswer',
   };
   /** The routes with an :id in them (functions/api/top10/plays/[id]/…). */

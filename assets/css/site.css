@@ -2122,6 +2122,9 @@ html[data-motion='reduce'] .saved { transition: none; }
 .tn-inline > label, .tn-inline > .small { flex: 1 1 100%; }
 .tn-inline .input { flex: 1 1 12rem; max-width: 22rem; height: 30px; font-size: var(--fs-sm); }
 .tn-inline-wide textarea.input { flex-basis: 100%; max-width: 40rem; height: auto; }
+.tn-dates .tn-date-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.tn-dates .tn-date-row > .small:first-child { flex: 0 0 10rem; }
+.tn-dates .input { flex: 0 1 10rem; }
 @media (max-width: 940px) {
   .tn-you { grid-template-columns: minmax(0, 1fr); }
   .tn-you > .btn-row { justify-content: flex-start; }

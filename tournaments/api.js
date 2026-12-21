@@ -7,7 +7,7 @@
 //   POST /api/tournaments        { draft }   a signed-in PT player makes a draft (one unfinished tournament each)
 //   GET  /api/tournaments/:id                OneBody; a draft is its organiser's and admins' alone (404 for others)
 //   PUT  /api/tournaments/:id    { draft }   the organiser changes a draft
-//   POST …/:id/send | cancel { reason } | close | seeds { order }
+//   POST …/:id/send | cancel { reason } | close | seeds { order } | dates { close, rounds } (an admin)
 //   PUT  …/:id/pool/:round       a round's maps: { maps: 'rolled', rolled } or { maps: 'pool', rules, show, pool }
 //   POST /api/tournaments/lookup { maps: [beatmap ids] }   each as a pools.json tuple, or why it can't be in a pool
 //   POST …/:id/enter | withdraw | team { name } | team/rename | team/invite | team/remove | team/answer | looking
@@ -24,7 +24,7 @@
 import { sessionOf } from '../signin/session.js';
 import { adminIds, isBot, json } from '../economy/api.js';
 import { capProblem, line, newRequestId } from '../economy/store.js';
-import { CONVERTS, LIMITS, SHOWS, cleanDraft, cleanRolled, draftChecks, passes, roundLabel, teamName, windowOf } from './rules.js';
+import { CONVERTS, LIMITS, SHOWS, cleanDraft, cleanRolled, datesOff, draftChecks, isDay, passes, roundLabel, teamName, windowOf } from './rules.js';
 import { POOL_LIMITS, checkPool, cleanCounts, inSlotOrder, isSlot, modOf, poolPasses, slotFrom, slotsOf } from './pools.js';
 import { mapsFor, playersOf } from './data.js';
 import * as store from './store.js';
@@ -370,6 +370,66 @@ export const seeds = (request, env, id, now = nowSec()) => changing(request, env
   if (t.drawn || store.OVER.includes(t.status)) return no.wrongState('The bracket is drawn already.');
   if (!Array.isArray(sent.order) || sent.order.length > 64) return no.bad();
   t.seeds = [...new Set(sent.order.filter(team => store.teamOf(state, team)))];
+  return null;
+}, { body: 'needed' });
+
+/** How soon sign-ups can be set to close by an admin: sooner than this is drawing the bracket now, which has its own button. */
+export const CLOSE_SOONEST = 5 * 60;
+
+/**
+ * An admin moves a published tournament's dates: when sign-ups close (until the bracket is drawn) and each round's
+ * days. For a schedule that has to change after publishing, or to try a tournament out ahead of its days. A ready
+ * match of a moved round whose time falls outside its new days gets the round's usual time again (store.js
+ * defaultSlot, or none when that's less than an hour away: the organiser then sets one); a proposed time outside
+ * them is dropped. A pool shown "when the round starts" shows at once if its round now has.
+ *   { close, rounds: [{ n, first, last }] }   close: unix seconds (left out, or as it was, once drawn); every round
+ */
+export const dates = (request, env, id, now = nowSec()) => changing(request, env, id, now, async (state, who, sent) => {
+  const { t } = state;
+  if (!who.admin) return refuse('not_admin', 'Only an admin can do that.', 403);
+  if (t.status === 'draft') return no.wrongState('A draft’s dates are on its form.');
+  if (store.OVER.includes(t.status)) return no.wrongState(t.status === 'finished' ? 'It has finished.' : 'It has been called off.');
+  const drawn = t.status === 'playing';
+  let close = t.close;
+  if (sent.close !== undefined && sent.close !== null && sent.close !== t.close) {
+    if (drawn) return no.wrongState('The bracket is drawn already, so sign-ups can’t close again.');
+    if (!Number.isSafeInteger(sent.close)) return no.bad();
+    if (sent.close < now + CLOSE_SOONEST) return no.badTime('Sign-ups close at least 5 minutes from now. To close them now, draw the bracket instead.');
+    if (sent.close > now + LIMITS.signupMaxDays * 86400) return no.badTime(`Sign-ups close at most ${LIMITS.signupMaxDays} days from now.`);
+    close = sent.close;
+  }
+  const given = new Map((Array.isArray(sent.rounds) ? sent.rounds : []).map(r => [idOf(r?.n), r]));
+  if (state.rounds.some(r => !isDay(given.get(r.n)?.first) || !isDay(given.get(r.n)?.last))) return no.bad();
+  const next = state.rounds.map(r => ({ n: r.n, first: given.get(r.n).first, last: given.get(r.n).last }));
+  const off = datesOff(next, drawn ? null : close);
+  if (off !== null) {
+    return refuse('bad_dates', `Round ${off}’s days don’t work. A round lasts 1 to ${LIMITS.roundMaxDays} days and starts and ends no earlier than the one before it, and the first one can’t end before sign-ups close.`, 400, { round: off });
+  }
+
+  t.close = close;
+  const moved = [];
+  for (const r of state.rounds) {
+    const to = next.find(x => x.n === r.n);
+    if (r.first === to.first && r.last === to.last) continue;
+    Object.assign(r, { first: to.first, last: to.last });
+    moved.push(r);
+  }
+  if (drawn && moved.length) {
+    const outside = (round, time) => { const [from, to] = windowOf(round); return time < from || time > to; };
+    const retime = [];
+    for (const m of state.matches) {
+      const round = moved.find(r => r.n === m.round);
+      if (!round || m.status !== 'ready') continue;
+      if (m.prop_time !== null && outside(round, m.prop_time)) Object.assign(m, { prop_by: null, prop_time: null });
+      if (m.time === null || outside(round, m.time)) retime.push(m);
+    }
+    const times = [...await store.takenTimes(who.db, now, { tournament: t.id }), ...state.matches.filter(m => !retime.includes(m) && ['ready', 'live'].includes(m.status) && m.time !== null).map(m => m.time)];
+    for (const m of retime) {
+      m.time = store.defaultSlot(state.rounds.find(r => r.n === m.round), now, times);
+      if (m.time !== null) times.push(m.time);
+    }
+  }
+  store.reveal(state, now);
   return null;
 }, { body: 'needed' });
 

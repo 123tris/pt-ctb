@@ -217,6 +217,8 @@ export interface LookupBody { maps: { id: number; tuple: unknown[] | null; why: 
 //   POST /api/tournaments/:id/cancel      { reason }   organiser until the first match starts, an admin after
 //   POST /api/tournaments/:id/close                    organiser or admin: close sign-ups now and draw the bracket
 //   POST /api/tournaments/:id/seeds       { order: [team ids] }   organiser, seeding 'manual', before the draw
+//   POST /api/tournaments/:id/dates       { close, rounds: [{ n, first, last }] }   admin: when sign-ups close (before the draw)
+//                                                      and every round's days; 400 bad_dates with { round }
 //   PUT  /api/tournaments/:id/pool/:round { maps: 'pool', rules, show, pool: [{ slot, map, from, kept }] }
 //                                         { maps: 'rolled', rolled }                 → { ok, round, checks }; 400 pool_fails with { checks }
 //   POST /api/tournaments/lookup          { maps: [beatmap ids] }                    → LookupBody
@@ -263,6 +265,7 @@ const CODES: Readonly<Record<string, string>> = /* i18n */ {
   pool_fails: 'The pool doesn’t pass its check yet.',
   pool_shown: 'Players can see that pool already, so only an admin can change it.',
   bad_time: 'That time isn’t inside the round’s dates, or is less than an hour away.',
+  bad_dates: 'A round’s days don’t work. A round lasts 1 to 21 days and starts and ends no earlier than the one before it, and the first one can’t end before sign-ups close.',
   busy: 'Two matches start around then already, and the bot runs only so many lobbies at once. Pick another time.',
   not_your_match: 'Only the two teams’ players can do that.',
   no_proposal: 'There’s no proposed time to answer.',

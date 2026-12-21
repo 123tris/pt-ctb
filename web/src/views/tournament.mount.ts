@@ -10,7 +10,8 @@ import { toast } from '../client/fun.ts';
 import { announce, go, writeQuery } from '../client/ui.ts';
 import { pickedRow } from '../ui/pickers.ts';
 import { poolText } from '../../../tournaments/pools.js';
-import { currentRound, roundName, teamOf } from '../ui/tournaments.ts';
+import { clockText, currentRound, roundName, teamOf } from '../ui/tournaments.ts';
+import { addDays, dayOf, lisbonTime } from '../../../tournaments/rules.js';
 import { inner, type Data } from './tournament.ts';
 
 /** How often the page asks again while something is in motion. */
@@ -153,6 +154,36 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, isCurrent: () => 
       case 'looking': void send(button, '/looking', { on: value === '1' }); return;
       case 'draw': void send(button, '/close', {}, t('Sign-ups are closed and the bracket is drawn.')); return;
       case 'cancel-send': void send(button, '/cancel', { reason: typed('#tn-reason') }, t('The tournament was called off.')); return;
+      case 'dates-today': {
+        // Sign-ups close in an hour (on a 5-minute mark) and the first round starts that day; the rest keep their places.
+        const close = Math.ceil((ctx.now() + 3600) / 300) * 300;
+        const first = page.querySelector<HTMLInputElement>('[data-round-first]')?.value ?? '';
+        const shift = first ? Math.round((Date.parse(`${dayOf(close)}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86400000) : 0;
+        page.querySelectorAll<HTMLInputElement>('[data-round-first], [data-round-last]').forEach(input => { if (input.value) input.value = addDays(input.value, shift); });
+        const day = page.querySelector<HTMLInputElement>('#tn-close-day'), clock = page.querySelector<HTMLInputElement>('#tn-close-time');
+        if (day && clock) { day.value = dayOf(close); clock.value = clockText(ctx, close); }
+        page.querySelector<HTMLElement>('[data-act="dates-send"]')?.focus();
+        return;
+      }
+      case 'dates-send': {
+        const rounds = [...page.querySelectorAll<HTMLInputElement>('[data-round-first]')].map(input => ({
+          n: Number(input.dataset.roundFirst), first: input.value, last: page.querySelector<HTMLInputElement>(`[data-round-last="${input.dataset.roundFirst}"]`)?.value ?? '',
+        }));
+        const day = typed('#tn-close-day'), clock = typed('#tn-close-time');
+        let close: number | undefined;
+        if (day && clock) {
+          const [hh, mm] = clock.split(':');
+          close = lisbonTime(day, Number(hh), Number(mm));
+          // A skipped hour at the spring clock change must never silently become another hour.
+          if (clockText(ctx, close) !== clock.slice(0, 5)) {
+            const where = button.closest('details')?.querySelector<HTMLElement>('[data-problem]');
+            if (where) { where.textContent = t('The clocks change that day. Choose a different hour.'); where.hidden = false; }
+            return;
+          }
+        }
+        void send(button, '/dates', { close, rounds }, t('The dates are changed.'));
+        return;
+      }
       case 'seed-up':
       case 'seed-down': {
         // The order on the page, with the one team moved a place.

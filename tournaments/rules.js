@@ -254,16 +254,7 @@ export function draftChecks(draft, { ready = [], now, bananas = false, wallet = 
   out.push({ code: 'close', ok: closeOk, short: draft.close !== null && draft.close < now + LIMITS.signupDays * 86400 - 3600 });
   const covered = coversBracket(draft.rounds, draft.bracket, draft.places);
   out.push({ code: 'rounds', ok: covered });
-  let off = null;
-  draft.rounds.forEach((r, i) => {
-    if (off !== null) return;
-    const span = r.first && r.last ? (Date.parse(r.last) - Date.parse(r.first)) / 86400000 : -1;
-    const before = draft.rounds[i - 1];
-    if (span < 0 || span >= LIMITS.roundMaxDays) off = r.n;
-    else if (i === 0 && draft.close !== null && lisbonTime(r.first) + 86400 <= draft.close) off = r.n; // its first day ends before sign-ups close
-    else if (before?.first && r.first < before.first) off = r.n;
-    else if (before?.last && r.last < before.last) off = r.n;
-  });
+  const off = datesOff(draft.rounds, draft.close);
   out.push({ code: 'dates', ok: draft.rounds.length > 0 && off === null, round: off });
   const without = draft.rounds.filter(r => !ready.includes(r.n)).map(r => r.n);
   out.push({ code: 'maps', ok: draft.rounds.length > 0 && !without.length, rounds: without });
@@ -273,6 +264,23 @@ export function draftChecks(draft, { ready = [], now, bananas = false, wallet = 
   }
   out.push({ code: 'one', ok: other === null, other });
   return out;
+}
+
+/**
+ * The first round (its n) whose days don't work, or null: every round has its days, none longer than
+ * LIMITS.roundMaxDays, the first one's first day ends after sign-ups `close` (null: not checked), and each starts and
+ * ends no earlier than the one before it.
+ */
+export function datesOff(rounds, close) {
+  for (const [i, r] of rounds.entries()) {
+    const span = isDay(r.first) && isDay(r.last) ? (Date.parse(r.last) - Date.parse(r.first)) / 86400000 : -1;
+    const before = rounds[i - 1];
+    if (span < 0 || span >= LIMITS.roundMaxDays) return r.n;
+    if (i === 0 && close !== null && lisbonTime(r.first) + 86400 <= close) return r.n; // its first day ends before sign-ups close
+    if (before?.first && r.first < before.first) return r.n;
+    if (before?.last && r.last < before.last) return r.n;
+  }
+  return null;
 }
 
 export const passes = checks => checks.every(c => c.ok);

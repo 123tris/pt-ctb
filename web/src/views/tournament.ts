@@ -12,12 +12,12 @@ import { playerName, rowOf, type Players } from '../ui/players.ts';
 import { playerPicker } from '../ui/pickers.ts';
 import { bananas, signInButton, type Wallet } from '../ui/bananas.ts';
 import {
-  bansText, bestOfText, bracketRoundName, coversText, currentRound, daysText, isDecided, isMine, isReal, isUpcoming, LIMITS, mapsLine,
+  bansText, bestOfText, bracketRoundName, clockText, coversText, currentRound, daysText, isDecided, isMine, isReal, isUpcoming, LIMITS, mapsLine,
   matchLabel, matchRow, matchWhen, mayEditPool, member, membersOf, placeText, placesText, poolTable, prizeList, progress, roundName, showText, spanText, splitText,
   signupsOf, teamLine, teamOf, teamsIn, tournamentHead, troubleText, waitingSide, whenText, type Tab, type Trouble,
 } from '../ui/tournaments.ts';
 
-import { matchTotal } from '../../../tournaments/rules.js';
+import { dayOf, matchTotal } from '../../../tournaments/rules.js';
 
 export const TABS: readonly Tab[] = ['overview', 'bracket', 'pools', 'teams'];
 
@@ -226,15 +226,41 @@ function organiserTools(ctx: Ctx, data: Data, body: OneBody): Value {
     ? html`<div class="tn-inline tn-inline-wide" data-box="cancel"><label class="small muted" for="tn-reason">${t('Why? Players see this. Every entry fee and the prize money go back; the posting fee doesn’t.')}</label>
         <input class="input" id="tn-reason" maxlength="200" autocomplete="off">${act('cancel-send', t('Yes, call it off'), { small: true })}${act('close', t('No, keep it'), { small: true })}</div>`
     : act('open', t('Call the tournament off…'), { small: true, value: 'cancel' })) : '';
-  return html`<details class="history tn-tools tn-manage" ${data.open === 'draw' || data.open === 'cancel' ? raw('open') : ''}><summary><h2 class="card-h">${you.organiser ? t('Organiser’s tools') : t('Admin’s tools')}</h2><span class="history-toggle"></span></summary>
+  const dates = you.admin ? (data.open === 'dates' ? datesBox(ctx, body) : act('open', t('Change the dates…'), { small: true, value: 'dates' })) : '';
+  const open = data.open === 'draw' || data.open === 'cancel' || data.open === 'dates';
+  return html`<details class="history tn-tools tn-manage" ${open ? raw('open') : ''}><summary><h2 class="card-h">${you.organiser ? t('Organiser’s tools') : t('Admin’s tools')}</h2><span class="history-toggle"></span></summary>
       <div class="history-body">
         <p class="page-links small"><a href="/tournament/${tn.id}/pools">${t('Map pools')}</a>
           ${tn.matches.length ? html` · <a href="/tournament/${tn.id}/bracket">${t('Manage matches')}</a>` : ''}
           ${tn.seeding === 'manual' && tn.status === 'signups' ? html` · <a href="/tournament/${tn.id}/teams">${t('Set seeds')}</a>` : ''}</p>
         ${closeNow && entered < minimum ? html`<p class="small muted">${t('The draw needs at least {minimum}.', { minimum: placesText(ctx, individual ? 1 : tn.size, minimum) })}</p>` : ''}
         ${problemLine()}
-        <div class="btn-row">${data.open === 'cancel' ? cancel : data.open === 'draw' ? closeNow : html`${closeNow}${cancel}`}</div>
+        <div class="btn-row">${data.open === 'cancel' ? cancel : data.open === 'draw' ? closeNow : data.open === 'dates' ? dates : html`${closeNow}${dates}${cancel}`}</div>
       </div></details>`;
+}
+
+/**
+ * An admin's way to move a published tournament's dates: when sign-ups close (until the bracket is drawn) and each
+ * round's days, Lisbon time. "Start today" fills the fields so sign-ups close in an hour and the first round starts
+ * that day, the rounds keeping their lengths and the gaps between them; nothing changes until they're saved.
+ */
+function datesBox(ctx: Ctx, body: OneBody): Safe {
+  const { t } = ctx;
+  const { tournament: tn } = body;
+  const drawn = tn.status === 'playing';
+  const { minimum, individual } = signupsOf(tn);
+  const row = (label: Value, fields: Value) => html`<div class="tn-date-row"><span class="small">${label}</span>${fields}</div>`;
+  return html`<div class="tn-inline tn-inline-wide tn-dates" data-box="dates">
+      <span class="small">${t('Only admins can do this. Days and times are in Lisbon. Players see the new dates at once.')}
+        ${drawn ? t('A ready match whose time falls outside its round’s new days gets the round’s usual time again, or none if that’s less than an hour away.')
+          : t('If fewer than {minimum} have entered when sign-ups close, the tournament is called off.', { minimum: placesText(ctx, individual ? 1 : tn.size, minimum) })}</span>
+      ${!drawn && tn.close !== null ? row(html`<label for="tn-close-day">${t('Sign-ups close')}</label>`,
+        html`<input class="input" type="date" id="tn-close-day" required value="${dayOf(tn.close)}"><input class="input" type="time" id="tn-close-time" required step="300" aria-label="${t('Time (Lisbon)')}" value="${clockText(ctx, tn.close)}">`) : ''}
+      ${tn.rounds.map(r => row(roundName(ctx, r, tn), html`<input class="input" type="date" data-round-first="${r.n}" required value="${r.first ?? ''}" aria-label="${t('{round}: first day', { round: roundName(ctx, r, tn) })}">
+          <span class="small muted">${t('to')}</span>
+          <input class="input" type="date" data-round-last="${r.n}" required value="${r.last ?? ''}" aria-label="${t('{round}: last day', { round: roundName(ctx, r, tn) })}">`))}
+      ${act('dates-today', t('Start today'), { small: true })}${act('dates-send', t('Save the dates'), { primary: true, small: true })}${act('close', t('Cancel'), { small: true })}
+    </div>`;
 }
 
 // ---- Overview -----------------------------------------------------------------------------------------------------------

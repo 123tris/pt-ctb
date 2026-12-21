@@ -921,6 +921,49 @@ const RULES = { counts: { NM: 2, HR: 1, DT: 1, TB: 1 }, stars: [4, 8], longest: 
 const SMALL = { ...RULES, counts: { NM: 2, TB: 1 } };
 const poolsFile = () => ({ stamp: 1, maps: [...[101, 102, 104, 105, 106, 107, 108, 109].map(m => tuple(m)), tuple(103, { hr: 6.3 })], tournaments: [[7, 'Uma taça', [[101, 'NM'], [103, 'HR']]]], banned: [108] });
 
+test('an admin moves the dates: sign-ups and rounds today to try it out, and the matches follow their round', async () => {
+  const env = envWith();
+  const t = await opened(env, A);
+  const today = dayOf(NOW), tomorrow = addDays(today, 1);
+  const move = (as, body) => post(env, api.dates, as, t.id, body);
+  const sameDay = [{ n: 1, first: today, last: today }, { n: 2, first: today, last: today }];
+
+  // Only an admin, and only with every round's days, in an order that works.
+  assert.deepEqual(await refused(move(A, { close: NOW + 3600, rounds: sameDay })), [403, 'not_admin']);
+  assert.deepEqual(await refused(move(ADMIN, { close: NOW + 3600, rounds: sameDay.slice(0, 1) })), [400, 'bad_tournament']);
+  assert.deepEqual(await refused(move(ADMIN, { close: NOW + 3600, rounds: [{ n: 1, first: today, last: 'soon' }, sameDay[1]] })), [400, 'bad_tournament']);
+  assert.deepEqual(await refused(move(ADMIN, { close: NOW + 60, rounds: sameDay })), [400, 'bad_time']);
+  const backwards = await move(ADMIN, { close: NOW + 3600, rounds: [{ n: 1, first: tomorrow, last: tomorrow }, sameDay[1]] });
+  assert.deepEqual([backwards.status, backwards.body.code, backwards.body.round], [400, 'bad_dates', 2]);
+  // The first round can't be over before sign-ups close.
+  assert.deepEqual(await refused(move(ADMIN, { close: lisbonTime(tomorrow, 12, 0), rounds: sameDay })), [400, 'bad_dates']);
+
+  // Sign-ups close in an hour and both rounds are today.
+  const moved = (await ok(move(ADMIN, { close: NOW + 3600, rounds: sameDay }))).tournament;
+  assert.deepEqual([moved.close, moved.rounds.map(r => [r.first, r.last])], [NOW + 3600, [[today, today], [today, today]]]);
+  assert.deepEqual((await listed(env)).tournaments.map(x => [x.close, x.first, x.last]), [[NOW + 3600, today, today]]);
+
+  // When they close the bracket is drawn, and the first matches are tonight; players propose times today.
+  for (const p of [A, B, C, D]) { NOW += 10; await ok(post(env, api.enter, p, t.id)); }
+  NOW = moved.close + 5;
+  const drawn = await tournament(env, t.id);
+  assert.equal(drawn.status, 'playing');
+  const [from, to] = windowOf({ first: today, last: today });
+  assert.ok(drawn.matches.filter(m => m.status === 'ready').every(m => m.time >= from && m.time <= to));
+  const mine = drawn.matches.find(m => m.status === 'ready' && m.teams.some(team => captainOf(drawn, team) === B));
+  const soon = Math.ceil((NOW + 2 * 3600) / 300) * 300;
+  assert.ok(soon <= to);
+  await ok(post(env, api.propose, B, t.id, { time: soon }, mine.n));
+
+  // Once drawn, sign-ups can't close again; a round moved to tomorrow takes its ready matches along, and a proposed
+  // time that's no longer inside it goes.
+  assert.deepEqual(await refused(move(ADMIN, { close: NOW + 7200, rounds: sameDay })), [409, 'wrong_state']);
+  const later = (await ok(move(ADMIN, { close: drawn.close, rounds: [{ n: 1, first: tomorrow, last: tomorrow }, { n: 2, first: tomorrow, last: tomorrow }] }))).tournament;
+  const after = later.matches.find(m => m.n === mine.n);
+  assert.deepEqual([after.time, after.proposal], [lisbonTime(tomorrow, 21, 0), null]);
+  assert.ok(later.matches.filter(m => m.status === 'ready').every(m => dayOf(m.time) === tomorrow));
+});
+
 test('a pool: its maps read from the site’s data or from osu!, checked, and kept only when it passes', async () => {
   const env = envWith();
   publish(d => { d.pools = poolsFile(); });
@@ -1201,7 +1244,7 @@ test('the routes: every file under functions/api/tournaments passes its call on 
   const env = envWith();
   const root = new URL('../functions/api/tournaments/', import.meta.url);
   const files = fs.readdirSync(root, { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => f.endsWith('.js')).sort();
-  assert.equal(files.length, 23);
+  assert.equal(files.length, 24);
   assert.ok(!files.includes('[id]/approve.js') && !files.includes('[id]/return.js'));
   const used = new Set();
   const hit = async (file, method, as, body, params = {}) => {
@@ -1230,6 +1273,7 @@ test('the routes: every file under functions/api/tournaments passes its call on 
   assert.equal((await hit('[id]/team/remove.js', 'POST', A, { player: B }, { id }))[1].code, 'not_invited');
   assert.equal((await hit('[id]/team/answer.js', 'POST', E, { team: 1, accept: true }, { id }))[1].code, 'not_invited');
   assert.equal((await hit('[id]/seeds.js', 'POST', A, { order: [1] }, { id }))[1].code, 'wrong_state');
+  assert.equal((await hit('[id]/dates.js', 'POST', ADMIN, { rounds: body.tournament.rounds }, { id }))[1].ok, true);
   assert.equal((await hit('[id]/close.js', 'POST', A, {}, { id }))[1].tournament.status, 'playing');
   assert.equal((await hit('[id]/replace.js', 'POST', A, { out: D, in: E }, { id }))[1].tournament.teams[3].captain, E);
   const [, one] = await hit('[id]/index.js', 'GET', null, undefined, { id });
