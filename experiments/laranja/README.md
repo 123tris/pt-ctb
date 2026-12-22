@@ -10,7 +10,9 @@ and the bowl under them picks the stars you play. Every page leads to a map, and
 ## What's real, and what isn't
 
 - **The data is real and live**, read from data.ptcatch.com like the site's. Three small files are worked out from the
-  map boards at every build (`made.mjs`), and `js/data.js` brings them up to date from the live files.
+  map boards at every build (`made.mjs`), and `js/data.js` brings them up to date from the live files. For who holds each
+  #1 that's the activity feed, which goes back about twelve days: after two weeks without a build a few in "Take a #1"
+  go stale, and any push to `dev` sets them right.
 - **"Sign in with osu!" is the site's own.** Looking as any other player works without it, as everything shown is public.
 - **"To play" stays in the browser.** On the real site it would follow the sign-in from phone to PC.
 - **Left out:** Portuguese, games, Top 10, records, tournaments, duels, Bananas, the shop, settings and regions, link
