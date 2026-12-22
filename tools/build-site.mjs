@@ -10,7 +10,8 @@
 // Each branch gets its own settings, layered over assets/js/config.js in dist/ only (the repo copy stays as GitHub Pages
 // and `npm run serve` use it). Cloudflare sets CF_PAGES_BRANCH; set it by hand to try a branch locally:
 //   main → the release site (CONFIG.production);
-//   dev  → the development site (CONFIG.development): DEV marker and noindex. Same data as the release site.
+//   dev  → the development site (CONFIG.development): DEV marker and noindex. Same data as the release site. While
+//          experiments/shown.json names a design experiment, dev shows that instead (tools/lib/experiments.mjs).
 // "Sign in with osu!" is on for both builds (Bananas needs it); SIGN_IN=0 (a Pages build variable, set per environment)
 // switches it off for that build.
 
@@ -19,6 +20,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../assets/js/config.js';
+import { experimentFor } from './lib/experiments.mjs';
+import { unlisted } from './lib/headers.mjs';
 import { staticImports } from './lib/modules.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,6 +39,14 @@ const settings = !branch ? null : release
   ? { home: CONFIG.production }
   : { home: branch === 'dev' ? CONFIG.development : '', env: 'dev' };
 if (settings) settings.signIn = process.env.SIGN_IN !== '0';
+
+// An experiment makes the whole of dist/ itself, and the rest of this file, the site's own build, is left out.
+const experiment = experimentFor({ root, branch, onPages: Boolean(process.env.CF_PAGES) });
+if (experiment) {
+  await (await import(`../experiments/${experiment}/build.mjs`)).build({ root, dist, signIn: settings.signIn });
+  console.log(`dist/ for branch "${branch}": the experiment "${experiment}" (experiments/shown.json) in place of the site.`);
+  process.exit(0);
+}
 
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist);
@@ -59,7 +70,7 @@ if (settings) {
   edit('assets/js/config.js', s => `${s}\n// Set by tools/build-site.mjs for the "${branch}" branch.\nObject.assign(CONFIG, ${JSON.stringify(settings)});\n`);
   if (!release) {
     edit('index.html', s => s.replace('<html lang="en">', `<html lang="en" data-env="${settings.env}">`));
-    edit('_headers', s => `${s}\n# A development build: keep it out of search engines.\n/*\n  X-Robots-Tag: noindex\n`);
+    edit('_headers', unlisted);
   }
 }
 

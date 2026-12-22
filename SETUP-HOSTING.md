@@ -6,7 +6,7 @@ address:
 | Branch | Address | What it is |
 |---|---|---|
 | `main` | <https://ptcatch.com> | The release site. |
-| `dev` | <https://dev.ptcatch.com> | The development site: the next version, with a gold **DEV** tag in the top bar and hidden from search engines. |
+| `dev` | <https://dev.ptcatch.com> | Where people try things out, hidden from search engines: the design experiment `experiments/shown.json` names or, when it names none, the site as it is on `dev`, with a gold **DEV** tag in the top bar. |
 
 Both read the same live data from **<https://data.ptcatch.com>**, an R2 bucket that `publish.ps1` updates every 15
 minutes without a git commit or a Pages build (see "Data on R2").
@@ -57,13 +57,18 @@ To try a branch's build locally:
 
 Without the variable, `npm run build` leaves `config.js` exactly as the repo has it.
 
+While `dev` shows an experiment, the experiment's own `build.mjs` fills `dist/` instead of all this
+(`tools/lib/experiments.mjs`).
+
 ## Branches and workflow
 
-- **Feature work happens on `dev`**, or on short branches merged into `dev`. Push `dev` and dev.ptcatch.com updates
-  about a minute later.
-- **Release** means merging `dev` into `main` and pushing, for example from the main checkout described below:
-  `git pull`, `git merge origin/dev`, `git push`. A GitHub pull request from `dev` to `main` works too. ptcatch.com
-  updates a minute later.
+- **Work happens on short branches off `main`**: `git switch -c <name> origin/main`.
+- **Release** means merging such a branch into `main` and pushing, for example from the main checkout described below:
+  `git pull`, `git merge <name>`, `git push`. A GitHub pull request works too. ptcatch.com updates a minute later.
+- **`dev` is for trying things out**, design experiments above all. Push `dev` and dev.ptcatch.com updates about a minute
+  later. `experiments/README.md` on `dev` says how to show one, and how to get the site back there.
+- **`dev` isn't merged into `main`.** An experiment stays one, however finished it looks on dev, and isn't released as it
+  is. The release build stops when it finds `experiments/` on `main`, and the pre-push hook refuses the push before that.
 - **Data isn't in git.** `publish.ps1` uploads it to R2 and runs only on `main`, so the data always comes from the
   released exporter. Both sites read it at runtime, so it's always current on both without any merging. Merge `main`
   back into `dev` whenever you want hotfixes made on main.

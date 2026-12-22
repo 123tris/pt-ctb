@@ -1,12 +1,30 @@
 #!/bin/sh
-# Refuses a push that would take Cloudflare Pages past its free-plan build budget (tools/build-budget.mjs).
-# Turn it on for every worktree, including ones on branches older than this hook (absolute path, so they find it too):
+# Two checks on every push:
+#   1. Design experiments stay off main. experiments/ is for the dev branch (AGENTS.md), so a push that would put it on
+#      main is refused.
+#   2. Cloudflare Pages stays inside its free-plan build budget (tools/build-budget.mjs). If node can't run this one, the
+#      push goes ahead with a warning rather than blocking work.
+# Turn them on for every worktree, including ones on branches older than this hook (absolute path, so they find it too):
 #   git config core.hooksPath C:/Repos/pt-ctb-dev/tools/git-hooks
-# If node can't run the check, the push goes ahead with a warning rather than blocking work.
+refs="$(cat)"
+
+while read -r _ sha ref _; do
+  [ "$ref" = refs/heads/main ] || continue
+  git cat-file -e "$sha:experiments" 2>/dev/null || continue
+  cat >&2 <<'WHY'
+experiments: push REFUSED (main). It would put experiments/ on main: prototypes people are trying out on
+  dev.ptcatch.com, which aren't to be released as they are (AGENTS.md).
+  Release from a branch off main, with only what's ready:  git switch -c <name> origin/main
+WHY
+  exit 1
+done <<REFS
+$refs
+REFS
+
 script="$(dirname "$0")/../build-budget.mjs"
 [ -f "$script" ] || script="$(git rev-parse --show-toplevel)/tools/build-budget.mjs"
 if [ -f "$script" ] && command -v node >/dev/null 2>&1; then
-  node "$script" pre-push "$1"
+  printf '%s\n' "$refs" | node "$script" pre-push "$1"
   exit $?
 fi
 echo "build budget: tools/build-budget.mjs or node not found; pushing without the Pages build check." >&2

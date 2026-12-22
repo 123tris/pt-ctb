@@ -129,10 +129,12 @@ Needs Node 18+. Settings that aren't data (the Discord invite link, the site's a
 
 ## Branches, hosting and "Sign in with osu!"
 
-`main` is the release site, <https://ptcatch.com>, and `dev` is the development site, <https://dev.ptcatch.com>.
-Cloudflare Pages builds both on every push. Work happens on `dev` and is released by merging `dev` into `main`. Both
-read the same data from <https://data.ptcatch.com> (Cloudflare R2), which publish.ps1 updates from `main` only, with
-hard caps that keep it inside R2's free tier.
+`main` is the release site, <https://ptcatch.com>, and `dev` is <https://dev.ptcatch.com>, where people try things out:
+design experiments above all (`experiments/` on `dev`), one at a time in place of the site. Cloudflare Pages builds both
+on every push. Work happens on branches off `main` and is released by merging them into `main`. `dev` isn't merged into
+`main`: an experiment stays one, however finished it looks there ([AGENTS.md](AGENTS.md)). Both read the same data from
+<https://data.ptcatch.com> (Cloudflare R2), which publish.ps1 updates from `main` only, with hard caps that keep it
+inside R2's free tier.
 
 Cloudflare Pages publishes only what `tools/build-site.mjs` copies to `dist/` (the pages, `assets/` and `_headers`),
 so `tools/` and the scripts stay private. The same script applies each branch's settings:
