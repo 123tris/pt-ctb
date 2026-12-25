@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { readCore } from '../src/gen/packs.ts';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
-import { DAN_STAGES, M } from '../src/kernel/model.ts';
+import { DAN_STAGES, M, S } from '../src/kernel/model.ts';
 import { firstData } from '../src/routes.ts';
 import { inStars, parseStars } from '../src/ui/star-range.ts';
 import { render, readState, title } from '../src/views/challenges.ts';
@@ -192,18 +192,22 @@ test('the Dan course: 19 stages, the chosen one’s passers in order, the leader
   const fallback = Math.max(0, dan.stages.findLastIndex(s => s.passers.length));
   for (const [query, stage] of [[{}, fallback], [{ stage: '0' }, 0], [{ stage: '3' }, 3], [{ stage: '18' }, 18], [{ stage: '19' }, 0], [{ stage: 'x' }, 0]]) {
     const { page } = draw('dan', query);
-    const ladder = between(page, '<div class="dan-ladder"', '<section class="section" id="detail">');
-    assert.equal(count(ladder, /<button class="dan-stage/g), 19);
-    assert.deepEqual([...ladder.matchAll(/data-stage="(\d+)" type="button" aria-pressed="true"/g)].map(m => Number(m[1])), [stage], JSON.stringify(query));
+    const steps = between(page, '<div id="ladder"', '<section class="section" id="detail">');
+    assert.equal(count(steps, /<button class="step[ "]/g), 19);
+    assert.deepEqual([...steps.matchAll(/data-stage="(\d+)" aria-pressed="true"/g)].map(m => Number(m[1])), [stage], JSON.stringify(query));
+    assert.equal(count(steps, /class="step unreached"/g), dan.stages.filter(s => !s.passers.length).length);
+    // Its map and its best, beside the staircase; everyone who passed it below, in the file's order.
+    const says = between(page, 'id="says"', '<div id="ladder"');
+    assert.ok(says.includes(`href="/map/${dan.stages[stage].map}"`));
+    const passers = dan.stages[stage].passers;
+    if (passers.length) assert.ok(passers.filter(r => r[1 + S.ACC] === Math.max(...passers.map(x => x[1 + S.ACC]))).some(r => says.includes(`href="/player/${r[0]}"`)));
+    else assert.match(says, /Nobody has passed this stage yet/);
     const detail = between(page, '<section class="section" id="detail">', '</section>');
-    assert.deepEqual(mapsIn(detail), [dan.stages[stage].map]);
-    assert.deepEqual(playersIn(detail), dan.stages[stage].passers.map(r => r[0]));
-    // Each stage's pass count, and its first five faces.
-    for (const s of dan.stages) {
-      const card = between(ladder, `data-stage="${s.index}"`, '</button>');
-      assert.equal(count(card, /<img /g), Math.min(5, s.passers.length));
-      if (s.passers.length > 5) assert.match(card, new RegExp(`<span class="more">\\+${s.passers.length - 5}</span>`));
-    }
+    assert.deepEqual(playersIn(detail), passers.map(r => r[0]));
+    // How many passed each, and everyone on the highest they've passed, once.
+    assert.deepEqual([...between(page, '<div class="dan-counts"', '</div>').matchAll(/<span>(\d*)<\/span>/g)].map(m => Number(m[1])), dan.stages.map(s => s.passers.length));
+    const listed = new Set(json('players.json').map(p => p.id));
+    assert.deepEqual([...steps.matchAll(/href="\/player\/(\d+)"/g)].map(m => Number(m[1])).sort((a, b) => a - b), dan.ladder.filter(r => r[3] >= 0 && listed.has(r[0])).map(r => r[0]).sort((a, b) => a - b));
   }
   const { page } = draw('dan');
   const board = between(page, '<h2>Dan leaderboard</h2>', '</table>');
@@ -549,9 +553,10 @@ test('completion: the share cleared, and the maps left for each sort, star range
   const sorts = {
     popular: byPlays, easy: (a, b) => a[3] - b[3] || a[0] - b[0], hard: (a, b) => b[3] - a[3] || a[0] - b[0],
     new: (a, b) => (b[4] ?? 0) - (a[4] ?? 0) || b[0] - a[0], short: byLength(1), long: byLength(-1),
+    rare: (a, b) => a[5] - b[5] || a[0] - b[0], old: (a, b) => (a[4] ?? Infinity) - (b[4] ?? Infinity) || a[0] - b[0],
   };
-  const listOf = out => [...between(out, '<div id="left-list">').matchAll(/<a class="row card-link" href="\/map\/(\d+)">/g)].map(m => Number(m[1]));
-  for (const query of [{}, { sort: 'hard' }, { sort: 'short', page: '3' }, { sort: 'long' }, { sort: 'new', page: '2' }, { stars: '4-6' },
+  const listOf = out => [...between(out, '<div id="left-list">').matchAll(/<a class="left-row" href="\/map\/(\d+)"/g)].map(m => Number(m[1]));
+  for (const query of [{}, { sort: 'hard' }, { sort: 'short', page: '3' }, { sort: 'long' }, { sort: 'new', page: '2' }, { sort: 'old' }, { sort: 'rare' }, { stars: '4-6' },
     { stars: '7-', sort: 'easy' }, { stars: '0-1.5' }, { page: '9999' }, { sort: 'nope' }, { diff: 'platter' }]) {
     const state = completionState(ctx, goal, query);
     const expected = goal.left.filter(r => inStars(r[3], parseStars(query))).sort(sorts[query.sort in sorts ? query.sort : 'popular']);
@@ -564,6 +569,13 @@ test('completion: the share cleared, and the maps left for each sort, star range
     if (pages > 1) assert.match(out, new RegExp(`Page ${ctx.fmt.num(at + 1)} of ${ctx.fmt.num(pages)}`));
     if (!expected.length) assert.match(out, /<button class="btn btn-small" type="button" data-clear>Clear filters<\/button>/);
   }
+  // The headings: the one sorted by is pressed, its arrow up for the smallest first, and pressing it again turns it round.
+  const heads = out => [...between(out, 'id="left-heads"', '</div>').matchAll(/<button class="left-sort( on)?( up)?" type="button" data-sort="(\w+)" data-other="(\w+)" aria-pressed="(\w+)"/g)].map(m => [m[3], m[4], m[5], Boolean(m[2])]);
+  assert.deepEqual(heads(page), [['hard', 'easy', 'false', false], ['short', 'long', 'false', false], ['new', 'old', 'false', false], ['popular', 'rare', 'true', false]]);
+  assert.deepEqual(heads(draw('completion', { sort: 'easy' }).page)[0], ['hard', 'easy', 'true', true]);
+  // First clears: each player once, in the order of their newest, with every map counted.
+  const clears = between(page, '<ol class="clears">', '</ol>');
+  assert.deepEqual([...clears.matchAll(/<p class="clears-who"><a class="player[^"]*" href="\/player\/(\d+)"/g)].map(m => Number(m[1])), [...new Set(goal.recent.map(r => r[1]))]);
   // Data from before lengths: no length sorts; from before completion.json: a note.
   const short = { ...goal, left: goal.left.map(r => r.slice(0, 6)) };
   const out = draw('completion', { sort: 'short' }, { completion: short }).page;
@@ -618,7 +630,7 @@ test('completion by year ranked: the strip, its line, and the maps left of one y
     const state = completionState(ctx, goal, query);
     assert.equal(state.year, expect, JSON.stringify(query));
     const out = draw('completion', query, { completion: goal }).page;
-    const listed = [...between(out, '<div id="left-list">').matchAll(/<a class="row card-link" href="\/map\/(\d+)">/g)].map(m => Number(m[1]));
+    const listed = [...between(out, '<div id="left-list">').matchAll(/<a class="left-row" href="\/map\/(\d+)"/g)].map(m => Number(m[1]));
     const kept = goal.left.filter(r => expect === null || yearOf(r) === expect);
     assert.ok(listed.every(id => kept.some(r => r[0] === id)), JSON.stringify(query));
     assert.match(out, new RegExp(`id="left-count">${kept.length === goal.left.length ? '' : `${ctx.fmt.num(kept.length)} of `}${ctx.fmt.num(goal.left.length)} maps</p>`));

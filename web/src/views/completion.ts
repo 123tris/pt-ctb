@@ -11,9 +11,10 @@
 
 import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
-import { empty, emptyFiltered, paged, resultCount } from '../ui/page.ts';
+import { M } from '../kernel/model.ts';
+import { empty, emptyFiltered, paged, rankPlace, resultCount } from '../ui/page.ts';
 import { playerLinkId, type Players } from '../ui/players.ts';
-import { mapLink, setCover, starsBadge, type MapMeta } from '../ui/maps.ts';
+import { mapText, setCover, starsBadge, type MapMeta } from '../ui/maps.ts';
 import { inStars, parseStars, starSlider, starsLabel, type StarRange } from '../ui/star-range.ts';
 
 /** A map not cleared yet: [mapId, setId, version, stars, rankedDay, osu! plays, length]. */
@@ -41,7 +42,7 @@ export interface Completion {
   left: LeftRow[];
 }
 
-export type Sort = 'popular' | 'easy' | 'hard' | 'new' | 'short' | 'long';
+export type Sort = 'popular' | 'rare' | 'easy' | 'hard' | 'new' | 'old' | 'short' | 'long';
 
 export interface State {
   stars: StarRange;
@@ -66,9 +67,11 @@ const byLength = (dir: number): Compare => (a, b) => Number(!a[6]) - Number(!b[6
 /** The list's sorts: [label, compare, needs lengths]. */
 const sorts = ({ t }: Ctx): Record<Sort, [string, Compare, boolean?]> => ({
   popular: [t('Most played on osu!'), byPlays],
+  rare: [t('Least played on osu!'), (a, b) => a[5] - b[5] || a[0] - b[0]],
   easy: [t('Fewest stars'), (a, b) => a[3] - b[3] || a[0] - b[0]],
   hard: [t('Most stars'), (a, b) => b[3] - a[3] || a[0] - b[0]],
   new: [t('Newest ranked'), (a, b) => (b[4] ?? 0) - (a[4] ?? 0) || b[0] - a[0]],
+  old: [t('Oldest ranked'), (a, b) => (a[4] ?? Infinity) - (b[4] ?? Infinity) || a[0] - b[0]],
   short: [t('Shortest first'), byLength(1), true],
   long: [t('Longest first'), byLength(-1), true],
 });
@@ -171,30 +174,66 @@ function yearStrip(ctx: Ctx, years: readonly Year[] | undefined, listable: boole
   </div>`;
 }
 
-/** One map left: cover, title and difficulty, then its length, when it was ranked and how much it's played on osu!. */
+/** The list's headings, each a column's two orders: the one its first press gives, and the other. */
+const HEADS: readonly (readonly [Sort, Sort])[] = [['hard', 'easy'], ['short', 'long'], ['new', 'old'], ['popular', 'rare']];
+/** The orders with the smallest first, whose arrow points up. */
+const RISING = new Set<Sort>(['easy', 'short', 'old', 'rare']);
+
+/** The headings over the maps left: pressing one sorts by it, and again turns it round (a phone has the select instead). */
+export function leftHeads(ctx: Ctx, goal: Completion, sort: Sort): Safe {
+  const { t } = ctx;
+  const labels = sorts(ctx), known = new Set(sortsFor(ctx, goal).map(([key]) => key));
+  const names = [t('Stars'), t('Length'), t('Ranked|date'), t('Plays on osu!')];
+  return html`<div class="left-heads" id="left-heads" role="group" aria-label="${t('Sort')}"><span></span><span></span>${HEADS.map(([first, other], i) => {
+    const on = sort === first || sort === other;
+    return known.has(first) ? html`<button class="left-sort${on ? ` on${RISING.has(sort) ? ' up' : ''}` : ''}" type="button" data-sort="${first}" data-other="${other}" aria-pressed="${String(on)}" title="${labels[on ? sort : first][0]}">${names[i]}</button>` : html`<span></span>`;
+  })}</div>`;
+}
+
+/** One map left: its cover, title and difficulty, then its stars, its length, when it was ranked and its plays on osu!. */
 function leftRow(ctx: Ctx, [id, set, version, stars, rankedDay, plays, length]: LeftRow, sets: Completion['sets']): Safe {
   const { t, fmt } = ctx;
-  const named = sets[set];
-  const title = named ? `${named[0]} - ${named[1]}` : t('Map #{id}', { id });
-  return html`<a class="row card-link" href="/map/${id}">
-    <span class="map">
-      ${setCover(set)}
-      <span class="map-text">
-        <span class="map-title" title="${title}">${title}</span>
-        <span class="map-sub">${starsBadge(ctx, stars)} [${version}]</span>
-      </span>
-    </span>
-    <span class="row-meta">
-      ${length ? html`<span>${fmt.duration(length)}</span><span class="sep"></span>` : ''}
-      ${rankedDay ? html`<span>${t('Ranked {date}', { date: fmt.monthYear(rankedDay * 86400) })}</span><span class="sep"></span>` : ''}
-      <span>${t('{plays} on osu!', { plays: fmt.plural(plays, 'play') })}</span>
-    </span>
-  </a>`;
+  const [artist = '', name = ''] = sets[set] ?? [];
+  const title = name || t('Map #{id}', { id });
+  return html`<li><a class="left-row" href="/map/${id}" title="${artist ? `${artist} - ${title}` : title}">
+    ${setCover(set, 'card', 'left-art')}
+    <span class="left-text"><b>${title}</b><span><span class="left-in">${starsBadge(ctx, stars)} </span>${artist} [${version}]</span></span>
+    <span class="left-stars">${starsBadge(ctx, stars)}</span>
+    <span class="left-length">${length ? fmt.duration(length) : ''}</span>
+    <span class="left-when">${rankedDay ? fmt.monthYear(rankedDay * 86400) : ''}</span>
+    <b class="left-plays">${fmt.num(plays)}<span class="sr-only"> ${t('plays on osu!')}</span></b>
+  </a></li>`;
 }
 
 /** A page of the maps left. */
 export const leftRows = (ctx: Ctx, goal: Completion, slice: readonly LeftRow[]): Safe =>
-  html`<div class="rows">${slice.map(r => leftRow(ctx, r, goal.sets))}</div>`;
+  html`<ol class="left-list">${slice.map(r => leftRow(ctx, r, goal.sets))}</ol>`;
+
+/** The newest first clears by who made them: each player once, at their newest, with their maps set by set. */
+export function clearsByPlayer(goal: Completion): { player: number; at: number; sets: Map<number, number[]>; maps: number }[] {
+  const by = new Map<number, { player: number; at: number; sets: Map<number, number[]>; maps: number }>();
+  for (const [id, player, at] of goal.recent) {
+    let group = by.get(player);
+    if (!group) by.set(player, group = { player, at, sets: new Map(), maps: 0 });
+    const set = goal.maps[id]?.[M.SET] ?? -id;
+    group.sets.set(set, [...(group.sets.get(set) ?? []), id]);
+    group.maps++;
+  }
+  return [...by.values()];
+}
+
+function recentClears(ctx: Ctx, goal: Completion, players: Players): Safe {
+  const { t, fmt } = ctx;
+  return html`<ol class="clears">${clearsByPlayer(goal).map(({ player, at, sets, maps }) => html`<li>
+    <p class="clears-who">${playerLinkId(ctx, players, player)} <span>${t('cleared {maps}', { maps: fmt.plural(maps, 'map') })}</span><span class="faint">${fmt.ago(at)}</span></p>
+    <ul>${[...sets.values()].map(ids => {
+      const meta = goal.maps[ids[0]], stars = ids.map(id => goal.maps[id]?.[M.STARS] ?? 0).sort((a, b) => a - b);
+      return html`<li><a href="/map/${ids[0]}" title="${mapText(ctx, ids[0], meta).title}">${setCover(meta?.[M.SET], 'list', 'clears-art')}
+        <span><b>${meta?.[M.TITLE] ?? t('Map #{id}', { id: ids[0] })}</b><span>${ids.length === 1 ? html`${starsBadge(ctx, stars[0])} [${meta?.[M.VERSION] ?? ''}]`
+          : t('{n} difficulties, {from}★ to {to}★', { n: fmt.num(ids.length), from: fmt.num(stars[0], 2), to: fmt.num(stars[stars.length - 1], 2) })}</span></span></a></li>`;
+    })}</ul>
+  </li>`)}</ol>`;
+}
 
 /** What to say when no map left is in the range and the year, with the way back. */
 export const noneLeft = (ctx: Ctx, stars: StarRange, year: number | null = null): Safe =>
@@ -239,6 +278,7 @@ export function render(ctx: Ctx, goal: Completion | null, players: Players, stat
           </div>
           ${starSlider(ctx, state.stars)}
           <p class="result-count" id="left-count">${countText(ctx, goal, items)}</p>
+          ${leftHeads(ctx, goal, state.sort)}
         </div>
         <div id="left-list">${paged(ctx, items, slice => leftRows(ctx, goal, slice), { size: PAGE, page: state.page, empty: () => noneLeft(ctx, state.stars, state.year) })}</div>` : empty(t('Every ranked osu!catch map is cleared. Converts next?'))}
     </section>
@@ -247,18 +287,12 @@ export function render(ctx: Ctx, goal: Completion | null, players: Players, stat
       <section class="section">
         <div class="section-head"><h2>${t('Recently cleared')}</h2></div>
         <p class="muted small">${t('The newest first clears: the earliest pass on record for each map.')}</p>
-        ${goal.recent.length ? html`<div class="rows">${goal.recent.map(([id, uid, at]) => html`<div class="row">
-          ${mapLink(ctx, id, goal.maps[id])}
-          <div class="row-meta">${playerLinkId(ctx, players, uid, 'avatar-sm')} <span class="faint">${fmt.ago(at)}</span></div>
-        </div>`)}</div>` : empty(t('No dated clears yet.'))}
+        ${goal.recent.length ? recentClears(ctx, goal, players) : empty(t('No dated clears yet.'))}
       </section>
       <section class="section">
         <div class="section-head"><h2>${t('Only they have cleared')}</h2></div>
         <p class="muted small">${t('Ranked maps no other Portuguese player has passed.')}</p>
-        ${goal.sole.length ? html`<div class="rows">${goal.sole.map(([uid, n], i) => html`<div class="row">
-          <span class="goal-who"><span class="faint">${i + 1}</span> ${playerLinkId(ctx, players, uid, 'avatar-sm')}</span>
-          <span class="row-meta">${fmt.plural(n, 'map')}</span>
-        </div>`)}</div>` : empty(t('Every cleared map has at least two players on it.'))}
+        ${goal.sole.length ? html`<ol class="only-they">${goal.sole.map(([uid, n], i) => html`<li>${rankPlace(i + 1)}${playerLinkId(ctx, players, uid, 'avatar-sm')}<b>${fmt.num(n)}</b></li>`)}</ol>` : empty(t('Every cleared map has at least two players on it.'))}
       </section>
     </aside>` : ''}
     </div>

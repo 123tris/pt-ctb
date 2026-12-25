@@ -5,7 +5,7 @@
 import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import { DAN_STAGES } from '../kernel/model.ts';
-import type { Players } from './players.ts';
+import { avatarSrc, type Players } from './players.ts';
 import { danName } from './events.ts';
 import { coverUrl } from './maps.ts';
 
@@ -46,6 +46,39 @@ export function jersey(ctx: Ctx, players: Players, row: number): Safe | '' {
     <span class="jersey-glyph" aria-hidden="true" style="background-image:url('${art.url}');background-size:${(art.size / 2.2).toFixed(0)}% auto;background-position:${art.x.toFixed(1)}% 22%">${DAN_STAGES[i].glyph}</span>
     <span class="jersey-label">${danName(ctx, i)}</span>
   </a>`;
+}
+
+/** Who stands on each stage: the players whose highest it is (rows of the pack), most Dan points first. */
+export function standing(players: Players): Map<number, number[]> {
+  const on = new Map<number, number[]>();
+  for (let row = 0; row < players.rows; row++) {
+    const top = highestDan(players, row);
+    if (top >= 0) on.set(top, [...(on.get(top) ?? []), row]);
+  }
+  for (const rows of on.values()) rows.sort((a, b) => players.danScore[b] - players.danScore[a]);
+  return on;
+}
+
+/**
+ * The Dan course as a staircase: a step a stage, each a piece of its pack's art, with everyone standing on the highest
+ * they've passed. A step nobody has reached is dark, its letter gold. On the Dan page a step is a button that opens its
+ * stage (`picked` is the open one) and the faces are links; `mini` is Home's, a picture of it all inside one link.
+ */
+export function stairs(ctx: Ctx, players: Players, counts: readonly number[], { picked = -1, mini = false } = {}): Safe {
+  const { fmt } = ctx;
+  const on = standing(players);
+  return html`<ol class="stairs${mini ? ' mini' : ''}">${DAN_STAGES.map(({ index: i, glyph }) => {
+    const here = on.get(i) ?? [], art = danArt(i);
+    const step = html`<span class="step-art" style="background-image:url('${art.url}');--w:${art.size.toFixed(1)}%;--x:${art.x.toFixed(2)}%"></span><span class="step-glyph">${glyph}</span>`;
+    const face = (row: number) => {
+      const name = players.name.at(row), px = mini ? 22 : 44;
+      const img = html`<img ${avatarSrc(ctx, players, row, px)} alt="${mini ? '' : name}" title="${name}" width="${px}" height="${px}" loading="lazy" decoding="async" data-hide-broken>`;
+      return mini ? img : html`<a href="/player/${players.id[row]}">${img}</a>`;
+    };
+    return html`<li style="--i:${i}">${here.length ? html`<div class="step-crowd${here.length < 4 ? ' few' : ''}">${here.map(face)}</div>` : ''}${mini
+      ? html`<span class="step${counts[i] ? '' : ' unreached'}">${step}</span>`
+      : html`<button class="step${counts[i] ? '' : ' unreached'}" type="button" data-stage="${i}" aria-pressed="${String(i === picked)}" aria-label="${danName(ctx, i)}, ${fmt.plural(counts[i], 'pass', 'passes')}">${step}</button>`}</li>`;
+  })}</ol>`;
 }
 
 /** How many players have passed each stage, by stage index. */

@@ -8,7 +8,7 @@ import { ANY_STARS, formatStars, type StarRange } from '../ui/star-range.ts';
 import { announce, scrollBehavior, writeQuery } from '../client/ui.ts';
 import { paginate } from '../client/dom.ts';
 import { bindStarSlider } from '../client/star-slider.ts';
-import { PAGE, countText, everyYear, leftRows, noneLeft, visible, yearText, type Completion, type Sort, type State, type Year } from './completion.ts';
+import { PAGE, countText, everyYear, leftHeads, leftRows, noneLeft, visible, yearText, type Completion, type Sort, type State, type Year } from './completion.ts';
 
 /**
  * The year strip's hover and tap: the line under it names the year under the pointer (on touch, the one tapped, until
@@ -94,7 +94,19 @@ export function mount(panel: HTMLElement, ctx: Ctx, goal: Completion | null, sta
     count.textContent = countText(ctx, goal, items);
     announce(count.textContent);
   };
-  sort.addEventListener('change', () => { sortKey = sort.value as Sort; refilter(); });
+  const setSort = (next: Sort) => {
+    sortKey = next;
+    sort.value = next;
+    const heads = panel.querySelector('#left-heads')!, focused = (document.activeElement as HTMLElement | null)?.dataset.sort;
+    heads.outerHTML = String(leftHeads(ctx, goal, next));
+    if (focused) panel.querySelector<HTMLElement>(`#left-heads [data-sort="${focused}"]`)?.focus({ preventScroll: true });
+    refilter();
+  };
+  sort.addEventListener('change', () => setSort(sort.value as Sort));
+  panel.addEventListener('click', e => {
+    const head = (e.target as Element).closest<HTMLElement>('#left-heads [data-sort]');
+    if (head) setSort((sortKey === head.dataset.sort ? head.dataset.other : head.dataset.sort) as Sort);
+  });
   const slider = bindStarSlider(panel, ctx, stars, next => { stars = next; refilter(); });
   // A year from the select or the strip above; the strip also brings the list into view.
   const setYear = (next: number | null) => {

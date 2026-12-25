@@ -1,9 +1,8 @@
-// The Dan tab's browser half: a stage picked on the ladder opens below it, in the address (?stage=) and in view.
+// The Dan tab's browser half: a step pressed on the staircase opens its stage beside it and below, and in the address (?stage=).
 
 import type { Ctx } from '../kernel/ctx.ts';
 import type { Players } from '../ui/players.ts';
-import { scrollBehavior } from '../client/ui.ts';
-import { ladder, stageDetail, type Dan } from './dan.ts';
+import { stageDetail, stageSays, type Dan } from './dan.ts';
 
 export function mount(panel: HTMLElement, ctx: Ctx, dan: Dan, players: Players, start: number): void {
   let selected = start;
@@ -13,11 +12,9 @@ export function mount(panel: HTMLElement, ctx: Ctx, dan: Dan, players: Players, 
     const button = (e.target as Element).closest<HTMLElement>('[data-stage]');
     if (!button) return;
     selected = Number(button.dataset.stage);
-    ladderEl.innerHTML = String(ladder(ctx, dan, players, selected));
+    ladderEl.querySelectorAll<HTMLElement>('[data-stage]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+    panel.querySelector('#says')!.innerHTML = String(stageSays(ctx, dan, players, selected));
     detail.innerHTML = String(stageDetail(ctx, dan, players, selected));
-    // The ladder was rebuilt, so put focus back on the stage that was just chosen rather than losing it.
-    ladderEl.querySelector<HTMLElement>(`[data-stage="${selected}"]`)?.focus({ preventScroll: true });
     history.replaceState(null, '', `/challenges/dan?stage=${selected}`);
-    detail.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   });
 }
