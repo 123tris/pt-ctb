@@ -1,19 +1,18 @@
 // /top10: the season's page (§2, §3.3, §6, §13.11). Where the season is (opens soon, open, closed, results out), its
 // two ballots side by side (the year's top 10 and the top 10 of all time, each with its own state, turnout and way
-// in; voters do either or both), the countdown to the reveal at 12:00 Lisbon on 2 January, and the rules. A year's
-// results (/top10/<year>, /top10/<year>/alltime), and this season's once they're out, are views/top10-results.ts's.
-// While the showcase is open (from before voting opens), a PT player is asked to make their case with their own best
-// scores.
+// in; voters do either or both), the reveal at 12:00 Lisbon on 2 January, and the rules. While voting is open the page
+// opens with when it closes, and the countdown to the reveal waits until it has. A year's results (/top10/<year>,
+// /top10/<year>/alltime), and this season's once they're out, are views/top10-results.ts's. After the ballots, while the
+// showcase is open (from before voting opens), a PT player is asked to make their case with their own best scores.
 
 import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
-import { signInButton } from '../ui/bananas.ts';
 import * as resultsView from './top10-results.ts';
 import {
-  KINDS, PAST_EDITIONS, ballotPays, countdown, kindName, lisbon, myBallotOf, phaseName, publicNote, rules, toSec, top10Tabs,
+  KINDS, PAST_EDITIONS, ballotPays, closesLine, countdown, kindName, lisbon, myBallotOf, phaseName, publicNote, rules, toSec, top10Tabs,
   troubleNote, turnoutOf, whenPaid, type Hub, type Kind, type Phase, type RatesByKind, type Season, type Showcase, type Trouble,
 } from '../ui/top10.ts';
-import { caseLink } from './top10-plays.ts';
+import { caseLink, caseNote } from './top10-plays.ts';
 
 export interface Data {
   season: Season;
@@ -25,18 +24,15 @@ export interface Data {
   /** What each ballot pays (the bot's settings, from admin.json). */
   rates: RatesByKind;
   signInHere: boolean;
+  /** The ballots with a list on them kept in this browser: started before signing in, or before voting opened. */
+  drafts?: Partial<Record<Kind, boolean>>;
   /** A year's results (/top10/<year>, or /top10 once they're out): the results view draws the page. */
   shown?: resultsView.Data;
 }
 
-/** Signed out, or not a PT player: one line above both ballots. */
-function whoNote(ctx: Ctx, d: Data): Safe | '' {
-  const { t } = ctx;
-  if (d.phase === 'revealed') return '';
-  if (ctx.me === null) return html`<div class="t10-cta"><p class="m-0">${t('Only PT players can vote. Sign in with osu! to make your list.')}</p>${signInButton(ctx, d.signInHere)}</div>`;
-  if (d.hub?.me && !d.hub.me.eligible) return html`<div class="t10-cta"><p class="m-0">${t('Only PT players on the site can vote, and your osu! account isn’t in its list of Portuguese players.')}</p></div>`;
-  return '';
-}
+/** Signed in but not a PT player: one line above both ballots. */
+const whoNote = (ctx: Ctx, d: Data): Safe | '' => (d.phase !== 'revealed' && d.hub?.me && !d.hub.me.eligible
+  ? html`<div class="t10-cta"><p class="m-0">${ctx.t('Only PT players on the site can vote, and your osu! account isn’t in its list of Portuguese players.')}</p></div>` : '');
 
 /**
  * While the showcase is open: before voting, that it's open already; for a PT player, the way to make their case with
@@ -49,26 +45,32 @@ function showcaseNote(ctx: Ctx, d: Data): Safe | '' {
   const early = d.phase === 'before';
   if (!early && !player) return '';
   return html`<div class="t10-cta">
-    ${early ? html`<p class="m-0">${t('The showcase is open now: add your best scores before voting opens on {date}.', { date: lisbon(ctx, toSec(d.season.opens), { time: false }) })}</p>` : ''}
-    ${player ? caseLink(ctx) : html`<a class="btn" href="/top10/plays">${t('Plays of {year}', { year: d.season.year })}</a>`}
+    ${early ? html`<p class="m-0">${t('The showcase is open now: add your best scores before voting opens on {date}.', { date: lisbon(ctx, toSec(d.season.opens), { time: false }) })}</p>
+      ${player ? caseLink(ctx) : html`<a class="btn" href="/top10/plays">${t('Plays of {year}', { year: d.season.year })}</a>`}` : caseNote(ctx)}
   </div>`;
 }
 
-/** One ballot's card: what it is, how many are in, where yours is, and the way in. */
+/**
+ * One ballot's card: what it is, how many are in, where yours is, and the way in. Signed out, that's a list started
+ * here and sent after signing in. The first ballot that isn't in yet has the page's one main button.
+ */
 function ballotCard(ctx: Ctx, d: Data, kind: Kind): Safe {
   const { t, tn, fmt } = ctx;
   const year = d.season.year;
   const mine = myBallotOf(d.hub, kind);
   const turnout = turnoutOf(d.hub, kind);
   const href = kind === 'alltime' ? '/top10/vote/alltime' : '/top10/vote';
-  const can = ctx.me !== null && d.hub?.me?.eligible !== false;
+  const can = d.hub?.me?.eligible !== false;
+  const live = d.phase === 'open' || d.phase === 'before';
+  const started = Boolean(mine?.picks?.length || (live && d.drafts?.[kind]));
+  const main = KINDS.find(k => !['submitted', 'void'].includes(myBallotOf(d.hub, k)?.status ?? '')) === kind;
   const state = mine?.status === 'submitted' ? html`<span class="t10-state t10-state-in">${t('Yours is in')}</span>`
     : mine?.status === 'void' ? html`<span class="t10-state t10-state-void">${t('Voided')}</span>`
-      : mine?.picks?.length ? html`<span class="t10-state">${t('Draft')}</span>` : can ? html`<span class="t10-state">${t('Not started')}</span>` : '';
-  const label = mine?.status === 'submitted' ? t('Edit your ballot') : mine?.picks?.length ? t('Finish your ballot') : d.phase === 'before' ? t('Start your list') : t('Vote now');
+      : started ? html`<span class="t10-state">${t('Draft')}</span>` : can && ctx.me !== null ? html`<span class="t10-state">${t('Not started')}</span>` : '';
+  const label = mine?.status === 'submitted' ? t('Edit your ballot') : started ? t('Finish your ballot') : d.phase === 'before' || ctx.me === null ? t('Start your list') : t('Vote now');
   const way = !can || d.phase === 'revealed' ? ''
     : d.phase === 'closed' ? mine?.picks?.length ? html`<a class="btn btn-small" href="${href}">${t('Your ballot')}</a>` : ''
-      : html`<a class="btn ${mine?.status === 'submitted' ? '' : 'btn-primary'}" href="${href}">${label}</a>`;
+      : html`<a class="btn ${main ? 'btn-primary' : ''}" href="${href}">${label}</a>`;
   return html`<section class="t10-ballot-card" aria-labelledby="t10-bc-${kind}">
     <h2 id="t10-bc-${kind}" class="m-0">${kindName(ctx, kind, year)}</h2>
     <p class="muted m-0">${kind === 'alltime' ? t('The greatest PT catch players ever, legends included. Their whole career counts.')
@@ -101,9 +103,6 @@ export function render(ctx: Ctx, d: Data): Safe {
   if (d.shown) return resultsView.render(ctx, d.shown);
 
   const past = pastYears(ctx, d, undefined, { label: false });
-  const when = phase === 'before' ? t('Voting opens {when}.', { when: lisbon(ctx, opens) })
-    : phase === 'open' ? t('Voting closes {when}, Lisbon time.', { when: lisbon(ctx, closes) })
-      : t('Voting closed {when}.', { when: lisbon(ctx, closes) });
   return html`${top10Tabs(ctx, 'hub', year)}
     <header class="page-head t10-hero">
       <span class="eyebrow">${t('PT osu!catch · every December')}</span>
@@ -112,19 +111,19 @@ export function render(ctx: Ctx, d: Data): Safe {
     </header>
     ${troubleNote(ctx, d.trouble === 'signin' ? null : d.trouble)}
 
-    <div class="t10-phase">
+    ${phase === 'open' ? closesLine(ctx, season) : html`<div class="t10-phase">
       <span class="t10-state t10-state-${phase}">${phaseName(ctx, phase)}</span>
-      <span>${when}</span>
-    </div>
+      <span>${phase === 'before' ? t('Voting opens {when}.', { when: lisbon(ctx, opens) }) : t('Voting closed {when}.', { when: lisbon(ctx, closes) })}</span>
+    </div>`}
 
     ${whoNote(ctx, d)}
-    ${showcaseNote(ctx, d)}
     <div class="t10-ballot-cards">${KINDS.map(k => ballotCard(ctx, d, k))}</div>
+    ${showcaseNote(ctx, d)}
 
     <section class="section" aria-labelledby="t10-cd-h">
       <h2 id="t10-cd-h">${t('The reveal')}</h2>
       <p class="muted">${t('{when}, Lisbon time: the year’s top 10 from 10 to 1, then the top 10 of all time as the finale, then everything people wrote.', { when: lisbon(ctx, reveal) })}</p>
-      ${countdown(ctx, reveal, t('Time to the reveal'))}
+      ${phase === 'open' ? '' : countdown(ctx, reveal, t('Time to the reveal'))}
       <p class="small faint">${t('Until then nobody sees the combined ranking, not even the mods, and only admins can read the ballots.')}</p>
     </section>
 

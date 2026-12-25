@@ -1,7 +1,8 @@
 // node --test web/test/top10.test.mjs
 // The Top 10's all-time ballot (TOP10-DESIGN.md §13.11) on the client, without packs: which ballot a value means, a
 // voter's ballot and the turnout of each kind from GET /api/top10 (and from a server from before kinds), careers from
-// history.json and the picker's order and filters, the hub's two ballots, and finalize's preview of both kinds.
+// history.json and the picker's order and filters, the hub's two ballots, and finalize's preview of both kinds. Both
+// ballots: a list started signed out, and which of the lists kept in a browser the editor opens with.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
 import { DEFAULT_RATES_BY_KIND, bananasFor, fullWords, kindOf, myBallotOf, ratesOf, turnoutOf, wordMeter } from '../src/ui/top10.ts';
 import { byPp, careerOf } from '../src/ui/top10-players.ts';
-import { editorOf, shownCandidates } from '../src/views/top10-ballot.ts';
+import { accessOf, editorOf, inputOf, openingOf, render as ballotPage, shownCandidates } from '../src/views/top10-ballot.ts';
 import { render as hub } from '../src/views/top10-hub.ts';
 import { render as feed } from '../src/views/top10-feed.ts';
 import { finalizePreview, render as adminPage } from '../src/views/top10-admin.ts';
@@ -97,6 +98,92 @@ test('the hub: both ballots, each with its turnout, where yours is and its way i
   const page = String(hub(ctxFor(), { season: SEASON, phase: 'open', hub: past, trouble: null, rates: DEFAULT_RATES_BY_KIND, signInHere: false }));
   assert.match(page, /href="\/top10\/2020\/alltime"[^>]*>2020, all time</);
   assert.match(page, /href="\/top10\/2023"/);
+});
+
+test('the hub, signed out: when voting closes first, then a list to start on each ballot; one kept in this browser is a draft', () => {
+  const data = { season: SEASON, phase: 'open', hub: { season: SEASON, turnout: 7 }, trouble: null, rates: DEFAULT_RATES_BY_KIND, signInHere: true };
+  const out = String(hub(ctxFor('en', null), data));
+  assert.ok(out.indexOf('Voting closes') > 0 && out.indexOf('Voting closes') < out.indexOf('t10-ballot-card'), 'the date comes before the ballots');
+  assert.match(out, /<span>21 days left · Lisbon time<\/span>/);
+  assert.equal(out.match(/Start your list/g).length, 2);
+  assert.equal(out.match(/btn-primary/g).length, 1, 'one main button on the page');
+  assert.doesNotMatch(out, /data-signin/);
+  assert.match(out, /<li>Only PT players can vote\.<\/li>/);
+  const kept = String(hub(ctxFor('en', null), { ...data, drafts: { alltime: true } }));
+  assert.match(kept, /Draft<\/span>/);
+  assert.match(kept, /href="\/top10\/vote\/alltime">Finish your ballot/);
+  // The last day has none left; after it the countdown to the reveal is back.
+  const last = String(hub({ ...ctxFor('en', null), now: () => Date.parse('2026-12-31T20:00:00Z') / 1000 }, data));
+  assert.match(last, /Last day · Lisbon time/);
+  assert.doesNotMatch(last, /t10-cd-box/);
+  assert.match(String(hub(ctxFor('en', null), { ...data, phase: 'closed' })), /t10-cd-box/);
+  const pt = String(hub(ctxFor('pt', null), data));
+  assert.match(pt, /<b>A votação fecha [^<]+<\/b> <span>faltam 21 dias · hora de Lisboa<\/span>/);
+  assert.match(pt, /Começar a tua lista/);
+});
+
+/** A ballot as the server has it, or as this browser kept it: players `ids` in order. */
+const list = (ids, more = {}) => ({
+  picks: ids.map((id, i) => ({ id, spot: i + 1 })), mentions: [], watch: [], intro: '', outro: '', writeups: {}, status: 'draft', ...more,
+});
+
+test('signed out: a list starts on the ballot page and stays in this browser; sending it takes the sign-in', () => {
+  const core = { players: { rows: 0, id: [], name: { at: () => '' } } };
+  const d = { kind: 'year', core, history: null, season: SEASON, phase: 'open', trouble: null, eligible: true, code: null, reason: null, log: [], ballot: null, candidates: [], rates: DEFAULT_RATES_BY_KIND.year, signInHere: true };
+  const ctx = ctxFor('en', null);
+  assert.equal(accessOf(ctx, d), 'local');
+  assert.equal(accessOf(ctx, { ...d, phase: 'closed' }), 'signed-out');
+  const out = String(ballotPage(ctx, d, editorOf(null, {})));
+  assert.match(out, /Voting closes/);
+  assert.match(out, /class="t10-list"/);
+  assert.match(out, /Kept in this browser/);
+  assert.match(out, /data-signin>Sign in to vote</);
+  assert.doesNotMatch(out, /data-submit/);
+  assert.match(String(ballotPage(ctx, { ...d, phase: 'closed' }, editorOf(null, {}))), /Sign in with osu! to see your ballot\./);
+  assert.match(String(ballotPage(ctxFor('pt', null), d, editorOf(null, {}))), /Guardado neste navegador/);
+});
+
+test('the editor opens with the server’s ballot, or with what this browser kept that is ahead of it', () => {
+  const server = list([1, 2, 3], { updated: '2026-12-20T10:00:00Z', status: 'submitted', writeups: { 1: { body: 'Olá', cites: [], mod: 'ok' } } });
+  const ids = b => b.picks.map(p => p.id);
+  assert.deepEqual(openingOf(null, null, null), { ballot: null, base: null, unsent: false, claimed: false, other: null });
+  assert.equal(openingOf(server, null, null).ballot, server);
+
+  // A save that failed: made from the server's version, so it goes over it, under the server's status and mod notes.
+  const ahead = openingOf(server, list([1, 2, 3, 4], { base: server.updated, writeups: { 1: { body: 'Olá!', cites: [] } } }), null);
+  assert.deepEqual([ids(ahead.ballot), ahead.ballot.status, ahead.unsent, ahead.other], [[1, 2, 3, 4], 'submitted', true, null]);
+  assert.deepEqual(ahead.ballot.writeups[1], { body: 'Olá!', cites: [], mod: 'ok' });
+  // The same once more on the server since (the answer never came back): nothing to send or offer.
+  const again = openingOf(server, { ...list([1, 2, 3], { base: '2026-12-19T10:00:00Z', writeups: { 1: { body: 'Olá\r\n', cites: [] }, 2: { body: '', cites: [] } } }) }, null);
+  assert.deepEqual([again.ballot, again.unsent, again.other], [server, false, null]);
+  // Made from an older version, or while the server couldn't be asked: the server's stays, and the page offers the other.
+  for (const base of ['2026-12-19T10:00:00Z', null, undefined]) {
+    const behind = openingOf(server, list([9], { base }), null);
+    assert.deepEqual([behind.ballot, behind.unsent, ids(behind.other.list), behind.other.guest], [server, false, [9], false], String(base));
+  }
+
+  // A list started before signing in becomes theirs when they have nothing yet, else it's offered.
+  const claimed = openingOf(null, null, list([5, 6]));
+  assert.deepEqual([ids(claimed.ballot), claimed.unsent, claimed.claimed, claimed.other], [[5, 6], true, true, null]);
+  const offered = openingOf(server, null, list([5, 6]));
+  assert.deepEqual([offered.ballot, offered.unsent, offered.claimed, ids(offered.other.list), offered.other.guest], [server, false, false, [5, 6], true]);
+  const both = openingOf(null, list([7], { base: null }), list([5, 6]));
+  assert.deepEqual([ids(both.ballot), both.claimed, ids(both.other.list)], [[7], false, [5, 6]]);
+  assert.equal(openingOf(null, null, list([])).claimed, false, 'an empty one is nothing');
+
+  // The server can't be asked (or nobody is signed in): what's here, which nobody's ballot is replaced by.
+  const alone = openingOf(undefined, list([7], { base: server.updated }), list([5, 6]));
+  assert.deepEqual([ids(alone.ballot), alone.base, alone.unsent, alone.claimed, alone.other], [[7], server.updated, true, false, null]);
+  assert.equal(openingOf(undefined, null, list([5, 6])).ballot, null);
+  // A voided ballot is the server's to show, whatever is kept.
+  const voided = { ...server, status: 'void' };
+  assert.deepEqual([openingOf(voided, list([9], { base: server.updated }), list([5])).ballot, openingOf(voided, null, list([5])).other], [voided, null]);
+});
+
+test('a save sends the write-ups of the players on the ballot, cleared ones too', () => {
+  const e = editorOf(list([1, 2], { mentions: [3], writeups: { 1: { body: 'One', cites: [] }, 2: { body: '', cites: [] }, 3: { body: 'Three', cites: ['osu:3'] }, 4: { body: 'Taken off', cites: [] } } }), {});
+  assert.deepEqual(inputOf(e), { kind: 'year', picks: [{ id: 1, spot: 1 }, { id: 2, spot: 2 }], mentions: [3], watch: [], intro: '', outro: '', writeups: { 1: { body: 'One', cites: [] }, 2: { body: '', cites: [] }, 3: { body: 'Three', cites: ['osu:3'] } } });
+  assert.equal(e.writeups[4].body, 'Taken off', 'it waits in the editor');
 });
 
 test('the ballots page: when they come out, for everyone but admins until the reveal; then everyone’s', () => {

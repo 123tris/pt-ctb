@@ -2,8 +2,9 @@
 // (or the mentions or ones to watch), ↑/↓ and drag reorder, "same spot" ties, ⓘ opens a player's dossier in a drawer.
 //
 // Saving (§10, the free tier): a change saves at most every 20 seconds, and leaving a box saves too, within the same
-// limit; leaving the page saves what's left. A ballot that can't be saved on the server yet (before 1 December, or on
-// a copy of the site without the endpoints) is kept in this browser instead, and goes to the server once it can.
+// limit; leaving the page saves what's left. A ballot that can't be saved on the server yet (signed out, before 1
+// December, or on a copy of the site without the endpoints) is kept in this browser instead, and goes to the server once
+// it can. So is one whose save failed. Which of them the page opens with is top10-ballot.ts openingOf's to say.
 
 import type { Ctx } from '../kernel/ctx.ts';
 import { html } from '../kernel/html.ts';
@@ -17,11 +18,11 @@ import { readPlayer } from '../gen/packs.ts';
 import { playerPack } from '../routes.ts';
 import { rowOf } from '../ui/players.ts';
 import {
-  flagList, flagsOf, picksOf, wordMeter, type Kind, wordsOf, MAX_EXTRAS, MAX_PICKS, type BallotInput, type OwnBallot, type ShowPlay,
+  flagList, flagsOf, wordMeter, type Kind, wordsOf, MAX_EXTRAS, MAX_PICKS, type BallotInput, type OwnBallot, type ShowPlay,
 } from '../ui/top10.ts';
 import {
-  accessOf, actionBar, extrasSection, listSection, pickerCards, pickerSection, placeOf, statusLine, writeOrder, writerSection,
-  placeholderOf, type CiteChoice, type Data, type Editor, type Target,
+  accessOf, actionBar, editorOf, extrasSection, inputOf, listSection, pickerCards, pickerSection, placeOf, statusLine, writeOrder, writerSection,
+  placeholderOf, type CiteChoice, type Data, type Editor, type KeptDraft, type Target,
 } from './top10-ballot.ts';
 import { careerChoices, dossierBody, yearChoices } from './top10-dossier.ts';
 
@@ -30,19 +31,12 @@ export const SAVE_GAP = 20_000;
 /** How long after the first change a save waits, when the last one was long enough ago. */
 const SETTLE = 3_000;
 
-/** Where a draft that can't go to the server yet is kept, per ballot (the yearly one's key is as it was). */
+/** Where a draft that can't go to the server yet is kept, per ballot (the yearly one's key is as it was); signed out, under 0. */
 const draftKey = (year: number, me: number | null, kind: Kind = 'year') => `top10draft:${year}:${kind === 'alltime' ? 'alltime:' : ''}${me ?? 0}`;
 
-/** What a save sends. */
-export const inputOf = (e: Editor, kind: Kind = 'year'): BallotInput & { kind: Kind } => ({
-  // `kind` goes with every write (§13.11); all time has no ones to watch.
-  kind, picks: picksOf(e.rows), mentions: e.mentions, watch: kind === 'alltime' ? [] : e.watch, intro: e.intro, outro: e.outro,
-  writeups: Object.fromEntries(Object.entries(e.writeups).filter(([, w]) => w.body.trim() || w.cites.length)),
-});
-
-/** A draft kept in this browser, for when the server can't take it yet. */
-export function localDraft(year: number, me: number | null, kind: Kind = 'year'): OwnBallot | null {
-  const saved = prefs.get(draftKey(year, me, kind), null) as (BallotInput & { at: number }) | null;
+/** A draft kept in this browser, for when the server can't take it yet; `me` null is a list started signed out. */
+export function localDraft(year: number, me: number | null, kind: Kind = 'year'): KeptDraft | null {
+  const saved = prefs.get(draftKey(year, me, kind), null) as (BallotInput & Pick<KeptDraft, 'base'>) | null;
   if (!saved?.picks) return null;
   return { ...saved, status: 'draft', writeups: Object.fromEntries(Object.entries(saved.writeups ?? {}).map(([k, w]) => [k, { body: w.body, cites: w.cites }])) };
 }
@@ -64,6 +58,9 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
   let savedAt = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let problem = '';
+  let base = d.base;
+  const keep = () => prefs.set(draftKey(year, ctx.me, kind), { ...inputOf(e, kind), base });
+  const drop = (guest: boolean) => prefs.set(draftKey(year, guest ? null : ctx.me, kind), null);
 
   const saveText = () => (problem ? problem : saving ? t('Saving…') : dirty ? t('Unsaved changes') : savedAt ? t('Saved {ago}', { ago: fmt.ago(savedAt / 1000) }) : '');
   const drawStatus = () => { const el = $('[data-status]'); if (el) el.innerHTML = String(statusLine(ctx, e, access, saveText())); };
@@ -89,9 +86,8 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
   async function saveOnce(): Promise<boolean> {
     if (timer) { clearTimeout(timer); timer = null; }
     if (!dirty) return true;
-    const body = inputOf(e, kind);
     if (access === 'local') {
-      prefs.set(draftKey(year, ctx.me, kind), { ...body, at: Date.now() });
+      keep();
       dirty = false;
       drawStatus();
       return true;
@@ -100,13 +96,15 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
     dirty = false;
     lastSave = Date.now();
     drawStatus();
-    const res = await top10Api('/api/top10/ballot', { method: 'PUT', body });
+    const res = await top10Api('/api/top10/ballot', { method: 'PUT', body: inputOf(e, kind) });
     saving = false;
     if (res.ok) {
       problem = '';
       savedAt = Date.now();
-      prefs.set(draftKey(year, ctx.me, kind), null);
       const back = (res.body?.ballot ?? null) as OwnBallot | null;
+      base = back?.updated ?? base;
+      // What was kept here is there now, unless it's the list the page still offers.
+      if (!d.other || d.other.guest) drop(false);
       for (const [id, w] of Object.entries(back?.writeups ?? {})) e.server[id] = { flags: flagList(w.flags), mod: w.mod, mod_reason: w.mod_reason };
       if (back?.status) e.status = back.status;
       // The server's cards for the cites, under the canonical refs it answers with.
@@ -115,7 +113,7 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
       dirty = true;
       problem = t('Not saved: {why}', { why: problemText(t, res) });
       // Kept here, so nothing typed is lost; the next change tries again.
-      prefs.set(draftKey(year, ctx.me, kind), { ...body, at: Date.now() });
+      keep();
     }
     drawStatus();
     return res.ok;
@@ -149,8 +147,9 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
     window.removeEventListener('pagehide', flush);
     window.removeEventListener('routechange', off);
   });
-  // A draft kept here that the server hasn't got yet (saved before 1 December, or when a save failed): send it.
-  if (access === 'edit' && localDraft(year, ctx.me, kind) && prefs.get(draftKey(year, ctx.me, kind), null)) changed();
+  // A list started before signing in is this player's from here on, not the next one's to sign in on this browser.
+  if (can && d.claimed) { keep(); drop(true); }
+  if (access === 'edit' && d.unsent) changed();
 
   // ---- Drawing -----------------------------------------------------------------------------------------------------
 
@@ -262,6 +261,22 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
     if (el.hasAttribute('data-back')) { e.mode = 'list'; e.fresh = false; writeQuery({}); rebuild(); return; }
     if (el.hasAttribute('data-submit')) return submit(el as HTMLButtonElement);
     if (el.hasAttribute('data-withdraw')) return withdraw(el as HTMLButtonElement);
+    if (el.hasAttribute('data-other-use') || el.hasAttribute('data-other-drop')) {
+      const { other } = d;
+      if (!other) return;
+      d.other = null;
+      drop(other.guest);
+      $('[data-other]')?.remove();
+      if (el.hasAttribute('data-other-use')) {
+        const { rows, mentions, watch, intro, outro, writeups } = editorOf(other.list, {}, kind);
+        const written = Object.fromEntries(Object.entries(writeups).filter(([, w]) => w.body.trim() || w.cites.length));
+        Object.assign(e, { rows, mentions, watch, intro: intro || e.intro, outro: outro || e.outro, writeups: { ...e.writeups, ...written }, mode: 'list' });
+        rebuild();
+        changed();
+      }
+      announce(el.hasAttribute('data-other-use') ? t('That list is your ballot now') : t('Deleted|list'));
+      return;
+    }
     // The write-ups.
     if (ds.step !== undefined) return toWrite(Number(ds.step));
     if (el.hasAttribute('data-prev')) return toWrite(e.writing - 1);
@@ -355,6 +370,7 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
     if (!(await save())) { button.disabled = false; toast(problem || t('That didn’t go through. Try again in a moment.')); return; }
     const res = await top10Api('/api/top10/ballot/submit', { method: 'POST', body: { kind } });
     if (!res.ok) { button.disabled = false; toast(problemText(t, res)); return; }
+    base = res.body?.ballot?.updated ?? base;
     e.status = 'submitted';
     e.fresh = true;
     toWrite(0);
@@ -368,6 +384,7 @@ export function mount(root: HTMLElement, ctx: Ctx, d: Data, e: Editor): void {
     await save();
     const res = await top10Api('/api/top10/ballot/withdraw', { method: 'POST', body: { kind } });
     if (!res.ok) { button.disabled = false; toast(problemText(t, res)); return; }
+    base = res.body?.ballot?.updated ?? base;
     e.status = 'draft';
     drawStatus();
     drawBar();

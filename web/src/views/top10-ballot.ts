@@ -1,7 +1,8 @@
 // /top10/vote: your Top 10 ballot (§3.1–3.4), mobile first. Your list on top (5 to 10 players, ties as "same spot as
 // above", ↑/↓ and drag to reorder), the optional extras folded away (honourable mentions, ones to watch, intro and
 // closing message), and the picker under it: every PT player, the most active this year first, with filters and
-// search; your own card greyed out. ⓘ opens a player's dossier in a drawer. Drafts save themselves.
+// search; your own card greyed out. ⓘ opens a player's dossier in a drawer. Drafts save themselves. Signed out, the
+// list starts here all the same and stays in this browser: signing in is the last step, when there's one to send.
 //
 // Once the ballot is in, the page turns to write-ups (§3.4): one player at a time, with prompt chips, cite a score
 // and a live word counter that mirrors the server's (ui/top10.ts wordMeter). Everything here is pure; the browser half
@@ -14,9 +15,9 @@ import { avatar, rowOf } from '../ui/players.ts';
 import { signInButton } from '../ui/bananas.ts';
 import { chipGroup } from '../ui/page.ts';
 import {
-  ballotProblems, flagList, flagsOf, lisbon, modWarning, phaseName, publicNote, rules, scoreCard, spotsOf, toSec, top10Tabs, troubleNote,
+  ballotProblems, closesLine, flagList, flagsOf, lisbon, modWarning, phaseName, picksOf, publicNote, rules, scoreCard, spotsOf, toSec, top10Tabs, troubleNote,
   wordMeter, wordsOf, fullWords, writeupRate, whenPaid, MAX_BODY, MAX_EXTRAS, MAX_NOTE, MAX_PICKS, MIN_PICKS,
-  KINDS, kindName, type BallotStatus, type Rates, type Card, type Kind, type LogLine, type OwnBallot, type Phase, type Row, type Season, type Trouble,
+  KINDS, kindName, type BallotInput, type BallotStatus, type Rates, type Card, type Kind, type LogLine, type OwnBallot, type Phase, type Row, type Season, type Trouble,
 } from '../ui/top10.ts';
 import { candidateCard, type Candidate } from '../ui/top10-players.ts';
 import type { History } from './player.ts';
@@ -37,8 +38,13 @@ export interface Data {
   reason: string | null;
   /** The mod actions on your ballot, write-ups and showcase entries (GET /ballot `log`). */
   log: LogLine[];
-  /** Your ballot as the server has it, or null (none yet, signed out, or not reachable). */
-  ballot: OwnBallot | null;
+  /** What the editor opens with (openingOf), or null: nothing yet. */
+  ballot: Opening['ballot'];
+  /** The rest of what openingOf found: nothing kept in this browser when left out. */
+  base?: Opening['base'];
+  unsent?: Opening['unsent'];
+  claimed?: Opening['claimed'];
+  other?: Opening['other'];
   candidates: Candidate[];
   /** What this ballot pays (the bot's settings, from admin.json): the write-up counter and the lines about bananas. */
   rates: Rates;
@@ -76,11 +82,69 @@ export interface Editor {
 export type Access = 'edit' | 'local' | 'read' | 'signed-out' | 'ineligible';
 
 export function accessOf(ctx: Ctx, d: Data): Access {
-  if (ctx.me === null) return 'signed-out';
+  // Signed out while voting is on: your list starts here and stays in this browser; submitting it takes the sign-in.
+  if (ctx.me === null) return d.phase === 'open' || d.phase === 'before' ? 'local' : 'signed-out';
   if (!d.eligible) return 'ineligible';
   if (d.ballot?.status === 'void') return 'read';
   if (d.trouble === 'off' || d.trouble === 'offline' || d.phase === 'before') return 'local';
   return d.phase === 'open' && !d.trouble ? 'edit' : 'read';
+}
+
+/**
+ * A draft kept in this browser: what a save would have sent. `base` is the version of the ballot on the server it was
+ * made from (that one's `updated`, or null when there was none), left out when the server couldn't be asked.
+ */
+export type KeptDraft = OwnBallot & { base?: OwnBallot['updated'] };
+
+/** What the editor opens with, from the server's ballot and the lists kept in this browser (openingOf). */
+export interface Opening {
+  /** The list and words to open with, or null: nothing yet. */
+  ballot: OwnBallot | null;
+  /** The version on the server the edits start from, as in KeptDraft. */
+  base?: OwnBallot['updated'];
+  /** The server hasn't got `ballot` as it is here: it goes as soon as it can. */
+  unsent: boolean;
+  /** `ballot` is the list started before signing in: this player's from here on. */
+  claimed: boolean;
+  /** Another list kept in this browser that was never sent, for the page to offer; `guest`: started before signing in. */
+  other: { list: OwnBallot; guest: boolean } | null;
+}
+
+const isBare = (b: OwnBallot | null): boolean => !b || !(b.picks.length || b.mentions.length || b.watch.length || b.intro || b.outro);
+
+/** Whether two ballots say the same, the way the server tidies text (line endings, spaces at the ends). */
+function sameBallot(a: OwnBallot, b: OwnBallot): boolean {
+  const text = (s?: string | null) => (s ?? '').replace(/\r\n?/g, '\n').trim();
+  const said = (x: OwnBallot) => JSON.stringify([
+    x.picks.map(p => [p.id, p.spot]), x.mentions, x.watch, text(x.intro), text(x.outro),
+    Object.entries(x.writeups).filter(([, w]) => text(w.body)).map(([id, w]) => [id, text(w.body), w.cites]).sort(),
+  ]);
+  return said(a) === said(b);
+}
+
+/** A draft over what the server has: its lists and words, under the server's status and mod notes. */
+const over = (server: OwnBallot | null, draft: OwnBallot): OwnBallot => ({
+  ...server, ...draft, status: server?.status ?? 'draft',
+  writeups: Object.fromEntries(Object.entries(draft.writeups).map(([id, w]) => [id, { ...server?.writeups?.[id], ...w }])),
+});
+
+/**
+ * What the editor opens with. `server` is the ballot there: null for none, undefined when it couldn't be asked. `kept`
+ * is what this browser kept for this player (a save that failed, or a list from before voting opened) and `guest` a
+ * list started before signing in. Nothing on the server is replaced without a word: what was kept goes over it only when
+ * it was made from that very version, and otherwise comes back as `other`, for the page to offer.
+ */
+export function openingOf(server: OwnBallot | null | undefined, kept: KeptDraft | null, guest: KeptDraft | null): Opening {
+  const plain = { unsent: false, claimed: false, other: null };
+  if (server === undefined) return { ...plain, ballot: kept, base: kept?.base, unsent: kept !== null };
+  const base = server?.updated ?? null;
+  if (server?.status === 'void') return { ...plain, ballot: server, base };
+  const offer = (list: KeptDraft | null, isGuest: boolean): Opening['other'] => (list && !isBare(list) && !(server && sameBallot(server, list)) ? { list, guest: isGuest } : null);
+  const guests = offer(guest, true), mine = offer(kept, false);
+  const ahead = isBare(server) ? mine !== null : kept !== null && kept.base === base && !sameBallot(server!, kept);
+  if (ahead) return { ballot: over(server, kept!), base, unsent: true, claimed: false, other: guests };
+  if (isBare(server) && guests) return { ballot: over(server, guests.list), base, unsent: true, claimed: true, other: null };
+  return { ...plain, ballot: server, base, other: guests ?? mine };
 }
 
 export function editorOf(b: OwnBallot | null, query: Record<string, string | undefined>, kind: Kind = 'year'): Editor {
@@ -107,6 +171,20 @@ export const writeOrder = (e: Editor): { id: number; kind: Target }[] => [
   ...e.mentions.map(id => ({ id, kind: 'mentions' as const })),
   ...e.watch.map(id => ({ id, kind: 'watch' as const })),
 ];
+
+/**
+ * What a save sends. A write-up about someone taken off the ballot stays in the editor, for when they're put back, but
+ * isn't sent: the server refuses a whole save with one in it. A cleared one is sent empty: the server keeps the text of
+ * any it isn't told about.
+ */
+export const inputOf = (e: Editor, kind: Kind = 'year'): BallotInput & { kind: Kind } => {
+  const listed = new Set(writeOrder(e).map(o => String(o.id)));
+  return {
+    // `kind` goes with every write (§13.11); all time has no ones to watch.
+    kind, picks: picksOf(e.rows), mentions: e.mentions, watch: kind === 'alltime' ? [] : e.watch, intro: e.intro, outro: e.outro,
+    writeups: Object.fromEntries(Object.entries(e.writeups).filter(([id]) => listed.has(id))),
+  };
+};
 
 /** Where a player is on the ballot: "#3", "=6", "HM" (an honourable mention), "W" (one to watch), or ''. */
 export function placeOf(e: Editor, id: number): string {
@@ -337,12 +415,16 @@ export function actionBar(ctx: Ctx, d: Data, e: Editor, access: Access): Safe {
   const problems = ballotProblems(ctx, e.rows, e.mentions, e.watch, ctx.me);
   const isIn = e.status === 'submitted';
   const writeLabel = isIn ? t('Write about them') : t('Write-ups');
+  const words = ctx.me === null ? t('Rank 5 to 10 players, then sign in to send it. Your list stays in this browser until then.')
+    : problems[0] ?? (isIn ? t('Your edits count as soon as they save.') : t('Ready to submit.'));
+  const signIn = d.signInHere ? html`<button class="btn btn-small btn-primary" type="button" data-signin>${t('Sign in to vote')}</button>` : signInButton(ctx, false);
   return html`<div class="t10-bar-in">
-    <span class="small ${problems.length ? 'muted' : ''}" data-problems>${problems[0] ?? (isIn ? t('Your edits count as soon as they save.') : t('Ready to submit.'))}</span>
+    <span class="small ${problems.length ? 'muted' : ''}" data-problems>${words}</span>
     <span class="btn-row">
       ${e.mode === 'list' && e.rows.length ? html`<button class="btn btn-small" type="button" data-write>${writeLabel}</button>` : ''}
       ${e.mode === 'write' ? html`<button class="btn btn-small" type="button" data-back>${t('Your list')}</button>` : ''}
-      ${isIn ? html`<button class="btn btn-small" type="button" data-withdraw ${access !== 'edit' ? raw('disabled') : ''}>${t('Withdraw')}</button>`
+      ${ctx.me === null ? signIn
+        : isIn ? html`<button class="btn btn-small" type="button" data-withdraw ${access !== 'edit' ? raw('disabled') : ''}>${t('Withdraw')}</button>`
         : html`<button class="btn btn-small btn-primary" type="button" data-submit ${problems.length || access !== 'edit' ? raw('disabled') : ''}>${t('Submit')}</button>`}
     </span>
   </div>`;
@@ -375,27 +457,31 @@ function modLog(ctx: Ctx, d: Data): Safe | '' {
 }
 
 export function render(ctx: Ctx, d: Data, e: Editor): Safe {
-  const { t } = ctx;
+  const { t, tn } = ctx;
   const access = accessOf(ctx, d);
   const year = d.season.year;
   const head = html`${top10Tabs(ctx, 'vote', year)}
     <header class="page-head t10-head"><h1>${d.kind === 'alltime' ? t('Your top 10 of all time') : t('Your top 10 of {year}', { year })}</h1>
+      ${d.phase === 'open' && access !== 'ineligible' ? closesLine(ctx, d.season) : ''}
       <p class="t10-status" data-status>${access === 'signed-out' || access === 'ineligible' ? phaseName(ctx, d.phase) : statusLine(ctx, e, access, '')}</p></header>
     ${kindSwitch(ctx, d.kind, year)}`;
   const rulesBox = html`<details class="t10-rules-box"><summary>${t('The rules')}</summary>${rules(ctx, d.season, d.kind)}</details>`;
   if (access === 'signed-out') {
     return html`${head}${troubleNote(ctx, d.trouble === 'signin' ? null : d.trouble)}
-      <div class="empty"><p>${t('Only PT players can vote: sign in with osu! to make your list.')}</p>${signInButton(ctx, d.signInHere)}</div>${rulesBox}`;
+      <div class="empty"><p>${t('Sign in with osu! to see your ballot.')}</p>${signInButton(ctx, d.signInHere)}</div>${rulesBox}`;
   }
   if (access === 'ineligible') return html`${head}<div class="empty"><p>${d.code === 'data_unavailable' ? t('The site’s player data couldn’t be read just now. Try again in a minute.') : t('Only PT players on the site can vote, and your osu! account isn’t in its list of Portuguese players.')}</p></div>${rulesBox}`;
 
   const phaseNote = d.trouble ? troubleNote(ctx, d.trouble)
     : d.phase === 'before' ? html`<p class="notice">${t('Voting opens {when}. You can start your list now: it stays in this browser until then.', { when: lisbon(ctx, toSec(d.season.opens)) })}</p>`
-      : d.phase === 'closed' || d.phase === 'revealed' ? html`<p class="notice">${t('Voting closed {when}. This is your ballot as it was counted.', { when: lisbon(ctx, toSec(d.season.closes)) })}</p>` : '';
+      : d.phase === 'closed' || d.phase === 'revealed' ? html`<p class="notice">${t('Voting closed {when}. This is your ballot as it was counted.', { when: lisbon(ctx, toSec(d.season.closes)) })}</p>`
+        : ctx.me === null ? html`<p class="notice">${t('Only PT players can vote. If you’ve already started or sent your ballot, sign in to see it.')}</p>` : '';
+  const otherNote = d.other && (access === 'edit' || access === 'local') ? html`<p class="notice" data-other>${tn(d.other.list.picks.length, 'This browser has another list of yours, with {n} player, that was never sent.', 'This browser has another list of yours, with {n} players, that was never sent.')}
+    <button class="link-button" type="button" data-other-use>${t('Use it instead')}</button> <span class="faint" aria-hidden="true">·</span> <button class="link-button" type="button" data-other-drop>${t('Delete it')}</button></p>` : '';
   const voidNote = e.status === 'void' ? html`<p class="notice t10-struck">${t('A mod voided this ballot: {reason}', { reason: e.voidReason || t('no reason given') })}</p>` : '';
   const body = e.mode === 'write' ? writerSection(ctx, d, e, access)
     : html`${listSection(ctx, d, e, access)}${extrasSection(ctx, d, e, access, false)}${access === 'read' ? '' : pickerSection(ctx, d, e, access)}`;
-  return html`${head}${phaseNote}${voidNote}${modLog(ctx, d)}
+  return html`${head}${phaseNote}${otherNote}${voidNote}${modLog(ctx, d)}
     <div data-main>${body}</div>
     ${publicNote(ctx, d.season)}
     ${modWarning(ctx)}

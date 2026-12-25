@@ -20,7 +20,7 @@ import type { History } from './player.ts';
 import { careerLine, ppAt, yearStart, type Candidate, rankLine } from '../ui/top10-players.ts';
 import { playRef, scoreCard, scoreHref, top10Tabs, type Kind, type Showcase, type ShowPlay } from '../ui/top10.ts';
 import type { CiteChoice } from './top10-ballot.ts';
-import { caseLink } from './top10-plays.ts';
+import { caseNote } from './top10-plays.ts';
 
 export interface Data {
   id: number;
@@ -197,7 +197,7 @@ export function render(ctx: Ctx, d: Data): Safe {
           ${d.ballotsOut ? html`<a class="btn btn-small" href="/top10/ballots?player=${d.id}${d.career ? '&kind=alltime' : ''}">${t('What voters wrote about {name}', { name })}</a>` : ''}</div></div>
     </header>
     ${views}
-    ${ctx.me === d.id && d.showcase === 'open' ? html`<div class="t10-cta">${caseLink(ctx, d.career ? 'alltime' : 'year')}</div>` : ''}
+    ${ctx.me === d.id && d.showcase === 'open' ? html`<div class="t10-cta">${caseNote(ctx, d.career ? 'alltime' : 'year')}</div>` : ''}
     ${dossierBody(ctx, d)}`;
 }
 

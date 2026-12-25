@@ -270,6 +270,18 @@ export function lisbon(ctx: Ctx, sec: number, { time = true, weekday = true } = 
   } as Intl.DateTimeFormatOptions).format(new Date(sec * 1000));
 }
 
+/** "6 days left", "1 day left", then "Last day": voting closes as a day ends, so on that day there are none left. */
+export const daysLeft = (ctx: Ctx, until: number): string => {
+  const n = Math.floor((until - ctx.now()) / 86400);
+  return n > 0 ? ctx.tn(n, '{n} day left', '{n} days left') : ctx.t('Last day');
+};
+
+/** While voting is open, under a page's title: when it closes, then how long that leaves. */
+export const closesLine = (ctx: Ctx, season: Season): Safe => {
+  const closes = toSec(season.closes);
+  return html`<p class="t10-closes"><b>${ctx.t('Voting closes {when}', { when: lisbon(ctx, closes) })}</b> <span>${daysLeft(ctx, closes)} · ${ctx.t('Lisbon time')}</span></p>`;
+};
+
 /** Days, hours, minutes and seconds until `target` (unix seconds); all 0 once it's passed. */
 export function countdownParts(target: number, now: number): { d: number; h: number; m: number; s: number; left: number } {
   const left = Math.max(0, Math.floor(target - now));
@@ -504,6 +516,7 @@ export function rules(ctx: Ctx, season: Season, kind: Kind = 'year'): Safe {
   const { t } = ctx;
   return html`<ol class="t10-rules">
     ${kind === 'alltime' ? html`<li>${t('All time means any PT player’s whole career, active or not: legends count.')}</li>` : ''}
+    <li>${t('Only PT players can vote.')}</li>
     <li>${t('You can’t vote for yourself.')}</li>
     <li>${t('Lists must be serious: 5 to 10 players. Banter is welcome; being mean isn’t.')}</li>
     <li>${t('One ballot per person. Alts are voided.')}</li>

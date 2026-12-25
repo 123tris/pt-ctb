@@ -26,6 +26,7 @@ import { forgetOsuToken, scoreFromApi } from './osu.js';
 import { MAX_REPLAY_BYTES, attachment, modNames, parseOsr, replayFileName } from './osr.js';
 import { lzmaDecode } from './lzma.js';
 import { checkEdition, editionYear, namesFromAliases, pastResults, pastSql } from './past.js';
+import { editorOf, inputOf, openingOf } from '../web/src/views/top10-ballot.ts';
 import fs from 'node:fs';
 
 const SECRET = 'top10-secret';
@@ -433,6 +434,31 @@ test('ballot rules: 5–10 distinct PT players, never yourself, spots in order; 
   });
   assert.deepEqual([ok.body.ballot.writeups[4].words, ok.body.ballot.writeups[4].flags, ok.body.ballot.writeups[4].mod], [5, [], 'ok']);
   assert.equal((await save(env, 5, { picks: picks(4, 6) })).status, 200, 'a draft can be short');
+});
+
+test('what the page saves is what the ballot has: a player taken off, a cleared write-up, a save that failed', async () => {
+  const env = envWith();
+  const e = editorOf(null, {});
+  e.rows = [4, 5, 6, 7, 8].map(id => ({ id, tie: false }));
+  e.writeups = { 4: { body: 'A first write-up about four.', cites: [] }, 5: { body: 'And one about five.', cites: [] }, 6: { body: 'Six stays.', cites: [] } };
+  const first = await save(env, 3, inputOf(e));
+  assert.equal(first.status, 200, first.body.error);
+  assert.deepEqual(Object.keys(first.body.ballot.writeups), ['4', '5', '6']);
+  // Four comes off with their write-up still in the editor, and five's is cleared: neither stays on the ballot.
+  e.rows.shift();
+  e.writeups[5].body = '';
+  const second = await save(env, 3, inputOf(e), OPEN + 30);
+  assert.equal(second.status, 200, second.body.error);
+  assert.deepEqual(Object.keys(second.body.ballot.writeups), ['6']);
+
+  // A save that never got there, made from that version: it opens over what the server has, until that changes.
+  const kept = { ...inputOf(e), picks: picks(5, 6, 7), status: 'draft', base: second.body.ballot.updated };
+  const open = async () => openingOf((await mine(env, 3)).body.ballot, kept, null);
+  let found = await open();
+  assert.deepEqual([found.unsent, found.ballot.picks, found.base], [true, picks(5, 6, 7), second.body.ballot.updated]);
+  await save(env, 3, { picks: picks(9, 10) }, OPEN + 60);
+  found = await open();
+  assert.deepEqual([found.unsent, found.ballot.picks, found.other.list.picks], [false, picks(9, 10), picks(5, 6, 7)]);
 });
 
 test('submit counts a ballot; edits stay live and must keep it complete; withdraw takes it back', async () => {

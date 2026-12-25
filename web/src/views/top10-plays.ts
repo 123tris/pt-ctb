@@ -4,7 +4,7 @@
 // ?player=<id> shows one player's. No bananas for submissions. The showcase has its own window, which opens before
 // voting does (season.showcase). A PT player's own scores come first: the form starts on their plays, best first, and
 // "Your best scores" shows their plays in it, with how many of the OWN_LIMIT they may add they have (?player=<their id>
-// is the way in from the hub and their dossier: caseLink).
+// is the way in from the hub and their dossier: caseNote).
 
 import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
@@ -39,10 +39,13 @@ export const OWN_LIMIT = 5;
 export const LEGENDARY_LIMIT = 10;
 export const limitOf = (scope: Scope): number => (scope === 'alltime' ? LEGENDARY_LIMIT : LIMIT);
 
-/** The way to showcase your own best scores: the showcase, on your plays (the hub and your dossier show it). */
-export function caseLink(ctx: Ctx, scope: Scope = 'year'): Safe {
-  return html`<a class="btn btn-primary" href="/top10/plays?${scope === 'alltime' ? 'scope=alltime&' : ''}player=${ctx.me}">${ctx.t('Make your case: showcase up to {n} of your best scores →', { n: OWN_LIMIT })}</a>`;
-}
+/** The way to showcase your own best scores: the showcase, on your plays. */
+export const caseLink = (ctx: Ctx, scope: Scope = 'year'): Safe =>
+  html`<a class="btn" href="/top10/plays?${scope === 'alltime' ? 'scope=alltime&' : ''}player=${ctx.me}">${ctx.t('Showcase your plays')}</a>`;
+
+/** The same with why, on the hub and your dossier. */
+export const caseNote = (ctx: Ctx, scope: Scope = 'year'): Safe =>
+  html`<p class="m-0">${ctx.t('Show voters your best plays: up to {n} of your own can go in the showcase.', { n: OWN_LIMIT })}</p>${caseLink(ctx, scope)}`;
 
 /** Your own scores you've showcased: the ones that count to OWN_LIMIT. */
 const ownOf = (ctx: Ctx, plays: readonly ShowPlay[]) => plays.filter(p => p.submitter === ctx.me && p.player === ctx.me);

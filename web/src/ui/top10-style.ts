@@ -15,6 +15,9 @@ const CSS = String.raw`
 .t10-pill-warn { color: var(--red); }
 .t10-pill-legend { color: var(--gold); }
 .t10-h3 { font-size: var(--fs-md); margin: var(--sp-6) 0 var(--sp-2); }
+/* When voting closes, under the hub's and the ballot's titles (ui/top10.ts closesLine): the date leads. */
+.t10-closes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); margin: 0 0 var(--sp-4); color: var(--text-dim); font-size: var(--fs-sm); }
+.t10-closes b { color: var(--text); font-size: var(--fs-lg); font-weight: 700; }
 /* Notes are text, between hairlines when they must stand out, with no panel or tint (site.css .notice). */
 .t10-public { margin: var(--sp-6) 0 var(--sp-2); color: var(--text-dim); font-size: var(--fs-sm); }
 .t10-modwarn { margin: 0 0 var(--sp-4); padding: var(--sp-3) 0; border-block: 1px solid var(--border); color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
@@ -41,6 +44,7 @@ const CSS = String.raw`
 .section > .t10-past { justify-content: flex-start; }
 /* The two ballots (§13.11): side by side from tablet width, each with its own state and way in. */
 .t10-ballot-cards { display: grid; gap: var(--sp-3); margin: var(--sp-4) 0; }
+.t10-ballot-cards + .t10-cta { margin-top: var(--sp-4); }
 @media (min-width: 761px) { .t10-ballot-cards { grid-template-columns: 1fr 1fr; } }
 .t10-ballot-card { display: grid; gap: var(--sp-2); align-content: start; justify-items: start; padding: var(--sp-4); border-radius: var(--r); border: 1px solid var(--border); background: var(--surface); }
 .t10-ballot-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }

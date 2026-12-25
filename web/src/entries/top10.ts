@@ -72,7 +72,8 @@ const hub = top10Page<hubView.Data>({
     // /top10/<year>, or /top10 once this season's results are out.
     const year = asked ?? (s.phase === 'revealed' ? s.season.year : undefined);
     const shown = year !== undefined ? await resultsOf(ctx, s, year, kindOf(params.id)) : undefined;
-    return { ...s, rates, signInHere: signInHere(), shown };
+    const kept = (kind: Kind) => [ctx.me, null].some(who => localDraft(s.season.year, who, kind)?.picks.length);
+    return { ...s, rates, signInHere: signInHere(), shown, drafts: { year: kept('year'), alltime: kept('alltime') } };
   },
   title: (ctx, d) => (d.shown ? resultsView.title(ctx, d.shown) : ctx.t('Top 10 of {year}', { year: d.season.year })),
   render: (ctx, d) => hubView.render(ctx, d),
@@ -86,8 +87,10 @@ const ballot = top10Page<{ d: ballotView.Data; e: ballotView.Editor }>({
       core(), history(), season(ctx), top10Rates(),
       ctx.me === null ? null : top10Api(`/api/top10/ballot?kind=${kind}`),
     ]);
-    const server = own?.ok ? (own.body?.ballot ?? null) as OwnBallot | null : null;
-    const draft = server ? null : localDraft(s.season.year, ctx.me, kind);
+    const server = own?.ok ? (own.body?.ballot ?? null) as OwnBallot | null : undefined;
+    // What's kept in this browser counts while voting can take it; after that the page shows the ballot as it was sent.
+    const kept = (who: number | null) => (s.phase === 'before' || s.phase === 'open' ? localDraft(s.season.year, who, kind) : null);
+    const opening = ballotView.openingOf(server, kept(ctx.me), kept(null));
     const trouble = own && !own.ok ? troubleOf(own.status) : s.trouble;
     // GET /ballot says whether you may vote, and why not ({ eligible, code, reason }); GET /api/top10's me says it too.
     const said = own?.ok ? own.body : s.hub?.me;
@@ -95,9 +98,9 @@ const ballot = top10Page<{ d: ballotView.Data; e: ballotView.Editor }>({
     const d: ballotView.Data = {
       kind, core: c, history: h, season: s.season, phase: s.phase, trouble, eligible: said && typeof said.eligible === 'boolean' ? said.eligible : true,
       code: said?.code ?? null, reason: said?.reason ?? null, log: own?.ok && Array.isArray(own.body?.log) ? own.body.log : [],
-      ballot: server ?? draft, candidates: byPp(candidates), rates: rates[kind], signInHere: signInHere(),
+      ...opening, candidates: byPp(candidates), rates: rates[kind], signInHere: signInHere(),
     };
-    return { d, e: ballotView.editorOf(server ?? draft, query, kind) };
+    return { d, e: ballotView.editorOf(opening.ballot, query, kind) };
   },
   title: (ctx, { d }) => (d.kind === 'alltime' ? ctx.t('Your top 10 of all time') : ctx.t('Your top 10 of {year}', { year: d.season.year })),
   render: (ctx, { d, e }) => ballotView.render(ctx, d, e),
