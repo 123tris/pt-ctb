@@ -2266,10 +2266,13 @@ html[data-motion='reduce'] .flash { animation-name: flash-fade; animation-durati
 @media (prefers-reduced-motion: reduce) { .bacalhau .climb::before { animation: none; } }
 html[data-motion='reduce'] .bacalhau .climb::before { animation: none; }
 
-/* The logo's seasonal hat: Santa in December, a bacalhau on Portugal Day. */
-[data-season] .brand::after { font-size: var(--fs-lg); margin-left: -2px; }
-[data-season='xmas'] .brand::after { content: '🎅'; }
-[data-season='ptday'] .brand::after { content: '🐟'; }
+/* The logo's seasonal touches. In December it wears a hat: logo-xmas.svg, the same tile with the face a little lower,
+   lies over the plain one, level with it at the foot and 11px taller, for the hat (index.html sets the season before the
+   first paint). On Portugal Day a bacalhau follows the name. */
+[data-season='xmas'] .brand::before {
+  content: ''; position: absolute; width: 35px; height: 43px; margin-bottom: 11px; background: url(../img/logo-xmas.svg);
+}
+[data-season='ptday'] .brand::after { content: '🐟'; font-size: var(--fs-lg); margin-left: -2px; }
 
 /* Players inactive on osu! keep their official pp: an "est." after an estimated value, the "inactive" tag beside names. */
 .est { margin-left: var(--sp-1); font-size: var(--fs-xs); font-weight: 600; color: var(--text-dim); }

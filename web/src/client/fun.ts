@@ -85,7 +85,7 @@ function triggers({ t, th }: Text): { words: [string, () => void][]; rps: Set<st
 
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
 
-/** December gets a Santa hat on the logo; 10 June (Portugal Day) gets a bacalhau. */
+/** December gets a hat on the logo (assets/img/logo-xmas.svg); 10 June (Portugal Day) gets a bacalhau. */
 export function season(date = new Date()): string | null {
   if (date.getMonth() === 11) return 'xmas';
   if (date.getMonth() === 5 && date.getDate() === 10) return 'ptday';

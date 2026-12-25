@@ -297,7 +297,8 @@ Tooltip (every icon has a name; avoid icons in buttons).*
 
 ### Other icons
 
-- **The logo** (`logo.svg`, 32px beside the wordmark) is never recoloured.
+- **The logo** (`logo.svg`, 32px beside the wordmark) is never recoloured. In December it wears a hat
+  (`logo-xmas.svg`): the hat sits on the logo's face, drawn on its grid, never as an emoji after the name.
 - **Functional icons** are inline SVG, 16px, `currentColor`, 1.5–2px stroke (the search icon is the model). Only use
   them for universal meanings: search, compare (⇄), close, disclosure.
 - **Characters** (★, ✕, ✓) are text beside a number or word.

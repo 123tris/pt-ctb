@@ -96,7 +96,7 @@ function onKey(e) {
   if (hit) { typed = ''; track('egg', RPS.includes(hit[0]) || Object.values(RPS_WORD).includes(hit[0]) ? 'rock paper scissors' : hit[0]); hit[1](); }
 }
 
-/** December gets a Santa hat on the logo; 10 June (Portugal Day) gets a bacalhau. */
+/** December gets a hat on the logo (assets/img/logo-xmas.svg); 10 June (Portugal Day) gets a bacalhau. */
 export function season(date = new Date()) {
   if (date.getMonth() === 11) return 'xmas';
   if (date.getMonth() === 5 && date.getDate() === 10) return 'ptday';

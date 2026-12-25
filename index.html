@@ -17,6 +17,8 @@
 // Motion picked on /settings (client/ui.ts setMotion): Reduce goes on before the first paint, and the styles'
 // reduced-motion rules follow it. The CSP lets it run by its hash (tools/build-site.mjs).
 try { if (localStorage.getItem('ptctb:motion') === '"reduce"') document.documentElement.dataset.motion = 'reduce'; } catch {}
+// In December the logo wears a hat (site.css), from the first paint too; client/fun.ts season() has the other days.
+if (new Date().getMonth() === 11) document.documentElement.dataset.season = 'xmas';
 </script>
 <link rel="stylesheet" href="assets/css/site.css">
 <link rel="stylesheet" href="assets/css/ambience.css">
