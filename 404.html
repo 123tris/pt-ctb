@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <title>PT Catch</title>
 <script>
-  // An address that is no page of the site (the pages are answered by functions/[[path]].js). Go to the front page.
+  // Where github.io, which has no functions, sends every address but the front page's: go to the front page. On the
+  // site itself functions/[[path]].js answers a browser that opens a page, one that isn't there too.
   const base = location.hostname.endsWith('github.io') ? `/${location.pathname.split('/')[1]}/` : '/';
   location.replace(base);
 </script>

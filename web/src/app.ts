@@ -19,6 +19,7 @@ import {
   startTracking, trackView, trackError, startFun, startPreviews, initSearch, initYou, readSignIn, initConsent, moved,
   NotFound, loading, notFoundQuips, pick,
 } from './client/shell.ts';
+import { osuMap } from './ui/maps.ts';
 
 // Before anything can fail: index.html's next script loads the old app unless this says the new one is running.
 (globalThis as { ptctbApp?: boolean }).ptctbApp = true;
@@ -116,6 +117,7 @@ async function route({ newPage = false, newView = false } = {}): Promise<void> {
     if (isNotFound(e)) {
       if (section === 'player' || section === 'recap') showError(t('Never heard of them!'), t('There’s no Portuguese player with this id. They may not be tracked yet, or the link has a typo.'), { newPage, players: true });
       else if (section === 'duel') showError(t('No such duel'), t('There’s no duel with this number. It may not be in the data yet, or the link has a typo.'), { newPage });
+      else if (section === 'map') showError(t('There’s no map #{id} here', { id: found.params.id }), t('Nobody here has played it, and it isn’t one of the maps this site tracks. It may still be on osu!.'), { newPage, to: ['/maps', t('Search maps')], osu: Number(found.params.id) ? osuMap(Number(found.params.id)) : '' });
       else showError(t('Not found'), t('There’s no data for this. The map may not be tracked yet.'), { newPage });
     } else {
       trackError(e, pageKey(found, path, query));
@@ -140,17 +142,19 @@ function focusHeading(): void {
 /**
  * An error page: what went wrong, why, and what to do (DESIGN.md §8). `detail` is the technical cause, in small print for
  * bug reports; `glyph` puts a Dan glyph above it (Shin, the stage nobody has reached, for a page that isn't there).
+ * `to` is the way on (an address and its label) where that isn't the search, and `osu` the same thing on osu!.
  */
-function showError(title: string, text: string, { newPage = false, players = false, glyph = '', detail = '' } = {}): void {
+function showError(title: string, text: string, { newPage = false, players = false, glyph = '', detail = '', to = null as [string, string] | null, osu = '' } = {}): void {
   const { t } = ctx;
   setTitle(title);
   root.innerHTML = String(html`<div class="empty">${glyph ? html`<div class="lost-glyph" aria-hidden="true">${glyph}</div>` : ''}<h1>${title}</h1><p>${text}</p>${detail ? html`<p class="small faint">${detail}</p>` : ''}
     <div class="btn-row justify-center">
-      <button class="btn btn-primary" type="button" data-open-search>${t('Search players')}</button>
+      ${to ? html`<a class="btn btn-primary" href="${to[0]}">${to[1]}</a>` : html`<button class="btn btn-primary" type="button" data-open-search>${t('Search players')}</button>`}
       ${players ? html`<a class="btn" href="/players">${t('Browse all players')}</a>` : ''}
+      ${osu ? html`<a class="btn" href="${osu}" target="_blank" rel="noopener">${t('View on osu!')}</a>` : ''}
       <a class="btn" href="/">${t('Go to the home page')}</a>
     </div></div>`);
-  root.querySelector('[data-open-search]')!.addEventListener('click', openSearch);
+  root.querySelector('[data-open-search]')?.addEventListener('click', openSearch);
   if (newPage) focusHeading();
 }
 

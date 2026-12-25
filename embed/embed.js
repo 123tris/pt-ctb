@@ -269,6 +269,12 @@ export async function pageFor(page, url, { ua = '', base, fetchJson } = {}) {
   return withHead(page, full, url);
 }
 
+/** Whether a request opens a page in a browser, from its Accept header: scripts, pictures and feeds don't ask for HTML. */
+export const asksForPage = accept => /\btext\/html\b/.test(accept ?? '');
+
+/** index.html for an address that is no page and no file, sent with status 404: the app says so in it (web/src/app.ts). */
+export const lostPage = page => withHead(page, { title: `Page not found · ${SITE}`, description: 'There’s no page at this address.' });
+
 /** Link-preview crawlers: Discord's, and the other chat apps and social sites that unfurl links the same way. */
 export const isPreviewBot = ua => /discordbot|twitterbot|facebookexternalhit|slackbot|telegrambot|whatsapp|linkedinbot|skypeuripreview|embedly|redditbot|mastodon|bluesky|cardyb|applebot|googlebot|bingbot/i.test(ua ?? '');
 

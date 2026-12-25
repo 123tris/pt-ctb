@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { describe, withData, withHead, pageFor, dataFor, isPreviewBot } from './embed.js';
 import { PAGES, matchPage } from '../assets/js/core/routes.js';
+import { onRequestGet } from '../functions/[[path]].js';
 
 const INDEX = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const PLAYERS = [
@@ -147,6 +148,26 @@ test('only crawlers wait for data', async () => {
   assert.deepEqual(await dataFor({ kind: 'player', id: 1 }, 'https://data.test/', () => Promise.reject(new Error('down'))), {});
   assert.ok(isPreviewBot('Mozilla/5.0 (compatible; Discordbot/2.0)'));
   assert.ok(!isPreviewBot('Mozilla/5.0 (Windows NT 10.0) Chrome/140'));
+});
+
+test('an address that is no page: its file, else index.html with status 404 to a browser opening it', async () => {
+  const env = { ASSETS: { fetch: async () => new Response(INDEX, { headers: { 'X-Frame-Options': 'DENY', ETag: '"1"', 'Content-Length': '9' } }) } };
+  const ask = (path, accept, file = new Response('404.html', { status: 404 })) =>
+    onRequestGet({ request: new Request(`https://ptcatch.com${path}`, { headers: { Accept: accept } }), env, next: async () => file });
+  const browser = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+
+  for (const path of ['/nope', '/team', '/player/1/2/3', '/old.php']) {
+    const res = await ask(path, browser), text = await res.text();
+    assert.equal(res.status, 404, path);
+    assert.match(text, /<title>Page not found · PT Catch<\/title>/);
+    assert.match(text, /<base href="\/">/);
+    assert.doesNotMatch(text, /og:url/);
+    assert.deepEqual(['X-Frame-Options', 'Content-Type', 'ETag', 'Content-Length', 'Vary'].map(h => res.headers.get(h)), ['DENY', 'text/html; charset=utf-8', null, null, 'Accept']);
+  }
+  // Pictures and scripts that aren't there, and files that are, are the static files' to answer.
+  assert.equal(await (await ask('/nope.png', 'image/avif,image/webp,*/*')).text(), '404.html');
+  const file = await ask('/robots.txt', browser, new Response('User-agent: *'));
+  assert.deepEqual([file.status, await file.text()], [200, 'User-agent: *']);
 });
 
 test('routes match the router', () => {

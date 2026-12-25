@@ -41,7 +41,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { plainName } from '../assets/js/core/data-name.js';
-import { describe, pageFor } from '../embed/embed.js';
+import { asksForPage, describe, lostPage, pageFor } from '../embed/embed.js';
 import { CONFIG } from '../assets/js/config.js';
 import { inlineData, manifestsFor } from '../web/edge/inline.ts';
 import { mapLink, chooseLinks } from '../maplinks/maplinks.js';
@@ -258,9 +258,11 @@ http.createServer(async (req, res) => {
   let file = dataPath ? path.join(dataDir, decodeURIComponent(url.pathname.slice('/data/'.length))) : path.join(root, decodeURIComponent(url.pathname));
   if (!file.startsWith(dataPath ? dataDir : root)) { res.writeHead(403).end(); return; }
   const local = isLocal(req);
-  // A page address (/player/123) gets index.html with its link preview, as functions/[[path]].js sends it.
+  // A page address (/player/123) gets index.html with its link preview, as functions/[[path]].js sends it; a browser
+  // opening an address that is nothing gets index.html too, with status 404.
   const isPage = url.pathname === '/' || (!path.extname(url.pathname) && describe(url.pathname) !== null);
-  const page = isPage ? '/index.html' : decodeURIComponent(url.pathname);
+  const lost = !isPage && !dataPath && !fs.existsSync(file) && asksForPage(req.headers.accept);
+  const page = isPage || lost ? '/index.html' : decodeURIComponent(url.pathname);
   if (local && page === '/index.html') readBefore(); // on every page load, so new edits and commits count
   const old = local && wantsOld(req) && before && before.files.has(page) ? oldText(page) : null;
   if (old !== null || page === '/index.html') {
@@ -268,7 +270,7 @@ http.createServer(async (req, res) => {
     if (page === '/index.html') {
       const base = localData ? `${url.origin}/data/` : CONFIG.data;
       const fetchJson = u => fetch(u).then(r => (r.ok ? r.json() : Promise.reject(new Error(`${r.status} ${u}`))));
-      text = await pageFor(text, url.href, { ua: req.headers['user-agent'], base, fetchJson });
+      text = lost ? lostPage(text) : await pageFor(text, url.href, { ua: req.headers['user-agent'], base, fetchJson });
       const need = manifestsFor(url.pathname, url.search);
       const manifest = name => (localData
         ? Promise.resolve().then(() => JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8')))
@@ -277,7 +279,7 @@ http.createServer(async (req, res) => {
       text = inlineData(text, url.pathname, { packs, meta }, base, url.search);
       if (local) text = text.replace('</head>', '<script src="tools/local-review.js"></script>\n</head>');
     }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(page)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(lost ? 404 : 200, { 'Content-Type': TYPES[path.extname(page)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(text);
     return;
   }

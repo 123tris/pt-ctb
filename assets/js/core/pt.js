@@ -52,6 +52,9 @@ export const PT = {
   'Search players': 'Pesquisar jogadores',
   'Browse all players': 'Ver todos os jogadores',
   'Go to the home page': 'Ir para a página inicial',
+  'There’s no map #{id} here': 'Não há nenhum mapa #{id} aqui',
+  'Nobody here has played it, and it isn’t one of the maps this site tracks. It may still be on osu!.': 'Ninguém daqui o jogou, e não é um dos mapas que este site segue. Ainda assim, pode estar no osu!.',
+  'View on osu!': 'Ver no osu!',
 
   // ---- core/ui.js and core/fmt.js ---------------------------------------------------------------------------
   'Converts': 'Converts',

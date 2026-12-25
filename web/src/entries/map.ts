@@ -55,6 +55,8 @@ export default page<Data>({
     ]);
     const entry = bucket[id] ?? null;
     const meta = entry?.m ?? await otherMeta(id, site, bounties);
+    // Nobody here has played it and nothing here lists it: say so, and don't ask anyone to be the first on a map that may not exist.
+    if (!entry && !meta) throw new NotFound(`map ${id}`);
     // The set's difficulties, when the data has them (sets/ came after the map files) and they include this one.
     const set = meta?.[M.SET] ? await mapSet(meta[M.SET]).catch(() => null) : null;
     // Came from one of the bot's map links (/b/<id> adds ?via=bot) before saying where those should open: the page
