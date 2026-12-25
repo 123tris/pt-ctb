@@ -8,7 +8,7 @@ import { botClock, upcoming } from '../client/clock.ts';
 import { store } from '../client/boot.ts';
 import { paginate, setPressed } from '../client/dom.ts';
 import type { PageArgs } from '../client/page.ts';
-import { announce, writeQuery, prefs } from '../client/ui.ts';
+import { announce, writeQuery } from '../client/ui.ts';
 import { chartHover } from '../client/chart-hover.ts';
 import { sendRequest, myRequests, closeOnEscape, wireShield } from '../client/bananas.ts';
 import { loadRegions } from '../client/regions.ts';
@@ -18,8 +18,8 @@ import { RULES, bananas } from '../ui/bananas.ts';
 import type { Play } from '../ui/scores.ts';
 import {
   countsOf, pickTab, listOf, listTabs, listBody, needsAll, shownPlays, playLabel, playsCount, playRows, noMatch, pageOf,
-  historyPoints, historyRanges, historyLines, historyChart, historyRows, historyChips, tipConfirm, title, profileLine,
-  type Data, type State, type PlayerFile, type ListTab, type SortKey, type Query, type History, type HistoryPoint, type HistoryRange,
+  historyPoints, historyRanges, historyLines, historyChart, historyRows, historyBody, isList, tipConfirm, title, profileLine,
+  type Data, type State, type PlayerFile, type ListTab, type SortKey, type Query, type History, type HistoryRange,
 } from './player.ts';
 
 /** The profile on the page. Switching between its score lists only redraws them, so the page doesn't jump or flash. */
@@ -31,6 +31,8 @@ interface View {
   counts: Record<string, number>;
   /** The head file, until a list loads the whole one. */
   file: PlayerFile;
+  /** history.json, once the chart's tab has loaded it. */
+  history: History | null;
   section: HTMLElement;
   /** The open list's listeners on what stays when another list opens, to take them off then. */
   wired: AbortController | null;
@@ -44,11 +46,13 @@ export const lastFullFile = (id: number): PlayerFile | null => (lastFull?.id ===
 
 export function mount(root: HTMLElement, ctx: Ctx, data: Data, state: State, isCurrent: () => boolean): void {
   if (!data.file.head) lastFull = data.file;
-  const view: View = { id: data.id, me: ctx.me, name: title(data), counts: countsOf(data.file), file: data.file, section: root.querySelector('#plays')!, wired: null };
+  const view: View = { id: data.id, me: ctx.me, name: title(data), counts: countsOf(data.file), file: data.file, history: data.history, section: root.querySelector('#plays')!, wired: null };
   onScreen = view;
+  // On a phone the tabs swipe: the open one starts in view.
+  const strip = view.section.querySelector<HTMLElement>('.tabs'), open = strip?.querySelector<HTMLElement>('[aria-current]');
+  if (strip && open) strip.scrollLeft = open.offsetLeft - strip.offsetLeft - (strip.clientWidth - open.offsetWidth) / 2;
   wirePlays(ctx, view, pickTab(state.tab, view.counts), state.query, isCurrent);
   wireBananas(root, ctx, data, state, isCurrent);
-  wireHistory(root, ctx, data);
   wirePeek(root);
   // The player's region, once the site has said who's from where (client/regions.ts): the line under the name is drawn
   // again when that's news to what was drawn.
@@ -81,7 +85,7 @@ export function switchList(root: HTMLElement, ctx: Ctx, { params, query, isCurre
   } else {
     view.section.querySelector('#play-tabs')!.innerHTML = String(listTabs(ctx, view.id, view.counts, tab));
   }
-  view.section.querySelector('#play-list')!.innerHTML = String(listBody(ctx, view.file, view.name, view.counts, tab, query));
+  view.section.querySelector('#play-list')!.innerHTML = String(listBody(ctx, view.file, view.name, view.counts, tab, query, view.history));
   wirePlays(ctx, view, tab, query, isCurrent);
   return true;
 }
@@ -92,7 +96,11 @@ function wirePlays(ctx: Ctx, view: View, tab: ListTab, query: Query, isCurrent: 
   view.wired?.abort();
   view.wired = null;
   const total = view.counts[tab.slug];
-  if (tab.slug === 'dan' || !total) return;
+  if (tab.slug === 'pp') {
+    void wireHistory(ctx, view, isCurrent);
+    return;
+  }
+  if (!isList(tab) || !total) return;
   const body = view.section.querySelector<HTMLElement>('#play-list')!;
   const scores = body.querySelector<HTMLElement>('#scores')!;
   const q = body.querySelector<HTMLInputElement>('#q')!;
@@ -181,75 +189,35 @@ function wirePlays(ctx: Ctx, view: View, tab: ListTab, query: Query, isCurrent: 
 }
 
 /**
- * The pp chart: drawn when its section is first opened (or by player.ts, when it opened open), redrawn when the range
- * changes. history.json is every player's, so a page that opened with the chart shut fetches it only when it's opened,
- * or about to be (the pointer or focus on its heading); the range chips come with it.
+ * The pp chart's tab: loads history.json, which is every player's, the first time it's opened, then the ranges and the
+ * readout under the pointer.
  */
-function wireHistory(root: HTMLElement, ctx: Ctx, data: Data): void {
-  const historyEl = root.querySelector<HTMLDetailsElement>('#history');
-  if (!historyEl) return;
-  const wrap = historyEl.querySelector<HTMLElement>('#history-chart')!;
-  interface Points { recorded: HistoryPoint[]; rebuilt: HistoryPoint[]; ranges: HistoryRange[] }
-  const pointsOf = (history: History): Points => {
-    const { recorded, rebuilt } = historyPoints(history, data.id);
-    return { recorded, rebuilt, ranges: historyRanges(ctx, recorded, rebuilt) };
-  };
-  let points: Points | null = data.history ? pointsOf(data.history) : null;
-  let range = points?.ranges[0];
-  let fetching: Promise<boolean> | null = null;
-  const fetchHistory = () => (fetching ??= store.json<History>('history.json').then(history => {
-    points = pointsOf(history);
-    range = points.ranges[0];
-    if (points.ranges.length > 1) wrap.insertAdjacentHTML('beforebegin', String(historyChips(ctx, points.ranges)));
-    return true;
-  }, () => {
-    fetching = null;
-    return false;
-  }));
-
+async function wireHistory(ctx: Ctx, view: View, isCurrent: () => boolean): Promise<void> {
+  const body = () => view.section.querySelector<HTMLElement>('#history');
+  if (!view.history) {
+    const history = await store.json<History>('history.json').catch(() => null);
+    if (!isCurrent() || !body()) return;
+    if (!history) {
+      body()!.innerHTML = String(html`<p class="muted small">${ctx.t('That didn’t go through. Try again in a moment.')}</p>`);
+      return;
+    }
+    view.history = history;
+    body()!.outerHTML = String(historyBody(ctx, history, view.id));
+  }
+  const el = body()!, wrap = el.querySelector<HTMLElement>('#history-chart')!;
+  const { recorded, rebuilt } = historyPoints(view.history, view.id);
+  const ranges = historyRanges(ctx, recorded, rebuilt);
   // With too few points there are no ranges, and the chart says so.
-  const linesNow = () => historyLines(ctx, points!.recorded, points!.rebuilt, range?.[2] ?? -Infinity);
-  let drawn = false;
-  const drawHistory = () => {
-    drawn = true;
-    const lines = linesNow();
+  const linesOf = (range: HistoryRange | undefined) => historyLines(ctx, recorded, rebuilt, range?.[2] ?? -Infinity);
+  chartHover(ctx, wrap, historyRows(ctx, linesOf(ranges[0])), { onKey: announce });
+  el.addEventListener('click', e => {
+    const chip = (e.target as Element).closest<HTMLElement>('.chips [data-range]');
+    const range = chip && ranges.find(r => r[0] === chip.dataset.range);
+    if (!range) return;
+    setPressed(el, 'range', range[0]);
+    const lines = linesOf(range);
     wrap.innerHTML = String(historyChart(ctx, lines));
     chartHover(ctx, wrap, historyRows(ctx, lines), { onKey: announce });
-  };
-  const show = async () => {
-    if (drawn) return;
-    if (!points) {
-      wrap.innerHTML = String(html`<p class="muted small">${ctx.t('Loading…')}</p>`);
-      if (!(await fetchHistory())) {
-        wrap.innerHTML = String(html`<p class="muted small">${ctx.t('That didn’t go through. Try again in a moment.')}</p>`);
-        return;
-      }
-    }
-    if (historyEl.open && !drawn) drawHistory();
-  };
-
-  if (historyEl.open && points) {
-    // player.ts drew it: only the readout to add.
-    drawn = true;
-    chartHover(ctx, wrap, historyRows(ctx, linesNow()), { onKey: announce });
-  } else if (historyEl.open) {
-    show();
-  }
-  historyEl.addEventListener('toggle', () => {
-    prefs.set('ppchart', historyEl.open);
-    if (historyEl.open) show();
-  });
-  const soon = () => { if (!points) fetchHistory(); };
-  const summary = historyEl.querySelector('summary')!;
-  summary.addEventListener('pointerover', soon, { once: true });
-  summary.addEventListener('focusin', soon, { once: true });
-  historyEl.addEventListener('click', e => {
-    const chip = (e.target as Element).closest<HTMLElement>('.chips [data-range]');
-    const picked = chip && points?.ranges.find(r => r[0] === chip.dataset.range);
-    if (!picked) return;
-    range = picked;
-    setPressed(historyEl, 'range', range[0]);
-    drawHistory();
   });
 }
 

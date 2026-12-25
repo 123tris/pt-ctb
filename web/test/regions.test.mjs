@@ -196,20 +196,19 @@ test('the players list: each card names the player’s region, and the list can 
 
   // Without regions: the page as it was.
   const plain = String(players.render(en, c, players.readState({})));
-  assert.doesNotMatch(plain, /card-region|id="region"/);
+  assert.doesNotMatch(plain, /<span>Region<\/span>|id="region"/);
   assert.match(plain, /<span class="slot" id="region-slot"><\/span>/);
   assert.deepEqual(players.visibleRows(c, '', 'cv', 'braga', null), all);
 
   const page = String(players.render(en, c, players.readState({}), regions));
   assert.deepEqual(optionsOf(page.match(/<select class="select" id="region"[\s\S]*?<\/select>/)[0]), [':All regions:on', 'braga:Braga (2)', 'madeira:Madeira (1)']);
-  assert.equal([...page.matchAll(/<span class="card-region">([^<]*)<\/span>/g)].map(m => m[1]).join(), 'Braga,Madeira');
-  assert.match(page, /<span class="card-region">Braga<\/span><span class="sep-dot" aria-hidden="true"> · <\/span><span class="sr-only">, <\/span>/);
+  assert.deepEqual([...page.matchAll(/<span><span>Region<\/span><b>([^<]*)<\/b><\/span>/g)].map(m => m[1]), ['Braga', 'Madeira']);
 
   const state = players.readState({ region: 'braga' });
   assert.equal(state.region, 'braga');
   assert.deepEqual(players.visibleRows(c, '', 'cv', 'braga', regions), [all[0], all[60]]);
   const cut = String(players.render(en, c, state, regions));
-  assert.equal(cut.split('<a class="card card-link"').length - 1, 2);
+  assert.equal(cut.split('<li class="pcard-slot"').length - 1, 2);
   assert.match(cut, new RegExp(`<p class="result-count" id="count">2 of ${en.fmt.num(c.players.rows)} players</p>`));
   // A region nobody is from, and a search within one that finds nobody.
   assert.match(String(players.render(en, c, players.readState({ region: 'beja' }), regions)), /<p>No player is from Beja yet\.<\/p><button class="btn btn-small" type="button" data-clear>/);

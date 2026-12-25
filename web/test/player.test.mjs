@@ -53,12 +53,12 @@ const dataFor = (id, { full = false, history = null, duels } = {}) => {
     bounties: json('bounties.json'), economy: json('economy.json'), history,
   };
 };
-const draw = (id, { tab, query = {}, full = false, history = null, duels, chartOpen = false, lang = 'en', me = null, signInHere = true } = {}) =>
-  String(render(ctxFor(lang, { me }), dataFor(id, { full, history, duels }), readState({ id: String(id), tab }, query, { chartOpen, signInHere })));
+const draw = (id, { tab, query = {}, full = false, history = null, duels, lang = 'en', me = null, signInHere = true } = {}) =>
+  String(render(ctxFor(lang, { me }), dataFor(id, { full, history, duels }), readState({ id: String(id), tab }, query, { signInHere })));
 
 /** The plays on the page's list: [map id, category chip or ''] per row. */
 const rowsOf = page => {
-  const at = page.indexOf('<div id="scores">'), end = page.indexOf('<aside', at);
+  const at = page.indexOf('<div id="scores">'), end = page.indexOf('<div class="profile-more', at);
   const scores = page.slice(at, end < 0 ? undefined : end);
   return scores.split('<div class="play-row">').slice(1).map(row => [Number(row.match(/href="\/map\/(\d+)"/)[1]), row.match(/<span class="cat cat-(\w)">/)?.[1] ?? '']);
 };
@@ -72,8 +72,8 @@ const mixed = (file, cats) => cats.flatMap(cat => file.scores[cat].map(s => [s, 
 const byPp = (a, b) => b[0][S.PP] - a[0][S.PP];
 
 test('a profile is drawn by the new client, with the core pack and its head file first', () => {
-  assert.deepEqual(firstData('/player/6205809'), { packs: ['packs/core.ptcb'], json: ['players/6205809-head.json', 'bounties.json', 'economy.json'] });
-  assert.deepEqual(firstData('/player/6205809/loved/'), { packs: ['packs/core.ptcb'], json: ['players/6205809-head.json', 'bounties.json', 'economy.json'] });
+  assert.deepEqual(firstData('/player/6205809'), { packs: ['packs/core.ptcb'], json: ['players/6205809-head.json', 'bounties.json', 'economy.json', 'player-tones.json'] });
+  assert.deepEqual(firstData('/player/6205809/loved/'), { packs: ['packs/core.ptcb'], json: ['players/6205809-head.json', 'bounties.json', 'economy.json', 'player-tones.json'] });
   assert.equal(firstData('/player/abc'), null);
   assert.equal(firstData('/player/1/2/3'), null);
 });
@@ -81,7 +81,7 @@ test('a profile is drawn by the new client, with the core pack and its head file
 test('many plays: the first page from the head file is the whole file’s first page, with the right tabs and count', { skip }, () => {
   const head = fileOf(MANY);
   const full = fileOf(MANY, { full: true });
-  const page = draw(MANY);
+  const page = draw(MANY, { tab: 'all' });
   const counts = head.counts;
   const all = counts.c + counts.u + counts.r;
   assert.match(page, new RegExp(`<h1><a class="title-link[^"]*" href="https://osu.ppy.sh/users/${MANY}/fruits"[^>]*>${head.name}</a>`));
@@ -90,6 +90,7 @@ test('many plays: the first page from the head file is the whole file’s first 
     { slug: 'loved', active: false, count: num(counts.u) }, { slug: 'ranked', active: false, count: num(counts.c + counts.r) },
     { slug: 'dan', active: false, count: num(counts.dan) }, { slug: 'pre', active: false, count: num(counts.pre) },
   ]);
+  assert.ok(page.indexOf('/best"') < page.indexOf('/all"') && page.indexOf('/pre"') < page.indexOf('/pp"'), 'the best of each leads the tabs and the chart ends them');
   assert.equal(countOf(page), `${num(all)} plays`);
   assert.match(page, new RegExp(`<span>Page 1 of ${num(Math.ceil(all / 50))}</span>`));
   // The head's 50: the most pp across its three first pages.
@@ -97,11 +98,11 @@ test('many plays: the first page from the head file is the whole file’s first 
   assert.equal(expected.length, 50);
   assert.deepEqual(rowsOf(page), expected);
   // The same page from the whole file.
-  const whole = draw(MANY, { full: true });
+  const whole = draw(MANY, { tab: 'all', full: true });
   assert.deepEqual(rowsOf(whole), expected);
   assert.equal(countOf(whole), `${num(full.scores.c.length + full.scores.u.length + full.scores.r.length)} plays`);
   // A later page from the head alone is placeholder rows, the pager already right.
-  const later = draw(MANY, { query: { page: '3' } });
+  const later = draw(MANY, { tab: 'all', query: { page: '3' } });
   assert.match(later, /<div class="rows rows-placeholder" aria-hidden="true">/);
   assert.match(later, new RegExp(`<span>Page 3 of ${num(Math.ceil(all / 50))}</span>`));
 });
@@ -111,7 +112,7 @@ test('the whole file: the address’s sort, “Only #1s”, search and page', { 
   const total = full.scores.c.length + full.scores.u.length + full.scores.r.length;
   // Sorted by accuracy, the third page.
   const byAcc = mixed(full, ['c', 'u', 'r']).sort((a, b) => b[0][S.ACC] - a[0][S.ACC]);
-  const acc = draw(MANY, { full: true, query: { sort: 'acc', page: '3' } });
+  const acc = draw(MANY, { tab: 'all', full: true, query: { sort: 'acc', page: '3' } });
   assert.deepEqual(rowsOf(acc), byAcc.slice(100, 150).map(([s, cat]) => [s[S.MAP], cat]));
   assert.match(acc, /<option value="acc" selected>/);
   assert.match(acc, /<button class="btn btn-small" type="button" data-page="prev" >/);
@@ -130,16 +131,16 @@ test('the whole file: the address’s sort, “Only #1s”, search and page', { 
     return m && `${m[0]} - ${m[1]} [${m[2]}] · ${m[14]}`.toLowerCase().includes(word);
   }).sort(byPp);
   assert.ok(hits.length > 0 && hits.length < total, 'the search finds some plays, not all');
-  const found = draw(MANY, { full: true, query: { q: word } });
+  const found = draw(MANY, { tab: 'all', full: true, query: { q: word } });
   assert.equal(countOf(found), `${num(hits.length)} of ${num(total)} plays`);
   assert.deepEqual(rowsOf(found), hits.slice(0, 50).map(([s, cat]) => [s[S.MAP], cat]));
   // Nothing found says so, with the way back.
-  const none = draw(MANY, { full: true, query: { q: 'zz nothing like this zz' } });
+  const none = draw(MANY, { tab: 'all', full: true, query: { q: 'zz nothing like this zz' } });
   assert.equal(countOf(none), `0 of ${num(total)} plays`);
   assert.match(none, /<p>No play matches “zz nothing like this zz”\.<\/p><button class="btn btn-small" type="button" data-clear>Clear filters<\/button>/);
   // A page past the end is the last one.
   const last = Math.ceil(total / 50);
-  assert.match(draw(MANY, { full: true, query: { page: String(last + 10) } }), new RegExp(`<span>Page ${num(last)} of ${num(last)}</span>`));
+  assert.match(draw(MANY, { tab: 'all', full: true, query: { page: String(last + 10) } }), new RegExp(`<span>Page ${num(last)} of ${num(last)}</span>`));
 });
 
 test('every tab of several players: only lists with plays get one, and each draws its list from the file', { skip }, () => {
@@ -175,8 +176,20 @@ test('every tab of several players: only lists with plays get one, and each draw
   assert.deepEqual(tabsOf(page).find(tab => tab.slug === 'converts'), { slug: 'converts', active: true, count: '0' });
   assert.match(page, /<div class="empty">RadoV2 has no plays in Converts yet\.<\/div>/);
   assert.equal(countOf(page), '');
-  // An unknown list is the first with plays in it.
-  assert.deepEqual(tabsOf(draw(16829812, { tab: 'nope' })).filter(tab => tab.active).map(tab => tab.slug), ['all']);
+  // No tab, or one there isn't, is the best of each category.
+  for (const tab of [undefined, 'nope']) assert.match(draw(16829812, { tab }), /<a href="\/player\/16829812\/best" class="active" aria-current="page">Best of each<\/a>/);
+});
+
+test('the best of each category: its seven plays with most pp, and the way to its whole list', { skip }, () => {
+  const file = fileOf(MANY), page = draw(MANY);
+  const parts = page.slice(page.indexOf('<div class="best-of-each">'), page.indexOf('<div class="profile-more')).split('<section>').slice(1);
+  assert.equal(parts.length, 3);
+  parts.forEach((part, i) => {
+    const cat = 'cur'[i], slug = ['converts', 'loved', 'ranked'][i];
+    const best = file.scores[cat].slice().sort((a, b) => b[S.PP] - a[S.PP]).slice(0, 7);
+    assert.deepEqual([...part.matchAll(/<a class="play-map" href="\/map\/(\d+)"/g)].map(m => Number(m[1])), best.map(s => s[S.MAP]));
+    assert.ok(part.includes(`<a href="/player/${MANY}/${slug}">best ${best.length} of ${num(file.counts[cat])}`));
+  });
 });
 
 test('around the lists: the head’s stats, badges, signature map and trophies', { skip }, () => {
@@ -210,8 +223,8 @@ test('duels: the rating, the place and the record, the latest duels, and who the
   const mine = block.profiles.get(a);
   const page = draw(a, { duels: mine });
   const card = sectionOf(page);
-  // It's in the column beside the plays, which follows them on a phone, with a link to it under the stats.
-  assert.ok(page.indexOf('duels-card') > page.indexOf('<aside class="goal-side profile-side">') && page.indexOf('<aside') > page.indexOf('id="plays"'));
+  // It's under the plays, with a link to it under the head on a phone.
+  assert.ok(page.indexOf('duels-card') > page.indexOf('<div class="profile-more') && page.indexOf('<div class="profile-more') > page.indexOf('id="plays"'));
   assert.match(page.match(/<nav class="jump-links profile-jumps"[\s\S]*?<\/nav>/)[0], /<a href="#duels">Duels<\/a>/);
   assert.match(card, /<h2 class="card-h">Duels<\/h2>/);
   assert.ok(!card.includes('exp-tag') && !card.includes('Experimental'), 'duels aren’t an experiment any more');
@@ -331,14 +344,11 @@ test('badges, era and signature map worked out here, as the old modules work the
 
 test('the pp chart: drawn from history.json only when it’s open, as the old charts module draws it', { skip }, () => {
   const history = json('history.json');
-  // Shut, without history.json: the section alone, for the chart and its ranges to come when it opens.
-  const shut = draw(MANY);
-  assert.match(shut, /<details class="section card history" id="history" >/);
-  assert.match(shut, /<div class="chart-wrap" id="history-chart"><\/div>/);
-  assert.doesNotMatch(shut, /data-range=|<svg class="chart"/);
-  // Open, with it: the ranges and the chart.
-  const open = draw(MANY, { history, chartOpen: true });
-  assert.match(open, /<details class="section card history" id="history" open>/);
+  // Another tab has none of it, and the chart's own says it's on its way until history.json is in.
+  assert.doesNotMatch(draw(MANY), /id="history"|<svg class="chart"/);
+  assert.match(draw(MANY, { tab: 'pp' }), /<div class="history-body" id="history"><p class="muted small">Loading…<\/p><\/div>/);
+  // With it: the ranges and the chart.
+  const open = draw(MANY, { tab: 'pp', history });
   assert.match(open, /data-range="all" aria-pressed="true">All<\/button>/);
   assert.match(open, /<div class="chart-wrap" id="history-chart"><svg class="chart" viewBox="0 0 600 240" role="img"/);
   // The same SVG as charts.js draws for the same lines.

@@ -7,6 +7,7 @@ import type { Ctx } from '../kernel/ctx.ts';
 import { DAN_STAGES } from '../kernel/model.ts';
 import type { Players } from './players.ts';
 import { danName } from './events.ts';
+import { coverUrl } from './maps.ts';
 
 /** The highest stage a player has passed, or -1. */
 export const highestDan = (players: Players, row: number): number => 31 - Math.clz32(players.dan[row]);
@@ -18,12 +19,31 @@ export function danPasses(players: Players, row: number): number {
   return n;
 }
 
-/** A profile's highest Dan as a big outlined numeral, like the number on a shirt; nothing for players with no pass. */
+/**
+ * The Dan packs' pictures: each is four portraits side by side, and two stages share one, so the picture runs on from
+ * stage to stage. By set: its first stage, and where each portrait is across the picture (percent), clear of the number
+ * drawn on it.
+ */
+const DAN_PACKS: readonly [set: number, first: number, portraits: readonly (readonly [number, number])[]][] = [
+  [783099, 0, [[3, 15.5], [30, 42.5], [84, 96.5], [84, 96.5]]],
+  [885149, 6, [[3, 15.5], [31, 43.5], [57, 69.5], [85, 97.5]]],
+  [884597, 13, [[4, 16.5], [30, 42.5], [57.5, 70], [84, 96.5]]],
+];
+
+/** A stage's half of its portrait as a background: the picture, how wide to draw it (percent) and where it starts. */
+export function danArt(stage: number): { url: string; size: number; x: number } {
+  const [set, first, portraits] = DAN_PACKS.findLast(pack => stage >= pack[1])!;
+  const k = stage - first, [from, to] = portraits[Math.floor(k / 2) % 4], width = (to - from) / 2;
+  return { url: coverUrl(set, 'fullsize'), size: 10000 / width, x: (from + (k % 2) * width) / (100 - width) * 100 };
+}
+
+/** A profile's highest Dan as a big numeral, a window onto that Dan pack's own art; nothing for players with no pass. */
 export function jersey(ctx: Ctx, players: Players, row: number): Safe | '' {
   const i = highestDan(players, row);
   if (i < 0) return '';
+  const art = danArt(i);
   return html`<a class="jersey${i > 10 ? ' jersey-he' : ''}" href="/challenges/dan?stage=${i}" title="${ctx.t('Highest Dan passed: {dan}', { dan: danName(ctx, i) })}">
-    <span class="jersey-glyph" aria-hidden="true">${DAN_STAGES[i].glyph}</span>
+    <span class="jersey-glyph" aria-hidden="true" style="background-image:url('${art.url}');background-size:${(art.size / 2.2).toFixed(0)}% auto;background-position:${art.x.toFixed(1)}% 22%">${DAN_STAGES[i].glyph}</span>
     <span class="jersey-label">${danName(ctx, i)}</span>
   </a>`;
 }

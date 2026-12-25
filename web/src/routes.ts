@@ -68,7 +68,7 @@ const ROUTES: { pattern: RegExp; first: (m: RegExpMatchArray, query: URLSearchPa
     pattern: /^compare(?:\/(\d+))?(?:\/(\d+))?$/,
     first: m => ({ packs: [CORE, ...(m[1] && m[2] ? [playerPack(m[1]), playerPack(m[2])] : [])], json: [] }),
   },
-  { pattern: /^players$/, first: () => ({ packs: [CORE], json: [] }) },
+  { pattern: /^players$/, first: () => ({ packs: [CORE], json: [PLAYER_TONES] }) },
   // maps-top.json for a first visit's first page, which needn't wait for the search pack (entries/maps.ts).
   { pattern: /^maps$/, first: () => ({ packs: [CORE, SEARCH], json: ['maps-top.json', SET_TONES] }) },
   { pattern: /^activity$/, first: () => ({ packs: [CORE], json: ['activity.json', 'challenges.json'] }) },
@@ -83,7 +83,7 @@ const ROUTES: { pattern: RegExp; first: (m: RegExpMatchArray, query: URLSearchPa
   { pattern: /^(?:glossary|privacy|join|settings)$/, first: () => ({ packs: [], json: [] }) },
   // A profile, every tab: the players and the player's head file (their whole file comes when a list needs it).
   // bounties.json and economy.json too, which the profile also reads, so it needn't wait for meta.json for them.
-  { pattern: /^player\/(\d+)(?:\/([^/]*))?$/, first: m => ({ packs: [CORE], json: [`players/${m[1]}-head.json`, 'bounties.json', 'economy.json'] }) },
+  { pattern: /^player\/(\d+)(?:\/([^/]*))?$/, first: m => ({ packs: [CORE], json: [`players/${m[1]}-head.json`, 'bounties.json', 'economy.json', PLAYER_TONES] }) },
   // A map: the players, the map's bucket with its details and board, and the open bounties (the set's file comes once
   // the bucket names it).
   { pattern: /^map\/(\d+)$/, first: m => ({ packs: [CORE], json: [mapBucket(Number(m[1])), 'bounties.json', SET_TONES] }) },

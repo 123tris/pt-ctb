@@ -10,13 +10,14 @@
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import type { Regions } from '../ui/regions.ts';
+import type { ToneFile } from '../ui/tone.ts';
 import { PAGE_SIZE, visibleRows, countText, noMatch, cards, playersRegionFilter, type Sort, type State } from './players.ts';
 import { paginate } from '../client/dom.ts';
 import { announce, writeQuery } from '../client/ui.ts';
 import { loadRegions } from '../client/regions.ts';
 
 /** `given`: the regions render() drew with (null: none yet). */
-export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State, given: Regions | null = null, isCurrent: () => boolean = () => true): void {
+export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State, given: Regions | null = null, tones: ToneFile | null = null, isCurrent: () => boolean = () => true): void {
   const q = root.querySelector<HTMLInputElement>('#q')!;
   const sort = root.querySelector<HTMLSelectElement>('#sort')!;
   const slot = root.querySelector<HTMLElement>('#region-slot');
@@ -32,7 +33,7 @@ export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State,
     count.textContent = countText(ctx, core, items.length);
     announce(count.textContent);
   };
-  const redraw = paginate(ctx, list, items, slice => cards(ctx, core, slice, regions), PAGE_SIZE, {
+  const redraw = paginate(ctx, list, items, slice => cards(ctx, core, slice, { sort: sort.value as Sort, regions, tones }), PAGE_SIZE, {
     page,
     onPage: p => { page = p; save(); },
     empty: () => noMatch(ctx, q.value, regions ? region : ''),

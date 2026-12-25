@@ -85,6 +85,8 @@ export interface PlayRowOptions {
   /** Show the combo (not where the list has none). */
   combo?: boolean;
   cls?: string;
+  /** Half as wide: how it went stands under the map's name, in place of who made the map. */
+  small?: boolean;
   /** Marks the row for a filter by name. */
   name?: string;
 }
@@ -104,13 +106,14 @@ export function playRow(ctx: Ctx, o: PlayRowOptions): Safe {
   const known = meta && meta[M.TITLE] && meta[M.TITLE] !== 'Unknown';
   const { title, sub } = mapText(ctx, id, meta);
   const named = o.player !== undefined && o.players;
-  return html`<div class="${['play-row', named ? 'named' : '', o.cls].filter(Boolean).join(' ')}"${o.name === undefined ? '' : html` data-name="${o.name}"`}>
+  const mods = modString(s[S.MODS]) === 'NM' ? '' : modsBadges(s[S.MODS]);
+  return html`<div class="${['play-row', named ? 'named' : '', o.small ? 'small' : '', o.cls].filter(Boolean).join(' ')}"${o.name === undefined ? '' : html` data-name="${o.name}"`}>
     ${playArt(ctx, meta)}
     <span class="play-text">${o.lead ? html`<span class="play-lead">${o.lead}</span>` : ''}<a class="play-map" href="/map/${id}" title="${title}">${known ? meta[M.TITLE] : title}</a>
-      <span class="play-sub">${known ? html`${meta[M.ARTIST]} ` : ''}${sub}</span></span>
+      <span class="play-sub">${o.small ? html`${mods ? html`${mods} ` : ''}${fmt.acc(s[S.ACC])} ${missText(ctx, s)}` : html`${known ? html`${meta[M.ARTIST]} ` : ''}${sub}`}</span></span>
     ${named ? html`<span class="play-who">${playerLinkId(ctx, o.players!, o.player!, 'avatar-sm')}${o.tag ? html` ${o.tag}` : ''}</span>` : ''}
-    <span class="play-run"><span>${modString(s[S.MODS]) === 'NM' ? '' : modsBadges(s[S.MODS])}${gradeBadge(s[S.GRADE])}<b>${fmt.acc(s[S.ACC])}</b></span>
-      <span>${o.cat ? catChip(ctx, o.cat) : ''}${o.combo === false ? '' : html`<span class="combo">${fmt.num(s[S.COMBO])}x</span>`}${missText(ctx, s)}</span></span>
+    ${o.small ? '' : html`<span class="play-run"><span>${mods}${gradeBadge(s[S.GRADE])}<b>${fmt.acc(s[S.ACC])}</b></span>
+      <span>${o.cat ? catChip(ctx, o.cat) : ''}${o.combo === false ? '' : html`<span class="combo">${fmt.num(s[S.COMBO])}x</span>`}${missText(ctx, s)}</span></span>`}
     <span class="play-pos">${posBadge(ctx, pos, o.posLabel)}</span>
     <span class="play-end">${ppText(ctx, s[S.PP])}<span class="play-when">${o.when ?? scoreWhen(ctx, s, html`<span title="${fmt.dateTime(s[S.TIME])}">${fmt.ago(s[S.TIME])}</span>`)}</span></span>
   </div>`;

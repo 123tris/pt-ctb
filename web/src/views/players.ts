@@ -1,5 +1,6 @@
 // Every player the bot tracks (/players), from the core pack alone (players.json by column), as
-// assets/js/pages/players.js draws them: a card each, searched by name, sorted, 48 to a page.
+// assets/js/pages/players.js draws them: a card each (ui/player-card.ts), searched by name, sorted, a page at a time. The
+// cards wear the player's place in the sort's order, and whoever is first has one four times the size.
 //
 // render() is pure: the whole page, already searched, sorted and paged by the address's ?q=, ?sort=, ?region= and
 // ?page=, so the first paint is final and the edge can send it as it is. The browser-only part (the search box, the
@@ -8,16 +9,20 @@
 // Each card names the player's region, and the list can be cut down to one (ui/regions.ts). Regions come from the
 // site's own endpoint, so render() takes them as an argument: without them the list is as it was before regions.
 
-import { html, raw, type Safe } from '../kernel/html.ts';
+import { html, raw, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { danRole } from '../kernel/model.ts';
-import { pageHead, emptyFiltered, resultCount } from '../ui/page.ts';
-import { avatar, type Players } from '../ui/players.ts';
+import { emptyFiltered, resultCount } from '../ui/page.ts';
+import { isInactiveOnOsu, isLegend, type Players } from '../ui/players.ts';
+import { playerCard } from '../ui/player-card.ts';
+import { highestDan } from '../ui/ladder.ts';
+import { danName } from '../ui/events.ts';
+import { readTones, type ToneFile, type Tones } from '../ui/tone.ts';
 import { regionCounts, regionFilter, regionName, regionOf, regionParam, type Regions } from '../ui/regions.ts';
 
-/** Cards to a page. */
-export const PAGE_SIZE = 48;
+/** Cards to a page: seven rows of seven, the first one taking four places. */
+export const PAGE_SIZE = 46;
 
 const SORT_KEYS = ['cv', 'ul', 'pp', 'firsts', 'last', 'name'] as const;
 export type Sort = typeof SORT_KEYS[number];
@@ -88,25 +93,53 @@ export const noMatch = (ctx: Ctx, q: string, region = '') => emptyFiltered(ctx, 
 export const playersRegionFilter = (ctx: Ctx, core: CorePack, region: string, regions: Regions | null): Safe | '' =>
   (regions ? regionFilter(ctx, 'region', region, regionCounts(regions, core.players)) : '');
 
-function card(ctx: Ctx, players: Players, row: number, regions: Regions | null): Safe {
+/** The figure a card shows, for the order the list is in. */
+function figureOf({ fmt }: Ctx, players: Players, row: number, sort: Sort): Value {
+  if (sort === 'firsts') return fmt.num(firsts(players, row));
+  if (sort === 'last' || sort === 'name') return players.last[row] ? fmt.ago(players.last[row]) : '—';
+  return fmt.num(players[sort][row] / 100);
+}
+
+/** What a card says about its player: a legend, no longer playing, their Dan role, or where they're from. */
+function aboutOf(ctx: Ctx, players: Players, row: number, region: string): string {
+  if (isLegend(ctx, players, row)) return ctx.t('legend');
+  if (isInactiveOnOsu(players, row)) return ctx.t('inactive');
+  return String(danRole(players.danScore[row]) || '') || (region ? regionName(ctx, region) : '');
+}
+
+function card(ctx: Ctx, players: Players, row: number, regions: Regions | null, tones: Tones, sort: Sort, place: number): Safe {
   const { t, fmt } = ctx;
-  const role = danRole(players.danScore[row]);
-  const last = players.last[row];
   const region = regionOf(regions, players, row);
-  return html`<a class="card card-link" href="/player/${players.id[row]}">
-    <div class="mb-3 player">${avatar(ctx, players, row, 'avatar-md')}<span class="text-lg fw-600">${players.name.at(row)}</span></div>
-    <dl class="kv kv-3">
-      <div><dt>${t('Converts')}</dt><dd>${fmt.num(players.cv[row] / 100)}</dd></div>
-      <div><dt>${t('Loved')}</dt><dd>${fmt.num(players.ul[row] / 100)}</dd></div>
-      <div><dt>${t('Official')}</dt><dd>${fmt.num(players.pp[row] / 100)}</dd></div>
-    </dl>
-    <p class="m-0 mt-2 small faint">${role ? html`<span class="badge badge-gold">${role}</span> ` : ''}${region ? html`<span class="card-region">${regionName(ctx, region)}</span><span class="sep-dot" aria-hidden="true"> · </span><span class="sr-only">, </span>` : ''}${last ? t('Last played {ago}', { ago: fmt.ago(last) }) : t('No plays recorded')}</p>
-  </a>`;
+  const dan = highestDan(players, row), last = players.last[row];
+  return playerCard(ctx, players, {
+    row, tone: tones(players.id[row]), place, about: aboutOf(ctx, players, row, region), figure: figureOf(ctx, players, row, sort),
+    back: [
+      [t('Converts'), fmt.num(players.cv[row] / 100)], [t('Loved'), fmt.num(players.ul[row] / 100)], [t('Official'), fmt.num(players.pp[row] / 100)],
+      ['#1s', fmt.num(firsts(players, row))], ['Dan', dan < 0 ? '—' : danName(ctx, dan)], [t('Last played'), last ? fmt.ago(last) : '—'],
+      ...(region ? [[t('Region'), regionName(ctx, region)] as const] : []),
+    ],
+  });
+}
+
+/** Everyone's place in a sort's order, by row; the sorts that rank nobody give none. */
+export function placesOf(core: CorePack, sort: Sort): Map<number, number> {
+  if (sort === 'last' || sort === 'name') return new Map();
+  const of = (row: number) => (sort === 'firsts' ? firsts(core.players, row) : core.players[sort][row]);
+  return new Map(visibleRows(core, '', sort).filter(row => of(row) > 0).map((row, i) => [row, i + 1]));
+}
+
+/** What the cards are drawn with. */
+export interface Album {
+  sort: Sort;
+  regions: Regions | null;
+  tones?: ToneFile | null;
 }
 
 /** One page of cards. */
-export const cards = (ctx: Ctx, core: CorePack, slice: readonly number[], regions: Regions | null = null): Safe =>
-  html`<div class="grid grid-auto">${slice.map(row => card(ctx, core.players, row, regions))}</div>`;
+export function cards(ctx: Ctx, core: CorePack, slice: readonly number[], { sort, regions, tones }: Album): Safe {
+  const places = placesOf(core, sort), toneOf = readTones(tones);
+  return html`<ol class="album">${slice.map(row => card(ctx, core.players, row, regions, toneOf, sort, places.get(row) ?? 0))}</ol>`;
+}
 
 /** The previous/next buttons, as client/dom.ts paginate() draws them (it takes over the list once the page is up). */
 function pager(ctx: Ctx, page: number, pages: number): Safe {
@@ -119,28 +152,30 @@ function pager(ctx: Ctx, page: number, pages: number): Safe {
 }
 
 /** The list as paginate() draws it: a page of cards (a page past the end shows the last), or the empty state. */
-function list(ctx: Ctx, core: CorePack, rows: number[], state: State, regions: Regions | null): Safe {
+function list(ctx: Ctx, core: CorePack, rows: number[], state: State, regions: Regions | null, tones?: ToneFile | null): Safe {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const page = Math.min(state.page, pages - 1);
   const slice = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
-  return html`${slice.length ? cards(ctx, core, slice, regions) : noMatch(ctx, state.q, regions ? state.region : '')}
+  return html`${slice.length ? cards(ctx, core, slice, { sort: state.sort, regions, tones }) : noMatch(ctx, state.q, regions ? state.region : '')}
       ${pages > 1 ? pager(ctx, page, pages) : ''}`;
 }
 
 export const title = ({ t }: Ctx) => t('Players');
 
-export function render(ctx: Ctx, core: CorePack, state: State, regions: Regions | null = null): Safe {
-  const { t, fmt } = ctx;
+export function render(ctx: Ctx, core: CorePack, state: State, regions: Regions | null = null, tones: ToneFile | null = null): Safe {
+  const { t } = ctx;
   const labels = sortLabels(ctx);
   const rows = visibleRows(core, state.q, state.sort, state.region, regions);
   return html`
-    ${pageHead({ title: t('Players'), intro: t('All {n} Portuguese players the bot tracks. Open a profile to see their plays, Dan course progress and pp history.', { n: fmt.num(core.players.rows) }) })}
-    <div class="toolbar">
-      <input class="input" type="search" id="q" placeholder="${t('Search players…')}" value="${state.q}" aria-label="${t('Search players')}">
-      <select class="select" id="sort" aria-label="${t('Sort')}">${SORT_KEYS.map(key => html`<option value="${key}" ${key === state.sort ? raw('selected') : ''}>${labels[key]}</option>`)}</select>
-      <span class="slot" id="region-slot">${playersRegionFilter(ctx, core, state.region, regions)}</span>
+    <div class="place solo">
+      <h1>${t('Players')}</h1>
+      <p class="result-count" id="count">${countText(ctx, core, rows.length)}</p>
+      <div class="place-tools">
+        <input class="input" type="search" id="q" placeholder="${t('Search players…')}" value="${state.q}" aria-label="${t('Search players')}">
+        <select class="select" id="sort" aria-label="${t('Sort')}">${SORT_KEYS.map(key => html`<option value="${key}" ${key === state.sort ? raw('selected') : ''}>${labels[key]}</option>`)}</select>
+        <span class="slot" id="region-slot">${playersRegionFilter(ctx, core, state.region, regions)}</span>
+      </div>
     </div>
-    <p class="result-count" id="count">${countText(ctx, core, rows.length)}</p>
-    <div id="list">${list(ctx, core, rows, state, regions)}</div>
+    <div id="list">${list(ctx, core, rows, state, regions, tones)}</div>
   `;
 }

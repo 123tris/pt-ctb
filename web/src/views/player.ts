@@ -11,13 +11,16 @@
 import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
-import { S, CATS, PLAY_SOURCES, DAN_STAGES, DAN_MAPS, HILL_SLOTS, HILL_TIERS, danRole } from '../kernel/model.ts';
+import { S, M, CATS, PLAY_SOURCES, DAN_STAGES, DAN_MAPS, HILL_SLOTS, HILL_TIERS, danRole } from '../kernel/model.ts';
 import { tabs, stat, empty, emptyFiltered, resultCount, chipGroup, placeholderRows, paged } from '../ui/page.ts';
-import { avatar, nameClass, isLegend, legendTag, isInactiveOnOsu, inactiveTag, officialPpNote, playerName, type Players } from '../ui/players.ts';
-import { mapLink, mapText, mapLabel, osuUser, osuMap, type MapMeta } from '../ui/maps.ts';
-import { playRow, playRows as rowsOfPlays, scoreStats, scoreUrl, catChip, catLabel, gradeBadge, SLUG_CAT, type Play, type Cat } from '../ui/scores.ts';
+import { nameClass, isLegend, legendTag, isInactiveOnOsu, inactiveTag, officialPpNote, playerName, ppText, type Players } from '../ui/players.ts';
+import { mapText, mapLabel, osuUser, osuMap, starsBadge, type MapMeta } from '../ui/maps.ts';
+import { playRow, playRows as rowsOfPlays, scoreStats, scoreUrl, catChip, catLabel, catShort, gradeBadge, CAT_SLUG, SLUG_CAT, type Play, type Cat } from '../ui/scores.ts';
 import { playerBadges, localBadge, era, localEra, signatureMap, type Badge, type BadgeRecords, type Signature } from '../ui/badges.ts';
 import { danName } from '../ui/events.ts';
+import { wideArt } from '../ui/map-head.ts';
+import { cardFace, inkClass } from '../ui/player-card.ts';
+import { readTones, toneStyle, type Tone, type ToneFile } from '../ui/tone.ts';
 import { jersey, danPasses } from '../ui/ladder.ts';
 import { slotName, tierName, titleName, titleWhen, slotTally, type HillTitle } from '../ui/hill.ts';
 import { goalLabel, type Goal } from '../ui/bounty.ts';
@@ -82,27 +85,30 @@ export interface Data {
   records: BadgeRecords | null;
   bounties: Bounties | null;
   economy: Economy | null;
-  /** history.json, or null while the chart is shut: it's loaded when it's opened. */
+  /** history.json, for an address that opens the chart's tab; null otherwise. */
   history: History | null;
   /**
    * Everyone's regions as the visit has read them, or null (not read yet, or the site keeps none): player.mount.ts
    * draws the profile's line again once they're read.
    */
   regions?: Regions | null;
+  /** The players' colours (ui/tone.ts), for the head and the page's greys. */
+  tones?: ToneFile | null;
 }
+
+/** The colour of the player's picture, which the page's greys take. */
+export const tone = (data: Data): Tone | null => readTones(data.tones)(data.id);
 
 export interface State {
   /** The score list in the address (/player/:id/:tab). */
   tab: string | undefined;
   /** ?q, ?sort, ?firsts and ?page for the list; ?tip to start a tip. */
   query: Query;
-  /** The chart is open (the visitor's choice, which the browser keeps). */
-  chartOpen: boolean;
   /** Signing in works on this address (client/bananas.ts signInHere()). */
   signInHere: boolean;
 }
 
-export const readState = (params: Query, query: Query, visitor: { chartOpen: boolean; signInHere: boolean }): State =>
+export const readState = (params: Query, query: Query, visitor: { signInHere: boolean }): State =>
   ({ tab: params.tab, query, ...visitor });
 
 /** The page's title: the player's name. */
@@ -144,9 +150,9 @@ function mixedPlays(file: PlayerFile, cats: readonly Cat[]): Play[] {
   return whole ? list : list.sort(SORTS.pp).slice(0, HEAD_ROWS);
 }
 
-export type ListSlug = 'all' | 'converts' | 'loved' | 'ranked' | 'dan' | 'pre';
+export type ListSlug = 'best' | 'pp' | 'all' | 'converts' | 'loved' | 'ranked' | 'dan' | 'pre';
 
-/** A score list. `cats` marks one that mixes categories, whose rows say which each play is. */
+/** A tab of the profile: a score list, the best plays of each category side by side, or the pp chart. `cats` marks one that mixes categories, whose rows say which each play is. */
 export interface ListTab {
   slug: ListSlug;
   label(ctx: Ctx): string;
@@ -155,6 +161,7 @@ export interface ListTab {
 }
 
 export const TAB_LIST: readonly ListTab[] = [
+  { slug: 'best', label: ctx => ctx.t('Best of each') },
   { slug: 'all', label: ctx => ctx.t('All|plays'), cats: CATS as Cat[] },
   { slug: 'converts', label: ctx => ctx.t('Converts'), list: f => f.scores.c },
   { slug: 'loved', label: ctx => ctx.t('Loved'), list: f => f.scores.u },
@@ -162,7 +169,11 @@ export const TAB_LIST: readonly ListTab[] = [
   { slug: 'ranked', label: ctx => ctx.t('Ranked'), cats: PLAY_SOURCES.r as Cat[] },
   { slug: 'dan', label: () => 'Dan' },
   { slug: 'pre', label: ctx => ctx.t('Pre-rank'), list: f => f.pre || [] },
+  { slug: 'pp', label: ctx => ctx.t('pp over time') },
 ];
+
+/** The tabs that aren't lists of plays to search and sort. */
+export const isList = (tab: ListTab): boolean => !['best', 'dan', 'pp'].includes(tab.slug);
 
 /** Each list's length, by slug and by category: the head file's `counts`, or the whole file's lists. */
 export function countsOf(file: PlayerFile): Record<string, number> {
@@ -174,9 +185,9 @@ export function countsOf(file: PlayerFile): Record<string, number> {
   return counts;
 }
 
-/** The list the address names, or the first with plays in it (not Dan or Pre-rank), or All. */
+/** The tab the address names, or the best of each category, or All for a player with no plays. */
 export const pickTab = (slug: string | undefined, counts: Record<string, number>): ListTab =>
-  TAB_LIST.find(item => item.slug === slug) ?? TAB_LIST.find(item => !['dan', 'pre'].includes(item.slug) && counts[item.slug]) ?? TAB_LIST[0];
+  TAB_LIST.find(item => item.slug === slug) ?? TAB_LIST.find(item => item.slug === (counts.all ? 'best' : 'all'))!;
 
 /** A list's plays as `file` has them: its first page from a head file, all of them from the whole one. */
 export const listOf = (file: PlayerFile, tab: ListTab): readonly Play[] => (tab.cats ? mixedPlays(file, tab.cats) : tab.list?.(file) ?? []);
@@ -242,9 +253,9 @@ export const pageOf = (query: Query): number => Math.max(0, (Number(query.page) 
 
 /** The score lists' tabs: only lists with something in them get one (so they fit on a phone), plus whichever is open. */
 export function listTabs(ctx: Ctx, id: number, counts: Record<string, number>, tab: ListTab): Safe {
-  const shown = TAB_LIST.filter(item => counts[item.slug] || item === tab);
+  const shown = TAB_LIST.filter(item => counts[item.slug] || item === tab || item.slug === 'pp' || (item.slug === 'best' && counts.all));
   return tabs(shown.map(item => ({
-    href: `/player/${id}/${item.slug}`, label: item.label(ctx), count: ctx.fmt.num(counts[item.slug]), active: item === tab,
+    href: `/player/${id}/${item.slug}`, label: item.label(ctx), count: counts[item.slug] === undefined ? undefined : ctx.fmt.num(counts[item.slug]), active: item === tab,
   })), ctx.t('Score lists'));
 }
 
@@ -262,13 +273,33 @@ function danGrid(ctx: Ctx, file: PlayerFile): Safe {
   })}</div>`;
 }
 
+/** How many plays of each category "Best of each" has. */
+export const BEST_ROWS = 7;
+
+/** The plays with most pp of each category, side by side, each with the way to its whole list. */
+function bestOfEach(ctx: Ctx, file: PlayerFile, counts: Record<string, number>): Safe {
+  const { t, fmt } = ctx;
+  return html`<div class="best-of-each">${(CATS as Cat[]).map(cat => {
+    const plays = [...file.scores[cat]].sort(SORTS.pp).slice(0, BEST_ROWS);
+    const n = { n: fmt.num(plays.length), total: fmt.num(counts[cat]) };
+    return html`<section>
+      <header><h3>${catShort(ctx, cat)}</h3>${plays.length ? html`<a href="/player/${file.id}/${CAT_SLUG[cat]}">${
+        // The Ranked list has the converts too, so what these are the best of is said in full.
+        cat === 'r' ? t('best {n} of {total} made for catch', n) : t('best {n} of {total}', n)}</a>` : ''}</header>
+      ${plays.length ? rowsOfPlays(plays.map(s => playRow(ctx, { s, meta: file.maps[s[S.MAP]], pos: s[S.POS], small: true }))) : html`<p class="muted small">${t('No plays yet.')}</p>`}
+    </section>`;
+  })}</div>`;
+}
+
 /**
- * The open list (`tab`): the Dan grid, or the toolbar, the count and the page of plays the address asks for. `file` is
+ * The open tab (`tab`): the best of each category, the pp chart (`history`, null until it's in), the Dan grid, or the toolbar, the count and the page of plays the address asks for. `file` is
  * the head or the whole file; a head file shows the first page in the default order (needsAll says when that's not
  * enough), and placeholders for the pages after it.
  */
-export function listBody(ctx: Ctx, file: PlayerFile, name: string, counts: Record<string, number>, tab: ListTab, query: Query): Safe {
+export function listBody(ctx: Ctx, file: PlayerFile, name: string, counts: Record<string, number>, tab: ListTab, query: Query, history: History | null = null): Safe {
   const { t } = ctx;
+  if (tab.slug === 'best') return bestOfEach(ctx, file, counts);
+  if (tab.slug === 'pp') return historyBody(ctx, history, file.id);
   if (tab.slug === 'dan') return danGrid(ctx, file);
   const filter = readFilter(query, tab);
   const total = counts[tab.slug];
@@ -292,8 +323,8 @@ export function listBody(ctx: Ctx, file: PlayerFile, name: string, counts: Recor
       <input class="input" type="search" id="q" placeholder="${t('Search maps…')}" aria-label="${t('Search these plays')}" value="${query.q || ''}">
       <select class="select" id="sort" aria-label="${t('Sort')}">${SORT_KEYS.map(k => html`<option value="${k}" ${k === query.sort ? raw('selected') : ''}>${sortLabel(ctx, k)}</option>`)}</select>
       ${tab.slug !== 'pre' ? html`<span class="checks"><label><input type="checkbox" id="firsts" ${query.firsts ? raw('checked') : ''}> ${t('Only #1s')}</label></span>` : ''}
+      <p class="result-count" id="count">${count}</p>
     </div>
-    <p class="result-count" id="count">${count}</p>
     <div id="scores">${scores}</div>`;
 }
 
@@ -424,31 +455,17 @@ export function historyRows(ctx: Ctx, lines: HistoryLine[]): HistoryReadout[] {
 }
 
 /**
- * Collapsed unless the visitor left it open (the choice is remembered); the chart is drawn once it's opened. With
- * history.json in (`history`), as the old page drew it: the range chips, the chart if open, and nothing for a player
- * with too few points. Without it, the section alone: the chips and chart come with history.json, when it's opened.
+ * The chart's tab. history.json is every player's, so it's loaded when the tab is opened (player.mount.ts): until then
+ * the tab says it's on its way. With it: the range chips and the chart, or that there are too few points for one.
  */
-function historySection(ctx: Ctx, history: History | null, id: number, open: boolean): Safe | '' {
-  const { t } = ctx;
-  const summary = html`<summary><h2 class="card-h">${t('pp over time')}</h2><span class="history-toggle" aria-hidden="true"></span></summary>`;
-  if (!history) {
-    return html`<details class="section card history" id="history" ${open ? raw('open') : ''}>
-    ${summary}
-    <div class="history-body">
-      <div class="chart-wrap" id="history-chart"></div>
-    </div>
-  </details>`;
-  }
+export function historyBody(ctx: Ctx, history: History | null, id: number): Safe {
+  if (!history) return html`<div class="history-body" id="history"><p class="muted small">${ctx.t('Loading…')}</p></div>`;
   const { recorded, rebuilt } = historyPoints(history, id);
   const ranges = historyRanges(ctx, recorded, rebuilt);
-  if (!ranges.length) return '';
-  return html`<details class="section card history" id="history" ${open ? raw('open') : ''}>
-    ${summary}
-    <div class="history-body">
-      ${ranges.length > 1 ? historyChips(ctx, ranges) : ''}
-      <div class="chart-wrap" id="history-chart">${open ? historyChart(ctx, historyLines(ctx, recorded, rebuilt, ranges[0][2])) : ''}</div>
-    </div>
-  </details>`;
+  return html`<div class="history-body" id="history">
+    ${ranges.length > 1 ? historyChips(ctx, ranges) : ''}
+    <div class="chart-wrap" id="history-chart">${historyChart(ctx, historyLines(ctx, recorded, rebuilt, ranges[0]?.[2] ?? -Infinity))}</div>
+  </div>`;
 }
 
 export const historyChips = (ctx: Ctx, ranges: HistoryRange[]): Safe => chipGroup(ctx.t('Range'), 'range', ranges.map(([key, label]) => [key, label]), 'all');
@@ -516,25 +533,35 @@ export function profileLine(ctx: Ctx, data: Data, state: State): Safe {
         ].filter(Boolean).map((part, i) => html`${i ? html`<span class="sep-dot" aria-hidden="true"> · </span>` : ''}${part}`)}</p>`;
 }
 
-function profileHead(ctx: Ctx, data: Data, state: State, badges: Badge[]): Safe {
+function profileHead(ctx: Ctx, data: Data, state: State): Safe {
   const { t } = ctx;
   const { id, row } = data;
   const players = data.core.players;
   const name = players.name.at(row);
   const onOsu = t('{name} on osu!', { name });
-  return html`<header class="profile-head">
-      <a class="avatar-link" href="${osuUser(id)}" target="_blank" rel="noopener" aria-label="${onOsu}" title="${onOsu}">${avatar(ctx, players, row, 'avatar-lg')}</a>
-      <div class="profile-info">
+  const place = bestPlace(ctx, players, row);
+  return html`<header class="band${inkClass(players, row, place?.[0] ?? 0)}"${toneStyle(tone(data))}>
+      <a class="band-face" href="${osuUser(id)}" target="_blank" rel="noopener" aria-label="${onOsu}" title="${place ? `${place[1]}: ${ctx.fmt.rank(place[0])}` : onOsu}">${cardFace(ctx, players, row, place?.[0] ?? 0)}</a>
+      <div class="band-text">
         <h1><a class="title-link ${nameClass(ctx, players, row)}" href="${osuUser(id)}" target="_blank" rel="noopener" title="${onOsu}">${name}</a>${isLegend(ctx, players, row) ? legendTag(ctx) : ''}</h1>
         ${profileLine(ctx, data, state)}
-        <div class="links">
-          <a class="btn btn-small btn-icon" href="/compare/${id}" aria-label="${t('Compare {name} with another player', { name })}" title="${t('Compare with another player')}">${COMPARE_ICON}</a>
-          ${badges.length ? badgePeek(ctx, badges) : ''}
-        </div>
       </div>
+      ${stats(ctx, players, row, id)}
       ${jersey(ctx, players, row)}
     </header>`;
 }
+
+/** The board the player stands highest on, for the figure on their picture: [place, the board's name]. */
+function bestPlace(ctx: Ctx, players: Players, row: number): [number, string] | null {
+  const places: [number, string][] = ([[players.rankC[row], ctx.t('Converts')], [players.rankU[row], ctx.t('Loved')], [players.country[row], ctx.t('Ranked')]] as [number, string][]).filter(p => p[0]);
+  return places.length ? places.reduce((a, b) => (b[0] < a[0] ? b : a)) : null;
+}
+
+/** What to do with the profile, at the end of the tabs' line. */
+const profileActions = ({ t }: Ctx, id: number, name: string, peek: Safe | ''): Safe => html`<div class="profile-actions">
+  <a class="btn btn-small btn-icon" href="/compare/${id}" aria-label="${t('Compare {name} with another player', { name })}" title="${t('Compare with another player')}">${COMPARE_ICON}</a>
+  ${peek}
+</div>`;
 
 function stats(ctx: Ctx, players: Players, row: number, id: number): Safe {
   const { t, fmt } = ctx;
@@ -542,7 +569,7 @@ function stats(ctx: Ctx, players: Players, row: number, id: number): Safe {
   const global = players.global[row], country = players.country[row];
   return html`<div class="stats">
       ${rankStat(ctx, t('Converts'), players.rankC[row], 'PT', players.cv[row] / 100, { noRank: t('Unranked'), cls: 'stat-c', board: 'converts', id })}
-      ${rankStat(ctx, t('Loved & Unranked'), players.rankU[row], 'PT', players.ul[row] / 100, { noRank: t('Unranked'), cls: 'stat-u', board: 'loved', id })}
+      ${rankStat(ctx, t('Loved'), players.rankU[row], 'PT', players.ul[row] / 100, { noRank: t('Unranked'), cls: 'stat-u', board: 'loved', id })}
       ${!isInactiveOnOsu(players, row)
         // osu!'s own country rank leads, like the two tiles before it; the global rank goes under the pp.
         ? country
@@ -583,8 +610,11 @@ function signatureSection(ctx: Ctx, signature: Signature): Safe {
   const { t, fmt } = ctx;
   return html`<section class="section card signature" id="signature">
       <h2 class="card-h">${t('Signature map')} <span class="faint">· ${t(signature.kind)}</span></h2>
-      ${mapLink(ctx, signature.s[S.MAP], signature.meta)}
-      <div class="mt-2 score-line">${catChip(ctx, signature.cat)} ${scoreStats(ctx, signature.s)} <span>${fmt.pp(signature.s[S.PP])} pp</span> <span class="faint">${fmt.date(signature.s[S.TIME])}</span></div>
+      <a class="signature-map" href="/map/${signature.s[S.MAP]}">
+        ${wideArt(signature.meta?.[M.SET], 'signature-art')}
+        <b>${mapLabel(ctx, signature.s[S.MAP], signature.meta)}</b>
+        <span class="score-line">${starsBadge(ctx, signature.meta?.[M.STARS])} ${catChip(ctx, signature.cat)} ${scoreStats(ctx, signature.s)} <span>${ppText(ctx, signature.s[S.PP])}</span> <span class="faint">${fmt.date(signature.s[S.TIME])}</span></span>
+      </a>
     </section>`;
 }
 
@@ -765,22 +795,24 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   ] as [string, string, Safe | ''][]).filter(([, , part]) => part);
   const jumps = side.map(([anchor, label]) => [anchor, label] as const);
 
-  return html`
-    ${profileHead(ctx, data, state, badgesOf(ctx, data))}
+  // On a wide screen they stand in two columns: what the player is known for, then their duels and bananas.
+  const column = (anchors: readonly string[]) => side.filter(([anchor]) => anchors.includes(anchor)).map(([, , part]) => part);
+  const columns = [column(['signature', 'trophies']), column(['duels', 'bananas'])].filter(parts => parts.length);
+  const badges = badgesOf(ctx, data);
 
-    ${stats(ctx, players, row, id)}
+  return html`
+    ${profileHead(ctx, data, state)}
 
     ${jumps.length ? html`<nav class="jump-links profile-jumps" aria-label="${t('On this page')}">${jumps.map(([anchor, label]) => html`<a href="#${anchor}">${label}</a>`)}</nav>` : ''}
 
-    ${historySection(ctx, data.history, id, state.chartOpen)}
-
-    <div class="${side.length ? 'goal-columns profile-columns' : ''}">
-      <section class="section" id="plays">
-        <h2 class="sr-only">${t('Plays')}</h2>
+    <section class="section" id="plays">
+      <h2 class="sr-only">${t('Plays')}</h2>
+      <div class="plays-top">
         <div id="play-tabs">${listTabs(ctx, id, counts, tab)}</div>
-        <div id="play-list">${listBody(ctx, file, name, counts, tab, state.query)}</div>
-      </section>
-      ${side.length ? html`<aside class="goal-side profile-side">${side.map(([, , part]) => part)}</aside>` : ''}
-    </div>
+        ${profileActions(ctx, id, name, badges.length ? badgePeek(ctx, badges) : '')}
+      </div>
+      <div id="play-list">${listBody(ctx, file, name, counts, tab, state.query, data.history)}</div>
+    </section>
+    ${columns.length ? html`<div class="profile-more${columns.length > 1 ? ' two' : ''}">${columns.map(parts => html`<div>${parts}</div>`)}</div>` : ''}
   `;
 }

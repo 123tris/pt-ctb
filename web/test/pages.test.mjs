@@ -42,13 +42,13 @@ const count = (page, pattern) => [...page.matchAll(pattern)].length;
 const h1 = page => page.match(/<h1>([\s\S]*?)<\/h1>/)?.[1];
 
 test('which of these pages the new client draws, and their first data', () => {
-  assert.deepEqual(firstData('/players'), { packs: ['packs/core.ptcb'], json: [] });
+  assert.deepEqual(firstData('/players'), { packs: ['packs/core.ptcb'], json: ['player-tones.json'] });
   assert.deepEqual(firstData('/commands/'), { packs: [], json: ['commands.json'] });
   for (const name of ['glossary', 'privacy', 'join']) assert.deepEqual(firstData(`/${name}`), { packs: [], json: [] }, name);
   assert.equal(firstData('/players/2'), null);
   assert.equal(firstData('/teams'), null);
   // The edge fetches only what a page needs, and adds nothing to a text page.
-  assert.deepEqual(manifestsFor('/players'), { packs: true, meta: false });
+  assert.deepEqual(manifestsFor('/players'), { packs: true, meta: true });
   assert.deepEqual(manifestsFor('/commands'), { packs: false, meta: true });
   assert.deepEqual(manifestsFor('/glossary'), { packs: false, meta: false });
   const page = '<html><head></head><body></body></html>';
@@ -171,7 +171,7 @@ const OLD_SORTS = {
   last: (a, b) => (b.last || 0) - (a.last || 0),
   name: (a, b) => a.name.localeCompare(b.name, 'en'),
 };
-const cardIds = page => [...page.matchAll(/<a class="card card-link" href="\/player\/(\d+)">/g)].map(m => Number(m[1]));
+const cardIds = page => [...page.matchAll(/<a class="pcard[^"]*" href="\/player\/(\d+)">/g)].map(m => Number(m[1]));
 
 test('the players: every one, in each sort’s order, as the old page sorts players.json', { skip: noPacks }, () => {
   const pack = core();
@@ -187,12 +187,12 @@ test('the players: every one, in each sort’s order, as the old page sorts play
   const page = String(players.render(en, pack, players.readState({})));
   assert.equal(h1(page), 'Players');
   assert.match(page, new RegExp(`<p class="result-count" id="count">${list.length} players</p>`));
-  assert.ok(page.includes(`All ${list.length} Portuguese players the bot tracks.`));
   // A card's figures, as the old page shows players.json's.
   const top = [...list].sort(OLD_SORTS.cv)[0];
   const card = page.slice(page.indexOf(`href="/player/${top.id}"`)).split('</a>')[0];
-  assert.ok(card.includes(`<span class="text-lg fw-600">${escape(top.name)}</span>`));
-  assert.deepEqual([...card.matchAll(/<dd>([^<]*)<\/dd>/g)].map(m => m[1]), [top.cv, top.ul, top.pp].map(n => en.fmt.num(n)));
+  assert.ok(card.includes(`>${escape(top.name)}</span>`));
+  assert.match(page, new RegExp(`<a class="pcard place-1" href="/player/${top.id}">`));
+  assert.deepEqual([...card.matchAll(/<span><span>[^<]*<\/span><b>([^<]*)<\/b><\/span>/g)].slice(0, 3).map(m => m[1]), [top.cv, top.ul, top.pp].map(n => en.fmt.num(n)));
 });
 
 test('the players: pages, the search and its empty state', { skip: noPacks }, () => {
