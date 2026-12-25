@@ -30,7 +30,7 @@ const ALLOW = [
   { rule: 'font-size', at: /^\.chart text$/, why: 'SVG text, sized in the chart’s own units (12, the scale’s floor)' },
   { rule: 'font-size', at: /jersey-glyph/, why: 'the profile’s Dan numeral is art, sized to its corner (§4: sizes from geometry)' },
   { rule: 'letter-spacing', at: /^(\.brand|\.mod|\.stat-unit|html\[data-env\] \.brand::after)$/, why: 'the wordmark, osu!’s mod pills, the “PT” unit and the DEV tag: marks, not labels' },
-  { rule: 'italic', at: /^(\.event \.quip|\.where \.quote)$/, why: 'the one-line event quip and its quote (§3)' },
+  { rule: 'italic', at: /^(\.event \.quip|\.feed-text \.quip|\.where \.quote)$/, why: 'the one-line event quip and its quote (§3)' },
   { rule: 'dashed', at: /legend-dashed/, why: 'the chart legend’s key for the estimated line (§10)' },
   { rule: 'gradient', at: /^\.goal-year$/, why: 'a hard stop that fills a column to its share, not a blend' },
   { rule: 'gradient', at: /^\.songs-art::after$|^\.song-wide$/, why: 'song select’s art fades out under the map’s name (§5)' },

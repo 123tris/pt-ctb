@@ -18,7 +18,9 @@ import { empty, placeTop } from '../ui/page.ts';
 import { GOAL_TABS } from '../places.ts';
 import { challengeLabels, tournamentsTab, type Slug } from '../ui/challenge-tabs.ts';
 import { playerLinkId, ppText, type Players } from '../ui/players.ts';
-import { bannerArt, mapLink, mapText, osuMap, starsBadge, type MapMeta } from '../ui/maps.ts';
+import { mapLink, starsBadge, type MapMeta } from '../ui/maps.ts';
+import { mapHead } from '../ui/map-head.ts';
+import { readTones, type Tone, type ToneFile } from '../ui/tone.ts';
 import { catChip, playRow, playRows, posBadge, scoreStats, scoreWhen, type Cat, type Play } from '../ui/scores.ts';
 import { passCounts, topStage } from '../ui/ladder.ts';
 import { danName } from '../ui/events.ts';
@@ -101,6 +103,8 @@ export interface Data {
   duels: DuelsFile | null;
   /** economy.json on the Bounties tab, once the bot has started Bananas. */
   economy: bounties.Economy | null;
+  /** The covers' colours (ui/tone.ts), on the map of the week's tab. */
+  tones?: ToneFile | null;
   /** Signing in works on this address (client/bananas.ts signInHere()). */
   signInHere: boolean;
   /** The community challenges' list on its tab (the site's endpoints, client/challenges.ts); null on the others. */
@@ -198,40 +202,27 @@ function boardTable(ctx: Ctx, rows: readonly BoardRow[], players: Players, label
   </table></div>`;
 }
 
-/** The map of the week: its banner with the countdown, then this week's plays and the all-time top 10. */
+/** The map of the week: its head as on its own page (ui/map-head.ts), how long it has left, then this week's plays and the all-time top 10. */
 function weekSection(ctx: Ctx, week: Week | null, maps: Record<string, MapMeta>, players: Players, now: Running): Safe {
   const { t, th } = ctx;
   if (!week) return empty(t('No map of the week yet.'));
   const meta = maps[week.map];
-  const { title, sub } = mapText(ctx, week.map, meta);
   return html`
-    <section class="banner">
-      ${bannerArt(ctx, meta?.[M.SET])}
-      <div class="banner-body">
-        <div class="links">
-          <span class="badge badge-accent">${t('Week {n}', { n: week.id.split('-W')[1] })}</span>
-          ${catChip(ctx, week.cat)} ${meta ? starsBadge(ctx, meta[M.STARS]) : ''} ${challengeChips(ctx, week.map, now, 'week')}
-        </div>
-        <h3 class="banner-title"><a href="/map/${week.map}">${title}</a></h3>
-        <div class="sub">${sub}</div>
-        <p class="m-0 mt-3">${th('Ends in {countdown}', { countdown: html`<span class="countdown" id="countdown">${countdown(ctx, week.end)}</span>` })}</p>
-      </div>
-    </section>
-    <div class="mt-3 mb-6 btn-row">
-      <a class="btn btn-primary" href="${osuMap(week.map)}" target="_blank" rel="noopener">${t('View on osu!')}</a>
-      <a class="btn" href="/map/${week.map}">${t('Full leaderboard')}</a>
-    </div>
-    <div class="section-head"><h2>${t('This week’s plays')}</h2></div>
+    ${mapHead(ctx, {
+      id: week.map, meta, href: `/map/${week.map}`, level: 2,
+      kind: html`<b>${t('Map of the week')}</b> ${catChip(ctx, week.cat)} ${meta ? starsBadge(ctx, meta[M.STARS]) : ''} ${challengeChips(ctx, week.map, now, 'week')}`,
+      ways: html`<a class="btn" href="/map/${week.map}">${t('Full leaderboard')}</a>`,
+    })}
+    <p class="map-facts-line"><span>${t('Week {n}', { n: week.id.split('-W')[1] })} · ${th('Ends in {countdown}', { countdown: html`<span class="countdown" id="countdown">${countdown(ctx, week.end)}</span>` })}</span></p>
+    <div class="section section-head"><h2>${t('This week’s plays')}</h2></div>
     ${week.weekly.length ? boardTable(ctx, week.weekly, players, t('This week’s plays on the map of the week')) : empty(t('Nobody has played this map this week. Be the first!'))}
     <div class="mt-6 section-head"><h2>${t('All-time top')}</h2></div>
     ${boardTable(ctx, week.board.slice(0, 10), players, t('All-time top 10 on the map of the week'))}`;
 }
 
-const weekPanel = (ctx: Ctx, data: Data, now: Running): Safe => html`
-    <section>
-      <div class="section-head"><h2>${ctx.t('Map of the week')}</h2></div>
-      ${weekSection(ctx, data.challenges.week, data.challenges.maps, data.core.players, now)}
-    </section>`;
+/** The map of the week's colour, for its own tab. */
+export const tone = (data: Data, state: State): Tone | null =>
+  (state.tab === 'week' ? readTones(data.tones)(data.challenges.maps[data.challenges.week?.map ?? 0]?.[M.SET]) : null);
 
 /** Vulnerable #1s, maps with one Portuguese player, and popular maps nobody here has played. */
 function targetsPanel(ctx: Ctx, data: Data): Safe {
@@ -271,7 +262,7 @@ function targetsPanel(ctx: Ctx, data: Data): Safe {
 function panel(ctx: Ctx, data: Data, state: State, now: Running): Value {
   const players = data.core.players;
   switch (state.tab) {
-    case 'week': return weekPanel(ctx, data, now);
+    case 'week': return weekSection(ctx, data.challenges.week, data.challenges.maps, players, now);
     case 'targets': return targetsPanel(ctx, data);
     case 'bounties': return bounties.render(ctx, bountiesData(ctx, data, now));
     case 'community': return data.community ? community.render(ctx, { ...data.community, players }) : '';

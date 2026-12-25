@@ -11,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { readCore } from '../src/gen/packs.ts';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
+import { S } from '../src/kernel/model.ts';
 import { momentsOf } from '../src/ui/events.ts';
+import { daysOf } from '../src/ui/feed.ts';
 import { moreLabel, render, readState, shownEvents, stepEnd } from '../src/views/activity.ts';
 import { PT } from '../../assets/js/core/pt.js';
 
@@ -23,24 +25,42 @@ const json = name => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
 /** An event at an hour of a December day, where the test runs. */
 const event = (k, u, day, hour) => ({ k, u, t: new Date(2026, 11, day, hour).getTime() / 1000 });
 
-test('a player’s #1s of one day are one moment, where the newest was; anything else is its own', () => {
+test('on Home, a player’s #1s of one day are one moment, where the newest was; anything else is its own', () => {
   const [a, b, c, d, e] = [event('snipe', 1, 10, 22), event('top', 1, 10, 20), event('snipe', 2, 10, 18), event('snipe', 1, 10, 1), event('snipe', 1, 9, 23)];
   assert.deepEqual(momentsOf([a, b, c, d, e]), [[a, d], [b], [c], [e]]);
   assert.deepEqual(momentsOf([]), []);
 });
 
-test('the feed comes in steps of about 60 events that never cut a moment in two', () => {
-  const some = (n, k, u, day) => Array.from({ length: n }, () => event(k, u, day, 12));
-  // 40 top plays, then one player's 30 #1s of a day, then 50 more top plays.
-  const moments = momentsOf([...some(40, 'top', 1, 12), ...some(30, 'snipe', 2, 11), ...some(50, 'top', 3, 10)]);
-  assert.equal(moments.length, 91);
-  const events = (from, to) => moments.slice(from, to).flat().length;
-  const first = stepEnd(moments, 0), second = stepEnd(moments, first);
-  assert.deepEqual([first, events(0, first)], [41, 70], 'the 30 #1s stay together');
-  assert.deepEqual([second, events(first, second)], [91, 50]);
-  assert.equal(stepEnd(moments, second), 91);
+/** A play on a map at a time, as a score record has it. */
+const play = (map, time) => Object.assign([], { [S.MAP]: map, [S.TIME]: time });
+
+test('the feed says each play once, and a day’s climb on one leaderboard once', () => {
+  const s = play(7, 100);
+  const days = daysOf([
+    { ...event('top', 1, 10, 22), s, i: 3, c: 'r' }, { ...event('snipe', 1, 10, 22), s, v: 9, c: 'c' }, { ...event('top', 1, 10, 22), s, i: 1, c: 'c' },
+    { ...event('pass', 1, 10, 21), v: [4, 5], r: 10, c: 'c', pp: 900 }, { ...event('pass', 1, 10, 9), v: [5, 6], r: 12, c: 'c', pp: 800 }, { ...event('pass', 1, 10, 8), v: [4], r: 40, c: 'u', pp: 1 },
+    { ...event('join', 2, 10, 7) }, { ...event('pass', 1, 9, 9), v: [8], r: 13, c: 'c', pp: 700 },
+  ]);
+  assert.deepEqual(days.map(day => [day.size, day.entries.map(x => x.kind)]), [[7, ['play', 'climb', 'climb', 'line']], [1, ['climb']]]);
+  const [one, climb] = days[0].entries;
+  assert.deepEqual([one.from, one.best, one.cat, one.size], [9, 1, 'c', 3], 'the #1 it took and the best place it has in a list');
+  assert.deepEqual([climb.passed, climb.e.r, climb.size], [[4, 5, 6], 10, 2], 'everyone passed that day, each once, and the rank now');
+});
+
+test('the feed puts a player’s #1s of one day in one row, where the newest was', () => {
+  const snipe = (u, day, hour, map) => ({ ...event('snipe', u, day, hour), s: play(map, hour), v: 9, c: 'c' });
+  const [day, before] = daysOf([snipe(1, 10, 22, 1), snipe(2, 10, 18, 2), snipe(1, 10, 1, 3), snipe(1, 9, 23, 4)]);
+  assert.deepEqual(day.entries.map(x => [x.kind, x.e.u, x.size]), [['run', 1, 2], ['play', 2, 1]]);
+  assert.deepEqual(before.entries.map(x => x.kind), ['play']);
+});
+
+test('the feed comes in steps of about 60 events that never cut a day in two', () => {
+  const some = (n, day) => Array.from({ length: n }, (_, i) => ({ ...event('top', i, day, 12), s: play(i, day), i: 1, c: 'c' }));
+  const days = daysOf([...some(40, 12), ...some(30, 11), ...some(50, 10)]);
+  const first = stepEnd(days, 0), second = stepEnd(days, first);
+  assert.deepEqual([first, second, stepEnd(days, second)], [2, 3, 3], 'the 30 of the second day stay together');
   const text = makeText('en', {});
-  assert.equal(moreLabel({ ...text, fmt: makeFmt(text, { now: () => 0 }) }, moments, first), 'Show 50 more events');
+  assert.equal(moreLabel({ ...text, fmt: makeFmt(text, { now: () => 0 }) }, days, first), 'Show 50 more events');
 });
 
 test('Activity: the feed a page at a time, each filter, recent plays and the week', { skip }, () => {
@@ -50,13 +70,17 @@ test('Activity: the feed a page at a time, each filter, recent plays and the wee
     const text = makeText(lang, lang === 'pt' ? PT : {});
     const now = data.core.info.generatedAt[0];
     const ctx = { ...text, fmt: makeFmt(text, { now: () => now }), now: () => now, data: 'https://data.example/', me: null };
-    const rows = page => (String(page).match(/class="event ev-/g) ?? []).length;
-    const firstStep = events => stepEnd(momentsOf(events), 0);
-    const all = render(ctx, data, readState(ctx, data, {}));
-    assert.equal(rows(all), firstStep(data.activity.events));
+    // A row for every entry of the days shown, and the #1s inside a run each their own.
+    const rows = page => (String(page).match(/<li class="feed-(row|run|line)"/g) ?? []).length;
+    const expected = events => { const days = daysOf(events); return days.slice(0, stepEnd(days, 0)).flatMap(d => d.entries).reduce((n, x) => n + 1 + (x.kind === 'run' ? x.list.length : 0), 0); };
+    const all = String(render(ctx, data, readState(ctx, data, {})));
+    assert.equal(rows(all), expected(data.activity.events));
+    assert.match(all, /<section class="events-day apart">/);
     for (const kind of ['plays', 'challenges', 'boards', 'tips', 'snipe']) {
       const state = readState(ctx, data, { kind });
-      assert.equal(rows(render(ctx, data, state)), firstStep(shownEvents(ctx, data, state.kind)), kind);
+      const page = String(render(ctx, data, state));
+      assert.equal(rows(page), expected(shownEvents(ctx, data, state.kind)), kind);
+      if (state.kind) assert.doesNotMatch(page, /events-day apart/, 'one kind is one list');
     }
     const plays = String(render(ctx, data, readState(ctx, data, { view: 'plays' })));
     assert.equal((plays.match(/<div class="play-row named">/g) ?? []).length, data.activity.recent.length);

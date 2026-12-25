@@ -1,16 +1,15 @@
 // King of the hill, a tab of Challenges (/challenges/hill), as assets/js/pages/hill.js draws it: this month's pool and
 // who holds each crown, the crown table (all time or one season) and the past months. From hill.json
 // (tools/lib/hill.mjs), which Challenges only shows the tab for once the export has it, with players from the core
-// pack. ?season=2026-Q4 opens the crown table on that season; ?tier=challenger shows that tier first on phones;
-// ?at=crowns (CROWNS_HREF) brings the crown table into view.
-// hill.mount.ts handles the season and tier choices.
+// pack. ?season=2026-Q4 opens the crown table on that season; ?at=crowns (CROWNS_HREF) brings the crown table into view.
+// hill.mount.ts handles the season choice.
 
-import { html, raw, type Safe, type Value } from '../kernel/html.ts';
+import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import { M, HILL_SLOTS, HILL_TIERS, HILL_MOD_STARS, sharedRanks } from '../kernel/model.ts';
 import { chipGroup, empty } from '../ui/page.ts';
-import { avatarUrl, isInactive, playerLink, rowOf, statusTag, type Players } from '../ui/players.ts';
-import { cover, mapText, starsBadge, type MapMeta } from '../ui/maps.ts';
+import { avatarSrc, avatarUrl, isInactive, playerLink, rowOf, statusTag, type Players } from '../ui/players.ts';
+import { mapText, rowArt, starsBadge, type MapMeta } from '../ui/maps.ts';
 import { modsBadges } from '../ui/scores.ts';
 import { andList, lisbonDay, monthLabel, nextMonthLabel, seasonLabel, slotName, slotTally, tierName, titleName } from '../ui/hill.ts';
 import { challengeChips, type Running } from '../ui/challenge-chips.ts';
@@ -72,8 +71,6 @@ export interface Hill {
 export interface State {
   /** 'all' or a season's id. */
   scope: string;
-  /** The tier phones show first. */
-  tier: string;
   /** The address points at the crown table (?at=crowns): the page opens scrolled to it. */
   crowns: boolean;
 }
@@ -102,7 +99,6 @@ export const scopes = (ctx: Ctx, hill: Hill): [string, string][] => [['all', ctx
 export function readState(ctx: Ctx, hill: Hill, query: Record<string, string | undefined>): State {
   return {
     scope: scopes(ctx, hill).some(([id]) => id === query.season) ? query.season! : 'all',
-    tier: (HILL_TIERS as string[]).includes(query.tier ?? '') ? query.tier! : 'open',
     crowns: query.at === 'crowns',
   };
 }
@@ -138,56 +134,49 @@ function tierStars({ fmt }: Ctx, tier: string, pool: readonly Slot[], maps: Reco
   return !stars.length ? '' : low === high ? fmt.num(low, 1) : `${fmt.num(low, 1)}–${fmt.num(high, 1)}`;
 }
 
-/** "Open · 6.2–7.8★": a tier with its maps' stars. */
-function tierHead(ctx: Ctx, tier: string, pool: readonly Slot[], maps: Record<string, MapMeta>): string {
-  const stars = tierStars(ctx, tier, pool, maps);
-  return stars ? ctx.t('{tier} · {stars}★', { tier: tierName(ctx, tier), stars }) : tierName(ctx, tier);
-}
-
 /**
- * One slot of one tier: the map (cover, stars, title), then the holder and their hill score, when the play was set
- * (linked to it on osu! when known), the snipes if any, and the chips of the other challenges the map is in. A free slot
- * says "Up for grabs", or "Nobody kept this crown" once the month is over (`closed`).
+ * One slot of one tier: the map's art with its stars, the map, and whether anyone holds it. A held one is gold, with the
+ * holder's face, their hill score, when the play was set (linked to it on osu! when known) and the snipes if any; a free
+ * one says "Up for grabs", or "Nobody kept this crown" once the month is over (`closed`). The whole tile is the map's
+ * link. Then the chips of the other challenges the map is in.
  */
-function slotCell(ctx: Ctx, s: Slot | undefined, maps: Record<string, MapMeta>, players: Players, closed: boolean, running: Running | null): Safe {
+function slotTile(ctx: Ctx, s: Slot | undefined, maps: Record<string, MapMeta>, players: Players, closed: boolean, running: Running | null): Safe {
   const { t, fmt } = ctx;
-  if (!s) return html`<div class="hill-cell"></div>`;
+  if (!s) return html`<div></div>`;
   const meta = maps[s.map];
-  const { title, sub } = mapText(ctx, s.map, meta);
+  const { title } = mapText(ctx, s.map, meta);
   const h = s.holder;
+  const row = h ? rowOf(players, h.u) : -1;
   const when = h?.time ? (closed ? fmt.date(h.time) : fmt.ago(h.time)) : '';
   const chips = running ? challengeChips(ctx, s.map, running, 'hill') : [];
-  return html`<div class="hill-cell" data-tier="${s.tier}">
-    <a class="map" href="/map/${s.map}">
-      ${cover(meta, 'list', 'map-cover hill-cover')}
-      <span class="map-title" title="${title} ${sub}">${starsBadge(ctx, slotStars(s, maps))} ${title} <span class="map-sub">${sub}</span></span>
-    </a>
-    <div class="hill-holder">${h ? html`
-      ${who(ctx, players, h.u, h.name, 'avatar-sm')}
-      ${h.score !== undefined ? html`<span class="hill-score">${fmt.num(h.score)}</span>` : ''}
-      ${['FM', 'CV'].includes(s.slot) && h.mods ? modsBadges(h.mods) : ''}
-      ${when ? (h.url ? html`<a class="dim-link" href="${h.url}" target="_blank" rel="noopener" title="${t('This play on osu!')}">${when}</a>`
-        : html`<span class="faint" title="${fmt.dateTime(h.time!)}">${when}</span>`) : ''}`
-      : closed ? html`<span class="faint">${t('Nobody kept this crown')}</span>` : html`<span class="hill-free">${t('Up for grabs')}</span>`}
-      ${s.snipes ? html`<span class="faint">${fmt.plural(s.snipes, 'snipe')}</span>` : ''}
-      ${chips}
+  return html`<div class="hill-tile${h ? ' held' : ''}">
+    <div class="hill-art">${rowArt(meta)}${starsBadge(ctx, slotStars(s, maps))}${h ? html`<img class="hill-face" ${row < 0 ? html`src="${avatarUrl(h.u)}"` : avatarSrc(ctx, players, row, 84)} alt="" width="84" height="84" loading="lazy" decoding="async" data-hide-broken>` : ''}</div>
+    <div class="hill-text">
+      <span class="sr-only">${tierName(ctx, s.tier)}: </span><a class="hill-map" href="/map/${s.map}" title="${title}">${meta?.[M.TITLE] ?? title}</a>
+      ${meta ? html`<span class="hill-diff">${meta[M.ARTIST]} [${meta[M.VERSION]}]</span>` : ''}
+      <span class="hill-keeper">${h ? html`<a href="/player/${h.u}"><b>${whoName(players, h.u, h.name)}</b></a>
+        ${h.score !== undefined ? html`<span>${fmt.num(h.score)}</span>` : ''}
+        ${['FM', 'CV'].includes(s.slot) && h.mods ? modsBadges(h.mods) : ''}
+        ${when ? (h.url ? html`<a href="${h.url}" target="_blank" rel="noopener" title="${t('This play on osu!')}">${when}</a>`
+          : html`<span title="${fmt.dateTime(h.time!)}">${when}</span>`) : ''}`
+        : closed ? t('Nobody kept this crown') : html`<span class="hill-open">${t('Up for grabs')}</span>`}
+        ${s.snipes ? html`<span>${fmt.plural(s.snipes, 'snipe')}</span>` : ''}</span>
+      ${chips.length ? html`<span class="hill-chips">${chips}</span>` : ''}
     </div>
   </div>`;
 }
 
-/**
- * A pool as one list of six rows, NM to Convert, with the Open and Challenger cells side by side under a line naming
- * each tier and its stars. On phones one tier shows at a time (`tier`, chosen with the chips above it).
- */
-function poolGrid(ctx: Ctx, pool: readonly Slot[], maps: Record<string, MapMeta>, players: Players,
-  { closed = false, running = null, tier = 'open' }: { closed?: boolean; running?: Running | null; tier?: string } = {}): Safe {
+/** The kind of a slot's plate: the mod's own colour, white for no mods, an outline for any mods and blue for a convert. */
+const slotPlate = (ctx: Ctx, slot: string): Safe => html`<b class="slot-plate slot-${slot.toLowerCase()}">${slotName(ctx, slot)}</b>`;
+
+/** A pool as a board: a row per mod, with the Open and Challenger maps side by side under each tier's name and stars. */
+function poolBoard(ctx: Ctx, pool: readonly Slot[], maps: Record<string, MapMeta>, players: Players, closed: boolean, running: Running | null): Safe {
   const at = (slot: string, x: string) => pool.find(s => s.slot === slot && s.tier === x);
-  return html`<div class="hill-pool" data-show="${tier}">
-    <div class="hill-tiers" aria-hidden="true"><span></span>${HILL_TIERS.map(x => html`<span data-tier="${x}">${tierHead(ctx, x, pool, maps)}</span>`)}</div>
-    <div class="rows">${HILL_SLOTS.filter(slot => HILL_TIERS.some(x => at(slot, x))).map(slot => html`<div class="row hill-row">
-      <span class="hill-slot">${slotName(ctx, slot)}</span>
-      ${HILL_TIERS.map(x => html`<div class="hill-tier-cell" data-tier="${x}"><span class="sr-only">${tierName(ctx, x)}: </span>${slotCell(ctx, at(slot, x), maps, players, closed, running)}</div>`)}
-    </div>`)}</div>
+  return html`<div class="hill-board">
+    <div class="hill-line hill-heads"><span></span>${HILL_TIERS.map(x => html`<span><b>${tierName(ctx, x)}</b> ${tierStars(ctx, x, pool, maps) && `${tierStars(ctx, x, pool, maps)}★`}</span>`)}</div>
+    ${HILL_SLOTS.filter(slot => HILL_TIERS.some(x => at(slot, x))).map(slot => html`<div class="hill-line">
+      ${slotPlate(ctx, slot)}${HILL_TIERS.map(x => slotTile(ctx, at(slot, x), maps, players, closed, running))}
+    </div>`)}
   </div>`;
 }
 
@@ -210,7 +199,7 @@ function leftWords(ctx: Ctx, end: number): string {
  * This month: one line on where it stands (time left, crowns taken, who leads), then its pool. Once its end has passed
  * and before the bot settles it, the line says so and the free slots read as kept by nobody.
  */
-function currentSection(ctx: Ctx, current: Hill['current'], maps: Record<string, MapMeta>, players: Players, running: Running, tier: string): Safe {
+function currentSection(ctx: Ctx, current: Hill['current'], maps: Record<string, MapMeta>, players: Players, running: Running): Safe {
   const { t, th, fmt } = ctx;
   if (!current) return html`<section class="section"><div class="section-head"><h2>${t('This month')}</h2></div>
     ${empty(t('The next pool appears here when the month starts.'))}</section>`;
@@ -221,20 +210,17 @@ function currentSection(ctx: Ctx, current: Hill['current'], maps: Record<string,
   const { leaders } = current;
   const crowns = leaders && (leaders.players.length > 1 ? t('{crowns} each', { crowns: fmt.plural(leaders.held, 'crown') }) : fmt.plural(leaders.held, 'crown'));
   const counts = { held: fmt.num(held), total: fmt.num(current.pool.length) };
+  const day = lisbonDay(ctx, current.end - 1);
   return html`<section class="section">
-    <div class="section-head"><h2>${monthLabel(ctx, current.month)}</h2></div>
-    ${ended ? html`
-      <p class="hill-lead">${t('Ended {date} · {held} of {total} crowns kept', { date: lisbonDay(ctx, current.end - 1), ...counts })}</p>
-      <p class="hill-lead-sub">${leaders ? th('Most crowns (final after the bot’s next update): {players} with {crowns}.', { players: names(ctx, players, leaders.players), crowns }) : ''}
-        ${t('{month}’s pool appears after that.', { month: nextMonthLabel(ctx, current.month) })}</p>`
-    : html`<p class="hill-lead">${leaders
-      ? th(LEADS[leaders.players.length > 1 ? 'many' : 'one'], {
-        left: leftWords(ctx, current.end), ...counts, players: names(ctx, players, leaders.players), crowns,
-      })
-      : t('{left} · {held} of {total} crowns taken', { left: leftWords(ctx, current.end), ...counts })}</p>
-      <p class="hill-lead-sub">${t('Ends {date}, Lisbon time.', { date: lisbonDay(ctx, current.end - 1) })}</p>`}
-    <div class="hill-pick">${chipGroup(t('Tier'), 'tier', HILL_TIERS.map((x): [string, Value] => [x, tierName(ctx, x)]), tier)}</div>
-    ${poolGrid(ctx, current.pool, maps, players, { closed: ended, running: ended ? null : running, tier })}
+    <div class="hill-top"><h2>${monthLabel(ctx, current.month)}</h2>
+    <p>${ended ? html`${t('Ended {date} · {held} of {total} crowns kept', { date: day, ...counts })}
+      · ${leaders ? th('Most crowns (final after the bot’s next update): {players} with {crowns}.', { players: names(ctx, players, leaders.players), crowns }) : ''}
+        ${t('{month}’s pool appears after that.', { month: nextMonthLabel(ctx, current.month) })}`
+    : leaders ? th(LEADS[leaders.players.length > 1 ? 'many' : 'one'], {
+      left: leftWords(ctx, current.end), ...counts, players: names(ctx, players, leaders.players), crowns,
+    }) : t('{left} · {held} of {total} crowns taken', { left: leftWords(ctx, current.end), ...counts })}</p></div>
+    ${poolBoard(ctx, current.pool, maps, players, ended, ended ? null : running)}
+    ${ended ? '' : html`<p class="hill-note">${held ? t('A gold map has someone on top. Beat their score before the end of {date}, Lisbon time, and it’s yours.', { date: day }) : t('Ends {date}, Lisbon time.', { date: day })}</p>`}
   </section>`;
 }
 
@@ -321,7 +307,7 @@ export function render(ctx: Ctx, hill: Hill, players: Players, running: Running,
   const season = seasons.find(s => s.id === state.scope) ?? null;
   const rows = tableRows(hill, state.scope);
   return html`
-    ${currentSection(ctx, current, maps, players, running, state.tier)}
+    ${currentSection(ctx, current, maps, players, running)}
     <section class="section" id="hill-crowns">
       <div class="section-head"><h2>${t('Crown table')}</h2></div>
       ${choices.length > SCOPE_CHIPS ? html`<div class="toolbar"><label class="hill-scope-label" for="hill-scope">${t('Crowns from')}</label>

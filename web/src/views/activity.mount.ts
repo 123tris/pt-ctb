@@ -4,7 +4,7 @@
 import type { Ctx } from '../kernel/ctx.ts';
 import { announce, writeQuery } from '../client/ui.ts';
 import { setPressed } from '../client/dom.ts';
-import { dayOf, momentsOf } from '../ui/events.ts';
+import { daysOf } from '../ui/feed.ts';
 import { resultCount } from '../ui/page.ts';
 import { feed, feedItems, moreLabel, shownEvents, stepEnd, type Data, type State } from './activity.ts';
 
@@ -16,27 +16,28 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, start: State): vo
 
   /** Wires the "Show more" button of the feed that's drawn. */
   const wireMore = () => {
-    const moments = momentsOf(shownEvents(ctx, data, kind));
-    const box = list.querySelector('.feed');
+    const days = daysOf(shownEvents(ctx, data, kind));
+    const box = list.querySelector('.feed-days');
     const more = list.querySelector<HTMLElement>('.feed-more');
     const button = more?.querySelector('button');
     if (!box || !more || !button) return;
-    let shown = stepEnd(moments, 0);
+    let shown = stepEnd(days, 0);
+    const of = kind;
     button.addEventListener('click', () => {
-      const to = stepEnd(moments, shown);
-      box.insertAdjacentHTML('beforeend', String(feedItems(ctx, moments.slice(shown, to), data, dayOf(moments[shown - 1][0]))));
+      const to = stepEnd(days, shown);
+      box.insertAdjacentHTML('beforeend', String(feedItems(ctx, days.slice(shown, to), data, of)));
       shown = to;
-      more.hidden = shown >= moments.length;
-      button.textContent = moreLabel(ctx, moments, shown);
+      more.hidden = shown >= days.length;
+      button.textContent = moreLabel(ctx, days, shown);
       // The button goes once everything is shown: keep keyboard focus on the page instead of losing it.
-      if (more.hidden) box.lastElementChild?.querySelector<HTMLElement>('.what a')?.focus();
+      if (more.hidden) box.lastElementChild?.querySelector<HTMLElement>('.feed-text a')?.focus();
     });
   };
 
   const draw = ({ speak = false } = {}) => {
     setPressed(root, 'kind', kind);
     const events = shownEvents(ctx, data, kind);
-    list.innerHTML = String(feed(ctx, data, events));
+    list.innerHTML = String(feed(ctx, data, kind));
     wireMore();
     count.textContent = resultCount(ctx, events.length, data.activity.events.length, 'event');
     if (speak) announce(count.textContent);

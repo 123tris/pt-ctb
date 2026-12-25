@@ -42,7 +42,7 @@ export interface ActivityEvent {
   mo?: string;
 }
 
-const who = (ctx: Ctx, players: Players, id: number): Safe => {
+export const who = (ctx: Ctx, players: Players, id: number): Safe => {
   const row = rowOf(players, id);
   return html`<a href="/player/${id}"><b class="${row < 0 ? '' : nameClass(ctx, players, row)}">${playerName(players, id)}</b></a>`;
 };
@@ -56,7 +56,8 @@ const BOUNTY_POSTED: Record<string, string> = /* i18n */ {
   fc: '{who} put {stake} on an FC', pass: '{who} put {stake} on a first pass', snipe: '{who} put {stake} on taking the #1',
 };
 
-function describe(ctx: Ctx, e: ActivityEvent, players: Players, maps: Record<string, MapMeta>): { what: Value; where: Value } {
+/** An event in words: what happened, and where (a map, a duel, a rank); for a claimed bounty, what it paid too. */
+export function describe(ctx: Ctx, e: ActivityEvent, players: Players, maps: Record<string, MapMeta>): { what: Value; where: Value; pot?: Value } {
   const { t, th, fmt } = ctx;
   // A play's map, or the map a crown or bounty event names.
   const mapId = e.s ? e.s[S.MAP] : e.m;
@@ -78,8 +79,10 @@ function describe(ctx: Ctx, e: ActivityEvent, players: Players, maps: Record<str
         where: html`<a class="dim-link" href="/duel/${e.d}">${t('See the duel')}</a>${e.r !== undefined ? html` · ${th('{change} rating', { change: deltaText(ctx, e.r) })}` : ''}`,
       };
     }
-    case 'bounty':
-      return { what: th(BOUNTY_CLAIMED[e.g!], { who: by }), where: e.a ? html`${map} · ${t('{n} from the pot', { n: bananas(ctx, e.a) })}` : map };
+    case 'bounty': {
+      const pot = e.a ? t('{n} from the pot', { n: bananas(ctx, e.a) }) : '';
+      return { what: th(BOUNTY_CLAIMED[e.g!], { who: by }), where: pot ? html`${map} · ${pot}` : map, pot };
+    }
     case 'post':
       return { what: th(BOUNTY_POSTED[e.g!], { who: by, stake: bananas(ctx, e.a!) }), where: map };
     case 'tip':
@@ -116,7 +119,7 @@ function describe(ctx: Ctx, e: ActivityEvent, players: Players, maps: Record<str
  * The Discord's reaction to an event, in its own words, only for the few moments that have a real in-joke (a no-fail
  * "snipe", Tris losing a #1, Christmas, a TrisAcc FC). Most events have none (DESIGN.md §12). Stable per event.
  */
-function quip(ctx: Ctx, e: ActivityEvent): string | null {
+export function quip(ctx: Ctx, e: ActivityEvent): string | null {
   const lines = quips(ctx);
   const date = new Date(e.t * 1000);
   switch (e.k) {
@@ -137,7 +140,7 @@ function quip(ctx: Ctx, e: ActivityEvent): string | null {
  * never their own.
  */
 const TIPPABLE = new Set(['snipe', 'top', 'dan', 'crown', 'duel', 'bounty']);
-const tipLink = (ctx: Ctx, e: ActivityEvent, players: Players): Safe | '' => (TIPPABLE.has(e.k) && ctx.me !== null && ctx.me !== e.u
+export const tipLink = (ctx: Ctx, e: ActivityEvent, players: Players): Safe | '' => (TIPPABLE.has(e.k) && ctx.me !== null && ctx.me !== e.u
   ? html`<a class="event-tip small" href="/player/${e.u}?tip=1" aria-label="${ctx.t('Tip {name}', { name: playerName(players, e.u) })}">${ctx.t('Tip')}</a>`
   : '');
 

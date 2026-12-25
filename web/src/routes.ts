@@ -37,11 +37,11 @@ export const mapBucket = (id: number) => `maps/${id % 128}.json`;
 
 /** The Challenges tabs that add a JSON file of their own to challenges.json and bounties.json. */
 const TAB_JSON: Record<string, string> = {
-  dan: 'dan.json', hill: 'hill.json', duels: 'duels.json', bounties: 'economy.json', completion: 'completion.json',
+  week: SET_TONES, dan: 'dan.json', hill: 'hill.json', duels: 'duels.json', bounties: 'economy.json', completion: 'completion.json',
 };
 
 /** The Challenges tabs with no file of their own. */
-const TABS_WITHOUT_JSON = new Set(['week', 'targets', 'community']);
+const TABS_WITHOUT_JSON = new Set(['targets', 'community']);
 
 /** The JSON a Challenges tab's first view needs (no tab, or an unknown one, shows Completion). */
 const challengesJson = (tab: string | undefined) => {

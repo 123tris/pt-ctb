@@ -8,11 +8,13 @@ import { page } from '../client/page.ts';
 import { store } from '../client/boot.ts';
 import { NotFound } from '../kernel/store.ts';
 import { signInHere } from '../client/bananas.ts';
+import { loadTones } from '../client/tones.ts';
+import { SET_TONES } from '../ui/tone.ts';
 import { challengesApi } from '../client/challenges.ts';
 import { readCore } from '../gen/packs.ts';
 import type { Manifest } from '../kernel/store.ts';
 import { CORE } from '../routes.ts';
-import { askedTab, readState, render, title, type Challenges, type Data, type SiteBrief } from '../views/challenges.ts';
+import { askedTab, readState, render, title, tone, type Challenges, type Data, type SiteBrief } from '../views/challenges.ts';
 import { mount } from '../views/challenges.mount.ts';
 import type { Dan } from '../views/dan.ts';
 import type { Hill } from '../views/hill.ts';
@@ -34,7 +36,7 @@ export default page<Data>({
   old: 'challenges',
   load: async (_, { params }) => {
     const asked = askedTab(params.tab);
-    const [core, challenges, board, site, dan, completion, hill, duels, economy, community] = await Promise.all([
+    const [core, challenges, board, site, dan, completion, hill, duels, economy, community, tones] = await Promise.all([
       store.pack(CORE, readCore),
       store.json<Challenges>('challenges.json'),
       optional(store.json<Board>('bounties.json')),
@@ -45,10 +47,12 @@ export default page<Data>({
       asked === 'duels' ? ifListed<DuelsFile>('duels.json') : null,
       asked === 'bounties' ? ifListed<Economy>('economy.json').catch(() => null) : null,
       asked === 'community' ? communityList() : null,
+      asked === 'week' ? loadTones(SET_TONES) : null,
     ]);
-    return { core, challenges, board, site, dan, completion, hill, duels, economy, community, signInHere: Boolean(signInHere()) };
+    return { core, challenges, board, site, dan, completion, hill, duels, economy, community, tones, signInHere: Boolean(signInHere()) };
   },
   title: (ctx, data, { params, query }) => title(ctx, readState(data, params, query)),
+  tone: (_, data, { params, query }) => tone(data, readState(data, params, query)),
   render: (ctx, data, { params, query }) => render(ctx, data, readState(data, params, query)),
   mount: (root, ctx, data, { params, query, isCurrent }) => mount(root, ctx, data, readState(data, params, query), isCurrent),
 });

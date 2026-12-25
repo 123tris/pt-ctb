@@ -12,6 +12,8 @@ export interface Fmt {
   rank(n: number | null | undefined): string;
   date(t: number): string;
   dateTime(t: number): string;
+  /** "14:05". */
+  time(t: number): string;
   /** "Wednesday, 4 November". */
   day(t: number): string;
   /** 2:41 for a length in seconds. */
@@ -55,6 +57,7 @@ export function makeFmt(text: Text, { timeZone, now }: { timeZone?: string; now:
   };
   let dateFormat: Formatter | undefined;
   let dateTimeFormat: Formatter | undefined;
+  let timeFormat: Intl.DateTimeFormat | undefined;
   let monthYearFormat: Formatter | undefined;
   let monthFormat: Intl.DateTimeFormat | undefined;
   let dayFormat: Intl.DateTimeFormat | undefined;
@@ -69,6 +72,7 @@ export function makeFmt(text: Text, { timeZone, now }: { timeZone?: string; now:
     rank: n => (n ? `#${num(n)}` : '—'),
     date: t => (dateFormat ??= dateFormatOf({ day: 'numeric', month: 'short', year: 'numeric' })).format(new Date(t * 1000)),
     dateTime: t => (dateTimeFormat ??= dateFormatOf({ day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })).format(new Date(t * 1000)),
+    time: t => (timeFormat ??= new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone })).format(new Date(t * 1000)),
     duration: s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`,
     day: t => (dayFormat ??= new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone })).format(new Date(t * 1000)),
     monthYear: t => (monthYearFormat ??= dateFormatOf({ month: 'short', year: 'numeric', timeZone: 'UTC' })).format(new Date(t * 1000)),

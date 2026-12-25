@@ -74,7 +74,7 @@ const mapsIn = part => [...part.matchAll(/<a class="(?:map|play-map)" href="\/ma
 test('every tab is drawn by the new client, with challenges.json, bounties.json and the tab’s own file first', () => {
   const base = ['challenges.json', 'bounties.json'];
   assert.deepEqual(firstData('/challenges'), { packs: ['packs/core.ptcb'], json: [...base, 'completion.json'] }, 'Completion is the default tab');
-  assert.deepEqual(firstData('/challenges/week'), { packs: ['packs/core.ptcb'], json: base });
+  assert.deepEqual(firstData('/challenges/week'), { packs: ['packs/core.ptcb'], json: [...base, 'set-tones.json'] });
   assert.deepEqual(firstData('/challenges/targets/'), { packs: ['packs/core.ptcb'], json: base });
   assert.deepEqual(firstData('/challenges/dan', '?stage=3'), { packs: ['packs/core.ptcb'], json: [...base, 'dan.json'] });
   assert.deepEqual(firstData('/challenges/hill'), { packs: ['packs/core.ptcb'], json: [...base, 'hill.json'] });
@@ -154,12 +154,12 @@ test('the tab strips: Goals’ tabs and Challenges’, each with its figure, Kin
   assert.equal(draw(undefined).state.tab, 'completion');
 });
 
-test('the map of the week: its banner, this week’s plays and the all-time top 10, in the file’s order', { skip }, () => {
+test('the map of the week: a map’s own head, this week’s plays and the all-time top 10, in the file’s order', { skip }, () => {
   const { week } = json('challenges.json');
   if (!week) return;
   const me = week.board[0][0];
   const { page } = draw('week', {}, { me });
-  assert.match(page, new RegExp(`<h3 class="banner-title"><a href="/map/${week.map}">`));
+  assert.match(page, new RegExp(`<section class="map-head">[^]*<h2><a class="title-link" href="/map/${week.map}">`));
   assert.match(page, /<span class="countdown" id="countdown">\d+d \d\dh \d\dm \d\ds<\/span>/);
   const [thisWeek, allTime] = page.split('<div class="mt-6 section-head">');
   assert.deepEqual(playersIn(between(thisWeek, '<tbody>')), week.weekly.map(r => r[0]));
@@ -193,9 +193,9 @@ test('the Dan course: 19 stages, the chosen one’s passers in order, the leader
   for (const [query, stage] of [[{}, fallback], [{ stage: '0' }, 0], [{ stage: '3' }, 3], [{ stage: '18' }, 18], [{ stage: '19' }, 0], [{ stage: 'x' }, 0]]) {
     const { page } = draw('dan', query);
     const steps = between(page, '<div id="ladder"', '<section class="section" id="detail">');
-    assert.equal(count(steps, /<button class="step[ "]/g), 19);
+    assert.equal(count(steps, /<button class="stair[ "]/g), 19);
     assert.deepEqual([...steps.matchAll(/data-stage="(\d+)" aria-pressed="true"/g)].map(m => Number(m[1])), [stage], JSON.stringify(query));
-    assert.equal(count(steps, /class="step unreached"/g), dan.stages.filter(s => !s.passers.length).length);
+    assert.equal(count(steps, /class="stair unreached"/g), dan.stages.filter(s => !s.passers.length).length);
     // Its map and its best, beside the staircase; everyone who passed it below, in the file's order.
     const says = between(page, 'id="says"', '<div id="ladder"');
     assert.ok(says.includes(`href="/map/${dan.stages[stage].map}"`));
@@ -243,10 +243,10 @@ test('King of the hill: the pool, the crown table for each season, and the past 
   const hill = json('hill.json');
   const { page } = draw('hill');
   if (hill.current?.status === 'live') {
-    const pool = between(page, '<div class="hill-pool"', '<section class="section" id="hill-crowns">');
-    assert.deepEqual(mapsIn(pool), ['NM', 'HD', 'HR', 'DT', 'FM', 'CV'].flatMap(s => ['open', 'challenger'].map(t => hill.current.pool.find(p => p.slot === s && p.tier === t)?.map)).filter(Boolean));
-    assert.deepEqual(playersIn(pool), ['NM', 'HD', 'HR', 'DT', 'FM', 'CV'].flatMap(s => ['open', 'challenger'].map(t => hill.current.pool.find(p => p.slot === s && p.tier === t)?.holder?.u)).filter(Boolean));
-    assert.equal(count(pool, /<span class="hill-free">/g), hill.current.pool.filter(p => !p.holder).length);
+    const pool = between(page, '<div class="hill-board"', '<section class="section" id="hill-crowns">');
+    assert.deepEqual([...pool.matchAll(/<a class="hill-map" href="\/map\/(\d+)"/g)].map(m => Number(m[1])), ['NM', 'HD', 'HR', 'DT', 'FM', 'CV'].flatMap(s => ['open', 'challenger'].map(t => hill.current.pool.find(p => p.slot === s && p.tier === t)?.map)).filter(Boolean));
+    assert.deepEqual([...pool.matchAll(/<a href="\/player\/(\d+)"/g)].map(m => Number(m[1])), ['NM', 'HD', 'HR', 'DT', 'FM', 'CV'].flatMap(s => ['open', 'challenger'].map(t => hill.current.pool.find(p => p.slot === s && p.tier === t)?.holder?.u)).filter(Boolean));
+    assert.equal(count(pool, /<span class="hill-open">/g), hill.current.pool.filter(p => !p.holder).length);
   }
 
   const rich = richHill();
@@ -266,11 +266,10 @@ test('King of the hill: the pool, the crown table for each season, and the past 
   }
   // The stranger shows by the name the bot gave, with osu!'s avatar.
   assert.match(draw('hill', {}, { hill: rich }).page, /<a class="player" href="\/player\/999000111"><img class="avatar " src="https:\/\/a\.ppy\.sh\/999000111"[^>]*><span>Ghost<\/span><\/a>/);
-  // Past five seasons, a select; tier chips from the address.
-  const many = draw('hill', { season: '2025-Q2', tier: 'challenger' }, { hill: richHill(7) }).page;
+  // Past five seasons, a select.
+  const many = draw('hill', { season: '2025-Q2' }, { hill: richHill(7) }).page;
   assert.match(many, /<select class="select" id="hill-scope"><option value="all" >All time<\/option>/);
   assert.match(many, /<option value="2025-Q2" selected>Q2 2025<\/option>/);
-  assert.match(many, /<div class="hill-pool" data-show="challenger">/);
   // The past months: kings in a sentence, a column only for a tier someone kept a crown in.
   const past = between(draw('hill', {}, { hill: rich }).page, '<h2>Past months</h2>');
   assert.equal(count(past, /<div class="hill-month">/g), 2);

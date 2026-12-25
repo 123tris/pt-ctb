@@ -8,7 +8,8 @@ import type { CorePack } from '../gen/packs.ts';
 import { S } from '../kernel/model.ts';
 import { chipGroup, empty, resultCount } from '../ui/page.ts';
 import { communityHead } from '../ui/community-tabs.ts';
-import { dayOf, feedRow, momentsOf, type ActivityEvent, type Moment } from '../ui/events.ts';
+import type { ActivityEvent } from '../ui/events.ts';
+import { daysOf, feedDays, type Day } from '../ui/feed.ts';
 import { playRow, playRows, type Cat, type Play } from '../ui/scores.ts';
 import { hasWeekly, weeklyRecap, type Weekly } from '../ui/weekly.ts';
 import type { MapMeta } from '../ui/maps.ts';
@@ -41,15 +42,15 @@ export const filters = ({ t }: Ctx): [string, string, string[]][] => [
 ];
 
 /**
- * The feed shows about this many events at first and as many again per "Show more": all 400 at once made the page about
- * 6,000 elements, which took phones seconds to lay out.
+ * The feed shows the days with about this many events at first and as many again per "Show more": all 400 at once made
+ * the page about 6,000 elements, which took phones seconds to lay out.
  */
 const FEED_STEP = 60;
 
-/** Where the step after the first `from` moments ends: whole moments, until it has FEED_STEP events. */
-export function stepEnd(moments: readonly Moment[], from: number): number {
+/** Where the step after the first `from` days ends: whole days, until it has FEED_STEP events. */
+export function stepEnd(days: readonly Day[], from: number): number {
   let to = from;
-  for (let n = 0; to < moments.length && n < FEED_STEP; to++) n += moments[to].length;
+  for (let n = 0; to < days.length && n < FEED_STEP; to++) n += days[to].size;
   return to;
 }
 
@@ -73,31 +74,20 @@ export function shownEvents(ctx: Ctx, data: Data, kind: string): ActivityEvent[]
   return data.activity.events.filter(e => !kinds || kinds.includes(e.k));
 }
 
-/** Moments under "Today", "Yesterday" or the date; `lastDay` is the day of the one shown just before them. */
-export function feedItems(ctx: Ctx, moments: readonly Moment[], data: Data, lastDay: string | null = null): Safe {
-  const { t, fmt } = ctx;
-  const now = ctx.now() * 1000;
-  const today = new Date(now).toDateString();
-  const yesterday = new Date(now - 86400000).toDateString();
-  const said = new Set<string>();
-  return html`${moments.map(moment => {
-    const d = dayOf(moment[0]);
-    const heading = d === lastDay ? '' : html`<div class="feed-day">${d === today ? t('Today') : d === yesterday ? t('Yesterday') : fmt.day(moment[0].t)}</div>`;
-    lastDay = d;
-    return html`${heading}${feedRow(ctx, moment, data.core.players, data.activity.maps, { tips: true, said })}`;
-  })}`;
-}
+/** Days of the feed; every kind together sets the plays apart from who moved on the leaderboards. */
+export const feedItems = (ctx: Ctx, days: readonly Day[], data: Data, kind: string): Safe =>
+  feedDays(ctx, days, data.core.players, data.activity.maps, kind === '');
 
-/** "Show 60 more events": how many the step after the first `shown` moments has. */
-export const moreLabel = (ctx: Ctx, moments: readonly Moment[], shown: number): string =>
-  ctx.tn(moments.slice(shown, stepEnd(moments, shown)).reduce((n, moment) => n + moment.length, 0), 'Show {n} more event', 'Show {n} more events');
+/** "Show 60 more events": how many the step after the first `shown` days has. */
+export const moreLabel = (ctx: Ctx, days: readonly Day[], shown: number): string =>
+  ctx.tn(days.slice(shown, stepEnd(days, shown)).reduce((n, day) => n + day.size, 0), 'Show {n} more event', 'Show {n} more events');
 
-/** The feed's first events, and the "Show more" button under it (activity.mount.ts adds the next ones in place). */
-export function feed(ctx: Ctx, data: Data, events: readonly ActivityEvent[]): Safe {
-  if (!events.length) return empty(ctx.t('Nothing of this kind in recent months.'));
-  const moments = momentsOf(events), shown = stepEnd(moments, 0);
-  return html`<div class="feed">${feedItems(ctx, moments.slice(0, shown), data)}</div>
-    <div class="feed-more"${shown >= moments.length ? html` hidden` : ''}><button class="btn" type="button">${moreLabel(ctx, moments, shown)}</button></div>`;
+/** The feed's first days, and the "Show more" button under them (activity.mount.ts adds the next ones in place). */
+export function feed(ctx: Ctx, data: Data, kind: string): Safe {
+  const days = daysOf(shownEvents(ctx, data, kind)), shown = stepEnd(days, 0);
+  if (!days.length) return empty(ctx.t('Nothing of this kind in recent months.'));
+  return html`<div class="feed-days">${feedItems(ctx, days.slice(0, shown), data, kind)}</div>
+    <div class="feed-more"${shown >= days.length ? html` hidden` : ''}><button class="btn" type="button">${moreLabel(ctx, days, shown)}</button></div>`;
 }
 
 export function render(ctx: Ctx, data: Data, state: State): Safe {
@@ -107,7 +97,7 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   const list = state.view === 'week' ? weeklyRecap(ctx, weekly, data.challenges!.maps, data.core.players)
     : state.view === 'plays' ? playRows(data.activity.recent.map(([uid, cat, ...s]) =>
       playRow(ctx, { s: s as Play, meta: data.activity.maps[(s as Play)[S.MAP]], player: uid, players: data.core.players, cat })))
-    : feed(ctx, data, shown);
+    : feed(ctx, data, state.kind);
   return html`
     ${communityHead(ctx, state.view, {
       week: Boolean(weekly),

@@ -69,15 +69,15 @@ export function stairs(ctx: Ctx, players: Players, counts: readonly number[], { 
   const on = standing(players);
   return html`<ol class="stairs${mini ? ' mini' : ''}">${DAN_STAGES.map(({ index: i, glyph }) => {
     const here = on.get(i) ?? [], art = danArt(i);
-    const step = html`<span class="step-art" style="background-image:url('${art.url}');--w:${art.size.toFixed(1)}%;--x:${art.x.toFixed(2)}%"></span><span class="step-glyph">${glyph}</span>`;
+    const step = html`<span class="stair-art" style="background-image:url('${art.url}');--w:${art.size.toFixed(1)}%;--x:${art.x.toFixed(2)}%"></span><span class="stair-glyph">${glyph}</span>`;
     const face = (row: number) => {
       const name = players.name.at(row), px = mini ? 22 : 44;
       const img = html`<img ${avatarSrc(ctx, players, row, px)} alt="${mini ? '' : name}" title="${name}" width="${px}" height="${px}" loading="lazy" decoding="async" data-hide-broken>`;
       return mini ? img : html`<a href="/player/${players.id[row]}">${img}</a>`;
     };
-    return html`<li style="--i:${i}">${here.length ? html`<div class="step-crowd${here.length < 4 ? ' few' : ''}">${here.map(face)}</div>` : ''}${mini
-      ? html`<span class="step${counts[i] ? '' : ' unreached'}">${step}</span>`
-      : html`<button class="step${counts[i] ? '' : ' unreached'}" type="button" data-stage="${i}" aria-pressed="${String(i === picked)}" aria-label="${danName(ctx, i)}, ${fmt.plural(counts[i], 'pass', 'passes')}">${step}</button>`}</li>`;
+    return html`<li style="--i:${i}">${here.length ? html`<div class="stair-crowd${here.length < 4 ? ' few' : ''}">${here.map(face)}</div>` : ''}${mini
+      ? html`<span class="stair${counts[i] ? '' : ' unreached'}">${step}</span>`
+      : html`<button class="stair${counts[i] ? '' : ' unreached'}" type="button" data-stage="${i}" aria-pressed="${String(i === picked)}" aria-label="${danName(ctx, i)}, ${fmt.plural(counts[i], 'pass', 'passes')}">${step}</button>`}</li>`;
   })}</ol>`;
 }
 

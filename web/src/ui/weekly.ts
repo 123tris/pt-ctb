@@ -4,11 +4,12 @@
 
 import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
-import { S } from '../kernel/model.ts';
-import { mapLabel, mapLink, type MapMeta } from './maps.ts';
+import { M, S } from '../kernel/model.ts';
+import { wideArt } from './map-head.ts';
+import { mapLabel, mapLink, mapText, rowArt, starsBadge, type MapMeta } from './maps.ts';
 import { playerLinkId, ppText, type Players } from './players.ts';
 import { catChip, scoreStats, scoreUrl, scoreWhen, type Cat, type Play } from './scores.ts';
-import { empty } from './page.ts';
+import { empty, rankPlace } from './page.ts';
 
 export interface Week {
   start: number;
@@ -74,16 +75,29 @@ export function weeklySummary(ctx: Ctx, weekly: Weekly | null | undefined, maps:
   </section>`;
 }
 
-/** A highlighted play ([user, category, ...play]) as a row, with what it's highlighted for. */
-function highlightRow(ctx: Ctx, label: string, [uid, cat, ...rest]: [number, string, ...unknown[]], maps: Record<string, MapMeta>, players: Players): Safe {
-  const { fmt } = ctx;
-  const s = rest as Play;
-  return html`<div class="row">
-  <div class="row-main"><span class="muted small">${label}</span>${mapLink(ctx, s[S.MAP], maps[s[S.MAP]])}<div>${playerLinkId(ctx, players, uid, 'avatar-sm')}</div></div>
-  <div class="row-meta">${catChip(ctx, cat as Cat)} ${scoreStats(ctx, s)}<span class="sep"></span>${ppText(ctx, s[S.PP])}
-    <span class="faint" title="${fmt.dateTime(s[S.TIME])}">${scoreWhen(ctx, s, fmt.ago(s[S.TIME]))}</span></div>
-</div>`;
+/** The week's best play on its map's art: the pp, the map, then who and how it went. */
+function topPlay(ctx: Ctx, [uid, cat, ...rest]: [number, string, ...unknown[]], maps: Record<string, MapMeta>, players: Players): Safe {
+  const { t, fmt } = ctx;
+  const s = rest as Play, id = s[S.MAP] as number, meta = maps[id];
+  return html`<article class="art-card">
+    ${wideArt(meta?.[M.SET], 'art-card-art')}
+    <h3>${t('Top pp play')}</h3>
+    <p class="art-card-figure">${ppText(ctx, s[S.PP])}</p>
+    <p class="art-card-map"><a href="/map/${id}">${meta?.[M.TITLE] ?? mapText(ctx, id, meta).title}</a></p>
+    ${meta ? html`<p class="art-card-diff">${starsBadge(ctx, meta[M.STARS])} ${meta[M.ARTIST]} [${meta[M.VERSION]}] · ${meta[M.CREATOR]}</p>` : ''}
+    <p class="art-card-who">${playerLinkId(ctx, players, uid, 'avatar-sm')} ${catChip(ctx, cat as Cat)} ${scoreStats(ctx, s)}
+      <span title="${fmt.dateTime(s[S.TIME])}">${scoreWhen(ctx, s, fmt.ago(s[S.TIME]))}</span></p>
+  </article>`;
 }
+
+/** The vote's maps as pictures, each with its number (the reaction to vote with) and how many here have played it. */
+const candidates = (ctx: Ctx, list: readonly [number, number][], maps: Record<string, MapMeta>): Safe =>
+  html`<ol class="vote-maps">${list.map(([id, n], i) => {
+    const meta = maps[id];
+    return html`<li><a href="/map/${id}"><span class="vote-art">${rowArt(meta)}${starsBadge(ctx, meta?.[M.STARS])}<b class="vote-n">${i + 1}</b></span>
+      <b>${meta?.[M.TITLE] ?? mapText(ctx, id, meta).title}</b>${meta ? html`<span>${meta[M.ARTIST]} [${meta[M.VERSION]}] · ${meta[M.CREATOR]}</span>` : ''}
+      <span>${ctx.t('{players} from Portugal', { players: ctx.fmt.plural(n, 'player') })}</span></a></li>`;
+  })}</ol>`;
 
 /** A play in one table cell, on two lines: who and the pp (linked to the play on osu! when known), then the map. */
 function playCell(ctx: Ctx, [uid, , ...rest]: [number, string, ...unknown[]], maps: Record<string, MapMeta>, players: Players): Safe {
@@ -129,19 +143,16 @@ export function weeklyRecap(ctx: Ctx, weekly: Weekly | null | undefined, maps: R
   return html`
     ${current ? html`<section>
       <div class="section-head"><h2>${t('This week so far')}</h2><span class="muted small">${weekLine(ctx, current)}</span></div>
-      ${current.top || current.most.length ? html`<div class="rows">
-        ${current.top ? highlightRow(ctx, t('Top pp play'), current.top, maps, players) : ''}
-        ${current.most.length ? html`<div class="row"><div class="row-main"><span class="muted small">${t('Most plays')}</span></div>
-          <div class="row-meta">${current.most.map(([uid, n]) => html`${playerLinkId(ctx, players, uid, 'avatar-sm')} <span>${fmt.plural(n, 'play')}</span>`)}</div></div>` : ''}
+      ${current.top || current.most.length ? html`<div class="week-now${current.top && current.most.length ? '' : ' one'}">
+        ${current.top ? topPlay(ctx, current.top, maps, players) : ''}
+        ${current.most.length ? html`<div><h3>${t('Most plays')}</h3>
+          <ol class="only-they">${current.most.map(([uid, n], i) => html`<li>${rankPlace(i + 1)}${playerLinkId(ctx, players, uid, 'avatar-sm')}<b title="${fmt.plural(n, 'play')}">${fmt.num(n)}</b></li>`)}</ol></div>` : ''}
       </div>` : empty(t('Nothing yet this week. Go set something.'))}
     </section>` : ''}
 
     ${mapVote ? html`<section class="section">
       <div class="section-head"><h2>${t('Vote: next map of the week')}</h2><span class="muted small">${t('For {week}. Vote with the reactions on Discord; it closes with Monday’s recap, and with no votes the first map wins.', { week: weekRange(ctx, mapVote) })}</span></div>
-      <div class="rows">${(mapVote.candidates ?? []).map(([id, n], i) => html`<div class="row">
-        <div class="row-main"><span class="muted small">${i + 1}.</span>${mapLink(ctx, id, maps[id])}</div>
-        <div class="row-meta"><span>${t('{players} from Portugal', { players: fmt.plural(n, 'player') })}</span></div>
-      </div>`)}</div>
+      ${candidates(ctx, mapVote.candidates ?? [], maps)}
       <div class="mt-3 btn-row"><a class="btn btn-primary" href="${mapVote.url}" target="_blank" rel="noopener">${t('Vote on Discord')}</a></div>
     </section>` : ''}
 
