@@ -75,7 +75,7 @@ export const filterChips = (ctx: Ctx, duels: DuelsFile, { kind, size }: Pick<Sta
 
 /** A page of the latest duels. */
 export const duelRows = (ctx: Ctx, players: Players, slice: readonly Duel[]): Safe =>
-  html`<div class="rows">${slice.map(d => duelRow(ctx, d, players))}</div>`;
+  html`<ol class="duel-list">${slice.map(d => duelRow(ctx, d, players))}</ol>`;
 
 /** What to say when the filter keeps none, with the way back. */
 export const noneOfKind = (ctx: Ctx): Safe => emptyFiltered(ctx, ctx.t('No duels of this kind yet.'));

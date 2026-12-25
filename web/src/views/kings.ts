@@ -7,7 +7,9 @@ import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { sharedRanks } from '../kernel/model.ts';
 import { chipGroup, empty, dataTable, col, rankCol, rankPlace } from '../ui/page.ts';
-import { playerLinkId, rowOf, isInactive, statusTag } from '../ui/players.ts';
+import { avatarSrc, avatarUrl, nameClass, playerLinkId, rowOf, isInactive, statusTag } from '../ui/players.ts';
+import { starsTag } from '../ui/maps.ts';
+import { readTones, toneStyle, type ToneFile, type Tones } from '../ui/tone.ts';
 import { head } from './rankings.ts';
 
 export type Source = 'catch' | 'converts';
@@ -18,6 +20,8 @@ export type Kings = Record<Source, { stars: number; count: number; players: numb
 export interface Data {
   core: CorePack;
   kings: Kings | null;
+  /** The players' colours, for their bars. */
+  tones?: ToneFile | null;
 }
 
 export interface State {
@@ -47,26 +51,43 @@ export function readState(kings: Kings | null, query: Record<string, string | un
   return { stars: hasBoards(kings) ? asked : null, asked, source: SOURCE_KEYS.includes(query.src as Source) ? query.src as Source : 'catch' };
 }
 
-/** Two comparable boards; only the holders of each title appear, including joint kings. */
-function kingsBoards(ctx: Ctx, core: CorePack, kings: Kings | null): Safe {
+/** The star badge of a range: "★ 6", "★ 10+", in the colour of its middle. */
+const rangeTag = (ctx: Ctx, stars: number) => starsTag(stars === 10 ? 10 : stars + 0.5, `${ctx.fmt.num(stars)}${stars === 10 ? '+' : ''}`);
+
+/** A king's picture, square, at the start of their bar. */
+function face(ctx: Ctx, core: CorePack, id: number): Safe {
+  const row = rowOf(core.players, id);
+  return html`<img ${row < 0 ? html`src="${avatarUrl(id)}"` : avatarSrc(ctx, core.players, row, 54)} alt="" width="54" height="54" loading="lazy" decoding="async" data-hide-broken>`;
+}
+
+/** One title: who holds it, in their picture's colour, and how many #1s that takes, which opens the range's full board. */
+function kingBar(ctx: Ctx, core: CorePack, tones: Tones, source: Source, { stars, count, players, board }: Kings[Source][number]): Safe {
   const { t, fmt } = ctx;
+  const tie = players.length > 1;
+  const many = html`<b>${fmt.num(count)}</b> ${tie ? t('#1s each') : t('#1s')}`;
+  return html`<div class="king-bar ${tie ? 'tie' : ''} ${ctx.me !== null && players.includes(ctx.me) ? 'me' : ''}"${toneStyle(tones(players[0]))}>
+    <span class="king-faces">${players.slice(0, 2).map(id => face(ctx, core, id))}</span>
+    <span class="king-names"><span class="sr-only king-title">${t('King of {stars}', { stars: starLabel(ctx, stars) })}${tie ? ` (${t('Shared title')})` : ''}: </span>${players.map(id => {
+      const row = rowOf(core.players, id);
+      return html`<a href="/player/${id}">${row < 0 ? `#${id}` : html`<span class="${nameClass(ctx, core.players, row)}">${core.players.name.at(row)}</span>`}</a>`;
+    })}</span>
+    ${board ? html`<a class="king-count" href="${boardHref(stars, source)}" title="${t('Full board')}">${many}<span class="sr-only">, ${t('Full board')} ${t('of {stars} {maps}', { stars: starLabel(ctx, stars), maps: mapsName(ctx, source) })}</span></a>`
+      : html`<span class="king-count">${many}</span>`}
+  </div>`;
+}
+
+/** Every range's king, a row a range: on catch maps at the left, on converts at the right. Joint kings share a bar. */
+function kingsBoards(ctx: Ctx, core: CorePack, kings: Kings | null, tones: Tones): Safe {
+  const { t } = ctx;
   if (!kings) return empty(t('The star kings arrive with the next data update.'));
-  return html`
-    <div class="grid grid-2 kings-boards">${sourceNames(ctx).map(([source, title]) => html`
-      <section aria-labelledby="kings-${source}">
-        <div class="section-head"><h2 id="kings-${source}">${title}</h2></div>
-        ${kings[source].length ? html`<div class="table-wrap" data-label="${t('{title}: kings by star rating', { title })}"><table class="kings-table">
-          <thead><tr><th scope="col">${t('Title')}</th><th scope="col">${t('Player')}</th><th scope="col" class="num">${t('#1s in PT')}</th></tr></thead>
-          <tbody>${kings[source].map(({ stars, count, players, board }) => html`<tr class="${ctx.me !== null && players.includes(ctx.me) ? 'me' : ''}">
-            <th scope="row"><span class="king-title">${t('King of {stars}', { stars: starLabel(ctx, stars) })}</span>
-              ${players.length > 1 ? html`<span class="king-tie">${t('Shared title')}</span>` : ''}
-              ${board ? html`<a class="king-link" href="${boardHref(stars, source)}">${t('Full board')}<span class="sr-only"> ${t('of {stars} {maps}', { stars: starLabel(ctx, stars), maps: mapsName(ctx, source) })}</span></a>` : ''}</th>
-            <td><div class="king-players">${players.map(id => playerLinkId(ctx, core.players, id, 'avatar-sm'))}</div></td>
-            <td class="num king-count">${fmt.num(count)}${players.length > 1 ? html`<span class="king-tie">${t('each')}</span>` : ''}</td>
-          </tr>`)}</tbody>
-        </table></div>` : empty(t('No {maps} with a known catch star rating have a PT #1 yet.', { maps: mapsName(ctx, source) }))}
-      </section>`)}</div>
-  `;
+  const ranges = [...new Set(SOURCE_KEYS.flatMap(source => kings[source].map(r => r.stars)))].sort((a, b) => a - b);
+  return html`<div class="king-rows">
+    <div class="king-row king-head"><span></span>${sourceNames(ctx).map(([, name]) => html`<h2>${name}</h2>`)}</div>
+    ${ranges.map(stars => html`<div class="king-row"><span class="king-range">${rangeTag(ctx, stars)}</span>${SOURCE_KEYS.map(source => {
+      const held = kings[source].find(r => r.stars === stars);
+      return held ? kingBar(ctx, core, tones, source, held) : html`<span class="king-none">${t('Nobody yet')}</span>`;
+    })}</div>`)}
+  </div>`;
 }
 
 /** One range's board as listed: everyone with a #1 there, most first. */
@@ -103,13 +124,13 @@ export function boardCount(ctx: Ctx, kings: Kings, stars: number, source: Source
 export const title = (ctx: Ctx, state: State) => (state.stars === null ? ctx.t('Star kings leaderboard')
   : ctx.t('{stars} {maps} · Star kings', { stars: starLabel(ctx, state.stars), maps: mapsName(ctx, state.source) }));
 
-export function render(ctx: Ctx, { core, kings }: Data, state: State): Safe {
+export function render(ctx: Ctx, { core, kings, tones }: Data, state: State): Safe {
   const { t } = ctx;
   if (state.stars === null || !kings) {
     return html`${head(ctx, 'kings', { title: title(ctx, state), how: html`<p>${t('The players holding the most #1s in PT in each star range.')}</p>
         <p>${t('Ranges use nomod catch stars: 6★ means 6.00★ to below 7.00★; 10+★ includes everything from 10.00★ up. Ranked, loved and unranked maps count. Tied totals share the title.')}</p>` })}
       ${state.asked !== null ? html`<p class="muted small">${t('The full board for each star range arrives with the next data update.')}</p>` : ''}
-      <div data-kings="all">${kingsBoards(ctx, core, kings)}</div>`;
+      <div data-kings="all">${kingsBoards(ctx, core, kings, readTones(tones))}</div>`;
   }
   // The ranges with a board in either source (and the one asked for), so switching source keeps the range.
   const ranges = [...new Set([...Object.values(kings).flatMap(rows => rows.map(r => r.stars)), state.stars])].sort((a, b) => a - b);

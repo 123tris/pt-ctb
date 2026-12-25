@@ -83,6 +83,8 @@ public static class Exporter
         var stateOut = trial ? Path.Combine(outDir, ".state.json") : stateFile;
         var avatarStateFile = Path.Combine(stateDir, "avatars.json");
         var avatarStateOut = trial ? Path.Combine(outDir, ".avatars.json") : avatarStateFile;
+        var toneStateFile = Path.Combine(stateDir, "tones.json");
+        var toneStateOut = trial ? Path.Combine(outDir, ".tones.json") : toneStateFile;
 
         log($"Reading bot data from {o.DataRoot}");
         // The bot's files, its beatmap cache and our osu! cache don't depend on each other: they're read at once.
@@ -170,6 +172,23 @@ public static class Exporter
               $"{(avatars.Failed > 0 ? $", {avatars.Failed} failed" : "")}");
         Stage("avatars");
 
+        // The colours of those avatars and of the maps' covers (--offline keeps the ones it knows).
+        var toneState = File.Exists(toneStateOut) ? BotDataReader.ReadJson(toneStateOut) : File.Exists(toneStateFile) ? BotDataReader.ReadJson(toneStateFile) : JsNode.Object();
+        var faces = avatars.Files.Where(f => f.Name.EndsWith("-64.webp", StringComparison.Ordinal))
+            .Select(f => (int.Parse(f.Name["avatars/".Length..^"-64.webp".Length]), Hash(f.Bytes), f.Bytes)).ToList();
+        var tones = Tones.Update(faces, build.SetsForTones(files), toneState, o.Offline ? null : Http, log).GetAwaiter().GetResult();
+        if (tones.Players.Count > 0)
+        {
+            files.Add(("player-tones.json", Encoding.UTF8.GetBytes(Tones.Pack(tones.Players).Stringify())));
+        }
+        if (tones.Sets.Count > 0)
+        {
+            files.Add(("set-tones.json", Encoding.UTF8.GetBytes(Tones.Pack(tones.Sets).Stringify())));
+        }
+        log($"  colours: {tones.Players.Count} players, {tones.Sets.Count} sets ({tones.Covers} covers read now, {tones.Left} to go" +
+            $"{(tones.Failed > 0 ? $", {tones.Failed} failed" : "")})");
+        Stage("colours");
+
         // meta.json lists a hash of every other file's content, which the site puts on that file's URL.
         var previousMeta = File.Exists(Path.Combine(outDir, "meta.json")) ? BotDataReader.ReadJson(Path.Combine(outDir, "meta.json")) : JsNode.Object();
         var previousFiles = previousMeta["files"];
@@ -240,6 +259,7 @@ public static class Exporter
         }
         WriteIfChanged(stateOut, Encoding.UTF8.GetBytes(build.State.Stringify()));
         WriteIfChanged(avatarStateOut, Encoding.UTF8.GetBytes(avatars.State.Stringify()));
+        WriteIfChanged(toneStateOut, Encoding.UTF8.GetBytes(tones.State.Stringify()));
         result.Files = files.Count;
         Stage("meta and state");
 

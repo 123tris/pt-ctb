@@ -3,6 +3,7 @@
 // entry (entries/) decides the rest, such as a tab that isn't ported yet.
 
 import { duelFile } from './kernel/model.ts';
+import { PLAYER_TONES } from './ui/tone.ts';
 
 /** What a page's first view loads: packs (packs.json names) and JSON files (meta.json names). */
 export interface First {
@@ -57,7 +58,7 @@ const ROUTES: { pattern: RegExp; first: (m: RegExpMatchArray, query: URLSearchPa
   // A Ranked board by year (/rankings/ranked/2024) adds the years pack.
   {
     pattern: /^rankings(?:\/([^/]*)(?:\/([^/]*))?)?$/,
-    first: m => ({ packs: m[1] === 'ranked' && /^\d{4}$/.test(m[2] ?? '') ? [CORE, YEARS] : [CORE], json: BOARD_JSON[m[1]] ? [BOARD_JSON[m[1]]] : [] }),
+    first: m => ({ packs: m[1] === 'ranked' && /^\d{4}$/.test(m[2] ?? '') ? [CORE, YEARS] : [CORE], json: BOARD_JSON[m[1]] ? [BOARD_JSON[m[1]], ...(m[1] === 'kings' ? [PLAYER_TONES] : [])] : [] }),
   },
   {
     pattern: /^calculator$/,

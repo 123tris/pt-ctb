@@ -79,10 +79,15 @@ function textOn(background: string): string {
   return (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) ? '#000000' : '#ffffff';
 }
 
+/** A star badge that says something of its own ("★ 6", "★ 10+"), in the colour of `stars`. */
+export function starsTag(stars: number, text: string): Safe {
+  const bg = starColor(stars);
+  return html`<span class="stars" style="background:${bg};color:${textOn(bg)}">★ ${text}</span>`;
+}
+
 export function starsBadge(ctx: Ctx, stars: number | null | undefined): Safe | '' {
   if (!stars) return '';
-  const bg = starColor(stars);
-  return html`<span class="stars" style="background:${bg};color:${textOn(bg)}">★ ${ctx.fmt.num(stars, 2)}</span>`;
+  return starsTag(stars, ctx.fmt.num(stars, 2));
 }
 
 /** osu!'s cover sizes: list 150×104 (shown at 60×42), card 400×140, cover 900×250 (18:5). */
@@ -94,6 +99,17 @@ export function setCover(set: number | null | undefined, kind = 'list', cls = 'm
   return set
     ? html`<img class="${cls}" src="${coverUrl(set, kind)}" alt="" width="${w}" height="${h}" loading="lazy" decoding="async" data-hide-broken>`
     : html`<span class="${cls}"></span>`;
+}
+
+/**
+ * A map's art for a row (.play-art): osu!'s 400×140 card, and its 800×280 one where a wide row on a sharp screen needs
+ * it. A phone's rows are narrow and always take the small one.
+ */
+export function rowArt(meta: MapMeta): Safe | '' {
+  const set = meta?.[M.SET] as number | undefined;
+  return set
+    ? html`<img src="${coverUrl(set, 'card')}" srcset="${coverUrl(set, 'card')} 400w, ${coverUrl(set, 'card@2x')} 800w" sizes="(max-width: 760px) 130px, 310px" alt="" width="400" height="140" loading="lazy" decoding="async" data-hide-broken>`
+    : '';
 }
 
 export const cover = (meta: MapMeta, kind = 'list', cls = 'map-cover') => setCover(meta?.[M.SET], kind, cls);

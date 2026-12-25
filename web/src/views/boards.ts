@@ -8,9 +8,9 @@ import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { S, parseModFilter, topPlaysView } from '../kernel/model.ts';
 import { chipGroup, empty, dataTable, col, rankCol, rankPlace } from '../ui/page.ts';
-import { playerLinkId, ppCell, ppText, ppTotal, rowOf } from '../ui/players.ts';
+import { playerLinkId, ppCell, ppTotal, rowOf } from '../ui/players.ts';
 import { mapLink, type MapMeta } from '../ui/maps.ts';
-import { catChip, modsBadges, posBadge, scoreStats, type Cat, type Play } from '../ui/scores.ts';
+import { modsBadges, playRow, playRows, type Cat, type Play } from '../ui/scores.ts';
 import { boardTools, head, greyed, tag, title } from './rankings.ts';
 
 /** modrankings.json: per source and mod, [player, weighted pp, plays, best play] best first; and the maps. */
@@ -96,23 +96,15 @@ function playsList(ctx: Ctx, core: CorePack, plays: TopPlays, state: State): Saf
   const rows = topPlaysView(plays.plays, state.source, state.mod === ANY ? null : parseModFilter(state.mod), plays.cap) as TopPlays['plays'];
   if (!rows.length) return empty(t('Nobody has plays with this mod combination.'));
   const official = state.source === 'r';
-  return html`<div class="rows">${rows.map(([uid, cat, ...s], i) => {
+  return playRows(rows.map(([uid, cat, ...s], i) => {
     const { greyed: grey, tag: label } = mark(ctx, core, uid, official);
-    return html`<div class="row row-play ${uid === ctx.me ? 'me' : ''} ${grey ? 'inactive' : ''}" data-name="${nameOf(core, uid)}">
-      <div class="row-main">
-        ${mapLink(ctx, s[S.MAP] as number, plays.maps[s[S.MAP] as number])}
-        <div class="row-who"><span class="t-narrow">${posBadge(ctx, i + 1, t('Place in these top plays'))}</span>${playerLinkId(ctx, core.players, uid, 'avatar-sm')}${label ? html` ${label}` : ''}</div>
-      </div>
-      <div class="row-meta">
-        <span class="row-run">${official ? catChip(ctx, cat) : ''}
-          <span class="row-stats">${scoreStats(ctx, s)}</span>
-          <span class="sep t-wide"></span>
-          <span class="t-wide">${posBadge(ctx, i + 1, t('Place in these top plays'))}</span></span>
-        <span class="row-end">${ppText(ctx, s[S.PP] as number)}
-          <span class="faint row-when" title="${fmt.dateTime(s[S.TIME] as number)}">${fmt.date(s[S.TIME] as number)}</span></span>
-      </div>
-    </div>`;
-  })}</div>`;
+    return playRow(ctx, {
+      s, meta: plays.maps[s[S.MAP] as number], player: uid, players: core.players, tag: label, cat: official ? cat : undefined,
+      pos: i + 1, posLabel: t('Place in these top plays'), name: nameOf(core, uid),
+      when: html`<span title="${fmt.dateTime(s[S.TIME] as number)}">${fmt.date(s[S.TIME] as number)}</span>`,
+      cls: [uid === ctx.me ? 'me' : '', grey ? 'inactive' : ''].filter(Boolean).join(' '),
+    });
+  }));
 }
 
 /** The board for the chosen source and mod. */

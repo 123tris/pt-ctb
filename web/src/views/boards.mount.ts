@@ -33,7 +33,7 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, start: State): vo
     const text = rows.length ? resultCount(ctx, shown, rows.length, data.slug === 'plays' ? 'play' : 'player') : '';
     count.textContent = text;
     // A filter that matches nobody says so (with the way back) instead of leaving a table of headers.
-    boardEl.querySelector('.table-wrap, .rows')?.classList.toggle('hidden', rows.length > 0 && !shown);
+    boardEl.querySelector('.table-wrap, .play-rows')?.classList.toggle('hidden', rows.length > 0 && !shown);
     const query = filter.value.trim();
     emptyEl.innerHTML = rows.length && !shown ? String(emptyFiltered(ctx, query
       ? (data.slug === 'plays' ? t('No player in these top plays matches “{q}”.', { q: query }) : t('No player on this leaderboard matches “{q}”.', { q: query }))

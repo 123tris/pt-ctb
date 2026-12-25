@@ -25,7 +25,8 @@
 // leaves git clean.
 //
 // It also writes small WebP copies of the players' avatars (avatars/{id}-64.webp and -128.webp, tools/lib/avatars.mjs),
-// which needs sharp (npm install). Without it the export still runs and the site shows osu!'s full-size avatars.
+// which needs sharp (npm install). Without it the export still runs and the site shows osu!'s full-size avatars. The same
+// goes for the colours of the avatars and the maps' covers (player-tones.json, set-tones.json, tools/lib/tones.mjs).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,6 +37,7 @@ import { build, neededMapIds, isUnclaimedCandidate, isCatchPlayable } from './li
 import { isRankedSpecific } from './lib/completion.mjs';
 import { loadCache, saveCache, findCredentials, fetchMissing, fetchCatchDifficulty, fetchDates, hasCatchDifficulty } from './lib/osu-api.mjs';
 import { updateAvatars, sharpResizer } from './lib/avatars.mjs';
+import { updateTones, packTones, setsForTones, sharpPixels, MAX_COVERS } from './lib/tones.mjs';
 import { STATUS } from '../assets/js/core/model.js';
 import { decodeMapsSearch } from '../assets/js/core/maps-search.js';
 
@@ -58,6 +60,8 @@ const stateFile = path.join(repoRoot, 'state', 'state.json');
 const stateOut = trial ? path.join(outDir, '.state.json') : stateFile;
 const avatarStateFile = path.join(repoRoot, 'state', 'avatars.json');
 const avatarStateOut = trial ? path.join(outDir, '.avatars.json') : avatarStateFile;
+const toneStateFile = path.join(repoRoot, 'state', 'tones.json');
+const toneStateOut = trial ? path.join(outDir, '.tones.json') : toneStateFile;
 
 const readJsonOr = (file, fallback) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback);
 
@@ -228,6 +232,20 @@ console.log(`  avatars: ${av.fetched} new or changed, ${av.unchanged} unchanged 
 // meta.json lists a hash of every other file's content, which the site puts on that file's URL (core/data.js): a file
 // keeps its URL, and stays in visitors' caches, until its content changes.
 const hash = text => createHash('sha256').update(text).digest('base64url').slice(0, 10);
+
+// The colours of those avatars and of the maps' covers (tools/lib/tones.mjs), for the pages that take them.
+const tones = await updateTones({
+  avatars: Object.entries(avatars.files).filter(([name]) => name.endsWith('-64.webp')).map(([name, buf]) => [Number(name.match(/\d+/)[0]), hash(buf), buf]),
+  sets: setsForTones(files),
+  state: readJsonOr(fs.existsSync(toneStateOut) ? toneStateOut : toneStateFile, {}),
+  pixels: resize ? await sharpPixels() : null,
+  log: console.warn,
+});
+if (Object.keys(tones.players).length) files['player-tones.json'] = packTones(tones.players);
+if (Object.keys(tones.sets).length) files['set-tones.json'] = packTones(tones.sets);
+console.log(`  colours: ${Object.keys(tones.players).length} players, ${Object.keys(tones.sets).length} sets (${tones.stats.covers} covers read now of at most ${MAX_COVERS}, ${tones.stats.left} to go`
+  + `${tones.stats.failed ? `, ${tones.stats.failed} failed` : ''})`);
+
 let changed = 0, bytes = 0;
 const versions = {};
 for (const [name, content] of Object.entries(files)) {
@@ -260,6 +278,7 @@ if (changed || removed || !fs.existsSync(metaFile) || JSON.stringify(readJsonOr(
 }
 writeIfChanged(stateOut, JSON.stringify(state));
 writeIfChanged(avatarStateOut, JSON.stringify(avatars.state));
+writeIfChanged(toneStateOut, JSON.stringify(tones.state));
 
 const goal = files['completion.json'];
 console.log(`  completion: ${goal.cleared}/${goal.total} ranked catch maps cleared (${(goal.cleared / goal.total * 100).toFixed(1)}%),` +

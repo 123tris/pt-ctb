@@ -60,7 +60,7 @@ const draw = (id, { tab, query = {}, full = false, history = null, duels, chartO
 const rowsOf = page => {
   const at = page.indexOf('<div id="scores">'), end = page.indexOf('<aside', at);
   const scores = page.slice(at, end < 0 ? undefined : end);
-  return scores.split('<div class="row row-play">').slice(1).map(row => [Number(row.match(/href="\/map\/(\d+)"/)[1]), row.match(/<span class="cat cat-(\w)">/)?.[1] ?? '']);
+  return scores.split('<div class="play-row">').slice(1).map(row => [Number(row.match(/href="\/map\/(\d+)"/)[1]), row.match(/<span class="cat cat-(\w)">/)?.[1] ?? '']);
 };
 const tabsOf = page => [...page.matchAll(/<a href="\/player\/\d+\/(\w+)" class="(active)?" [^>]*>[^<]*<span class="count"><span class="sr-only">, <\/span>([^<]*)<\/span>/g)]
   .map(m => ({ slug: m[1], active: Boolean(m[2]), count: m[3] }));

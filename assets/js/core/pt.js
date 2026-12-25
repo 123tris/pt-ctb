@@ -484,6 +484,8 @@ export const PT = {
   'Full board': 'Tabela completa',
   'of {stars} {maps}': 'de {maps} de {stars}',
   'each': 'cada',
+  '#1s each': '#1 cada',
+  'Nobody yet': 'Ninguém ainda',
   'No {maps} with a known catch star rating have a PT #1 yet.': 'Ainda não há {maps} com estrelas de catch conhecidas que tenham um #1 PT.',
   'Nobody in PT holds a #1 on {maps} {range} yet.': 'Ainda ninguém em PT tem um #1 em {maps} {range}.',
   '{stars} {maps}: #1s in PT': '{maps} de {stars}: #1 em PT',

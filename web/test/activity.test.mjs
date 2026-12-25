@@ -59,7 +59,7 @@ test('Activity: the feed a page at a time, each filter, recent plays and the wee
       assert.equal(rows(render(ctx, data, state)), firstStep(shownEvents(ctx, data, state.kind)), kind);
     }
     const plays = String(render(ctx, data, readState(ctx, data, { view: 'plays' })));
-    assert.equal((plays.match(/<div class="row row-play">/g) ?? []).length, data.activity.recent.length);
+    assert.equal((plays.match(/<div class="play-row named">/g) ?? []).length, data.activity.recent.length);
     if (data.challenges.weekly) assert.match(String(render(ctx, data, readState(ctx, data, { view: 'week' }))), /<h2>/);
   }
 });

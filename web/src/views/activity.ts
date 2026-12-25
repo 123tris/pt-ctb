@@ -9,7 +9,7 @@ import { S } from '../kernel/model.ts';
 import { chipGroup, empty, resultCount } from '../ui/page.ts';
 import { communityHead } from '../ui/community-tabs.ts';
 import { dayOf, feedRow, momentsOf, type ActivityEvent, type Moment } from '../ui/events.ts';
-import { scoreRow, type Cat, type Play } from '../ui/scores.ts';
+import { playRow, playRows, type Cat, type Play } from '../ui/scores.ts';
 import { hasWeekly, weeklyRecap, type Weekly } from '../ui/weekly.ts';
 import type { MapMeta } from '../ui/maps.ts';
 
@@ -105,8 +105,8 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   const weekly = weeklyOf(data);
   const shown = state.view === 'events' ? shownEvents(ctx, data, state.kind) : [];
   const list = state.view === 'week' ? weeklyRecap(ctx, weekly, data.challenges!.maps, data.core.players)
-    : state.view === 'plays' ? html`<div class="rows">${data.activity.recent.map(([uid, cat, ...s]) =>
-      scoreRow(ctx, { s: s as Play, meta: data.activity.maps[(s as Play)[S.MAP]], player: uid, players: data.core.players, cat }))}</div>`
+    : state.view === 'plays' ? playRows(data.activity.recent.map(([uid, cat, ...s]) =>
+      playRow(ctx, { s: s as Play, meta: data.activity.maps[(s as Play)[S.MAP]], player: uid, players: data.core.players, cat })))
     : feed(ctx, data, shown);
   return html`
     ${communityHead(ctx, state.view, {

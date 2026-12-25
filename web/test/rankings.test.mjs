@@ -168,7 +168,7 @@ test('Mods, Top plays and Star kings: the boards the JSON gives, in its order', 
   }
   const records = json('records.json');
   const all = String(kings.render(ctx, { core, kings: records.kings }, kings.readState(records.kings, {})));
-  assert.equal((all.match(/class="king-title"/g) ?? []).length, records.kings.catch.length + records.kings.converts.length);
+  assert.equal((all.match(/class="sr-only king-title"/g) ?? []).length, records.kings.catch.length + records.kings.converts.length);
   const range = records.kings.catch.find(r => r.board?.length);
   if (range) {
     const one = kings.render(ctx, { core, kings: records.kings }, kings.readState(records.kings, { stars: String(range.stars) }));

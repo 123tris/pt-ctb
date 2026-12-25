@@ -537,6 +537,38 @@ public sealed partial class Build
         w.EndArray();
     }
 
+    /// <summary>
+    /// Every set the site shows, once, in the order its cover's colour is read (Osu/Tones.cs): the challenges' and the
+    /// hill's maps, then the maps with the most players here.
+    /// </summary>
+    public List<int> SetsForTones(IEnumerable<(string Name, byte[] Bytes)> files)
+    {
+        var sets = new List<int>();
+        var seen = new HashSet<int>();
+        void Add(double set)
+        {
+            if (set > 0 && seen.Add((int)set))
+            {
+                sets.Add((int)set);
+            }
+        }
+        foreach (var name in new[] { "challenges.json", "hill.json" })
+        {
+            foreach (var (_, bytes) in files.Where(f => f.Name == name))
+            {
+                foreach (var (_, meta) in JsNode.Parse(bytes)["maps"].Props)
+                {
+                    Add(meta[3].Number);
+                }
+            }
+        }
+        foreach (var row in mapsIndex)
+        {
+            Add(row.Set);
+        }
+        return sets;
+    }
+
     private byte[] MapsTopBytes(JsJsonWriter w)
     {
         w.Reset();

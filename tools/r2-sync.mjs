@@ -34,7 +34,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BUCKETS = { data: process.env.R2_DATA_BUCKET || 'ptcatch-data', state: process.env.R2_STATE_BUCKET || 'ptcatch-state' };
 export const DIRS = { dataDir: path.join(root, 'data'), stateDir: path.join(root, 'state') };
 /** The exporter's memory, kept in the private bucket. */
-const STATE_FILES = ['state.json', 'beatmaps.json', 'avatars.json'];
+const STATE_FILES = ['state.json', 'beatmaps.json', 'avatars.json', 'tones.json'];
 /** This tool's own record: usage counts and retired files. Also kept in the private bucket, uploaded last. */
 const LEDGER = 'r2.json';
 /** How long a file the manifest stopped naming stays, for visitors who loaded the previous manifest (open tabs). */

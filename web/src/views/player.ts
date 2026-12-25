@@ -15,7 +15,7 @@ import { S, CATS, PLAY_SOURCES, DAN_STAGES, DAN_MAPS, HILL_SLOTS, HILL_TIERS, da
 import { tabs, stat, empty, emptyFiltered, resultCount, chipGroup, placeholderRows, paged } from '../ui/page.ts';
 import { avatar, nameClass, isLegend, legendTag, isInactiveOnOsu, inactiveTag, officialPpNote, playerName, type Players } from '../ui/players.ts';
 import { mapLink, mapText, mapLabel, osuUser, osuMap, type MapMeta } from '../ui/maps.ts';
-import { scoreRow, scoreStats, scoreUrl, catChip, catLabel, gradeBadge, SLUG_CAT, type Play, type Cat } from '../ui/scores.ts';
+import { playRow, playRows as rowsOfPlays, scoreStats, scoreUrl, catChip, catLabel, gradeBadge, SLUG_CAT, type Play, type Cat } from '../ui/scores.ts';
 import { playerBadges, localBadge, era, localEra, signatureMap, type Badge, type BadgeRecords, type Signature } from '../ui/badges.ts';
 import { danName } from '../ui/events.ts';
 import { jersey, danPasses } from '../ui/ladder.ts';
@@ -223,9 +223,9 @@ export const playsCount = (ctx: Ctx, shown: number, total: number): string => re
 
 /** One page of a list's plays; a page of nulls (past the head's first page) is placeholder rows until the whole file is in. */
 export const playRows = (ctx: Ctx, file: PlayerFile, tab: ListTab, slice: readonly (Play | null)[]): Safe => (slice[0]
-  ? html`<div class="rows">${(slice as Play[]).map(s => scoreRow(ctx, {
+  ? rowsOfPlays((slice as Play[]).map(s => playRow(ctx, {
     s, meta: file.maps[s[S.MAP]], pos: tab.slug === 'pre' ? null : s[S.POS], cat: tab.cats ? playCat.get(s) : undefined,
-  }))}</div>`
+  })))
   : placeholderRows(slice.length));
 
 /** What a search or "Only #1s" that matches nothing says, with the way back. */
@@ -574,7 +574,7 @@ function pinnedPlay(ctx: Ctx, [cat, ...rest]: [Cat, ...unknown[]], maps: Record<
   const url = scoreUrl(s) ?? osuMap(s[S.MAP]);
   return html`<section class="section card signature pinned-play" id="signature">
     <h2 class="card-h">${t('Signature play')}</h2>
-    <div class="rows">${scoreRow(ctx, { s, meta: maps[s[S.MAP]], pos: s[S.POS], cat })}</div>
+    ${rowsOfPlays([playRow(ctx, { s, meta: maps[s[S.MAP]], pos: s[S.POS], cat })])}
     <p class="small m-0"><a href="${url}" target="_blank" rel="noopener">${scoreUrl(s) ? t('See the play on osu!') : t('See the map on osu!')}</a></p>
   </section>`;
 }

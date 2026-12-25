@@ -19,7 +19,7 @@ import { GOAL_TABS } from '../places.ts';
 import { challengeLabels, tournamentsTab, type Slug } from '../ui/challenge-tabs.ts';
 import { playerLinkId, ppText, type Players } from '../ui/players.ts';
 import { bannerArt, mapLink, mapText, osuMap, starsBadge, type MapMeta } from '../ui/maps.ts';
-import { catChip, posBadge, scoreStats, scoreWhen, type Cat, type Play } from '../ui/scores.ts';
+import { catChip, playRow, playRows, posBadge, scoreStats, scoreWhen, type Cat, type Play } from '../ui/scores.ts';
 import { passCounts, topStage } from '../ui/ladder.ts';
 import { danName } from '../ui/events.ts';
 import { timeLeft } from '../ui/hill.ts';
@@ -242,17 +242,9 @@ function targetsPanel(ctx: Ctx, data: Data): Safe {
   return html`
     <section>
       <div class="section-head"><h2>${t('Vulnerable #1s')}</h2><span class="muted small">${t('Contested maps where the #1 has misses or under 97% accuracy.')}</span></div>
-      ${beatable.length ? html`<div class="rows">${beatable.map(([id, cat, n, [uid, ...rest]]) => {
-        const s = rest as Play;
-        const chip = catChip(ctx, cat), played = fmt.plural(n, 'player');
-        return html`<div class="row row-play">
-        <div class="row-main">${mapLink(ctx, id, maps[id])}</div>
-        <div class="row-meta"><span class="t-wide">${chip}</span> <span class="t-wide">${played}</span><span class="sep t-wide"></span>
-          <span class="row-who"><span class="faint">#1</span> ${playerLinkId(ctx, players, uid, 'avatar-sm')}</span>
-          <span class="row-run"><span class="t-narrow">${chip}</span> <span class="row-stats">${scoreStats(ctx, s, { combo: false })}</span></span>
-          <span class="row-end">${ppText(ctx, s[S.PP])} <span class="faint row-when t-narrow">${played}</span></span></div>
-      </div>`;
-      })}</div>` : empty(t('Every #1 is well defended. For now.'))}
+      ${beatable.length ? playRows(beatable.map(([id, cat, n, [uid, ...rest]]) => playRow(ctx, {
+        s: rest as Play, meta: maps[id], player: uid, players, cat, combo: false, when: fmt.plural(n, 'player'),
+      }))) : empty(t('Every #1 is well defended. For now.'))}
     </section>
 
     <section class="section grid grid-2">

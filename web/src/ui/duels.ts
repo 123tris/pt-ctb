@@ -403,29 +403,20 @@ function sideText(ctx: Ctx, side: DuelParty, players: Players): Safe {
   return html`<span class="duel-side ${side.won ? 'duel-winner' : ''}">${one ? duelistAvatar(ctx, players, one.u, 'avatar-sm') : ''}<span class="duel-name ${one ? duelistClass(ctx, players, one.u) : ''}">${side.name}</span>${side.won ? html`<span class="sr-only"> (${ctx.t('won')})</span>` : ''}</span>`;
 }
 
-/** "Alice 3 – 1 Bob", "Alice & Bob 3 – 1 Carol & Dan": both sides and the points between them. */
-export function scoreline(ctx: Ctx, d: Duel, players: Players): Safe {
-  const [a, b] = sidesOf(ctx, players, d);
-  const { fmt } = ctx;
-  return html`<span class="duel-line">${sideText(ctx, a, players)}<span class="duel-points">${fmt.num(a.pts)}<span class="duel-dash">–</span>${fmt.num(b.pts)}</span>${sideText(ctx, b, players)}</span>`;
-}
-
 /**
- * A finished duel as one row linking to its page: the scoreline, then its format, how it ended and when. An abandoned
- * duel is muted and says so; the visitor's own is marked.
+ * A finished duel as one row linking to its page, in columns that line up on the score: the two sides on either side of
+ * it, then its format and how it ended, its stars, and when. An abandoned duel is muted and says so; the visitor's own
+ * is marked.
  */
 export function duelRow(ctx: Ctx, d: Duel, players: Players): Safe {
   const { fmt } = ctx;
+  const [a, b] = sidesOf(ctx, players, d);
   const ended = d.end ?? d.start;
   const mine = d.players.some(p => p.u === ctx.me);
-  const status = statusText(ctx, d.status);
-  return html`<a class="row card-link duel-row ${d.status === 'abandoned' ? 'duel-muted' : ''} ${mine ? 'me' : ''}" href="/duel/${d.id}">
-    ${scoreline(ctx, d, players)}
-    <span class="row-meta">
-      <span>${formatText(ctx, d)}</span>
-      ${status ? html`<span class="sep"></span><span>${status}</span>` : ''}
-      ${d.stars ? html`<span class="sep"></span><span>${fmt.num(d.stars[0], 1)}–${fmt.num(d.stars[1], 1)}★</span>` : ''}
-      ${ended ? html`<span class="sep"></span><span class="faint" title="${fmt.dateTime(ended)}">${fmt.ago(ended)}</span>` : ''}
-    </span>
-  </a>`;
+  return html`<li class="${mine ? 'me' : ''}"><a class="${d.status === 'abandoned' ? 'duel-muted' : ''}" href="/duel/${d.id}">
+    ${sideText(ctx, a, players)}<span class="duel-points"><span class="${a.pts > b.pts ? 'ahead' : ''}">${fmt.num(a.pts)}</span><span class="duel-dash">–</span><span class="${b.pts > a.pts ? 'ahead' : ''}">${fmt.num(b.pts)}</span></span>${sideText(ctx, b, players)}
+    <span class="duel-kind">${[formatText(ctx, d), statusText(ctx, d.status)].filter(Boolean).join(' · ')}</span>
+    <span class="duel-stars">${d.stars ? `${fmt.num(d.stars[0], 1)}–${fmt.num(d.stars[1], 1)}★` : ''}</span>
+    <span class="duel-when"${ended ? html` title="${fmt.dateTime(ended)}"` : ''}>${ended ? fmt.ago(ended) : ''}</span>
+  </a></li>`;
 }

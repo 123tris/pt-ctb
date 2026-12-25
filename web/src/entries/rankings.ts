@@ -15,6 +15,8 @@ import * as rankings from '../views/rankings.ts';
 import * as rankedYears from '../views/ranked-years.ts';
 import * as boards from '../views/boards.ts';
 import * as kings from '../views/kings.ts';
+import { loadTones } from '../client/tones.ts';
+import { PLAYER_TONES } from '../ui/tone.ts';
 import { mount as mountRankings } from '../views/rankings.mount.ts';
 import { mount as mountRankedYears } from '../views/ranked-years.mount.ts';
 import { mount as mountBoards } from '../views/boards.mount.ts';
@@ -49,8 +51,8 @@ export default page<Data>({
     if (slug === 'mods') return { slug, core: await core, mods: await store.json<boards.ModRankings>('modrankings.json') };
     if (slug === 'plays') return { slug, core: await core, plays: await optional(store.json<boards.TopPlays>('topplays.json')) };
     if (slug === 'kings') {
-      const [c, records] = await Promise.all([core, store.json<{ kings?: kings.Kings }>('records.json')]);
-      return { slug, core: c, kings: records?.kings ?? null };
+      const [c, records, tones] = await Promise.all([core, store.json<{ kings?: kings.Kings }>('records.json'), loadTones(PLAYER_TONES)]);
+      return { slug, core: c, kings: records?.kings ?? null, tones };
     }
     // The regions the visit has read already (the mount reads them otherwise); a region in the address is waited for.
     const regions = regionParam(query.region) ? loadRegions() : knownRegions();

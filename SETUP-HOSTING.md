@@ -93,7 +93,7 @@ already hold different branches, skip `git switch`.
 | | |
 |---|---|
 | Bucket `ptcatch-data` | Western Europe, Standard storage. Public only through the custom domain **data.ptcatch.com** (r2.dev off). CORS policy: GET/HEAD from any origin (`*`). |
-| Bucket `ptcatch-state` | Private. The exporter's memory (`state.json`, the 15 MB map-title cache `beatmaps.json`, the avatar check record `avatars.json`) and publish's own ledger `r2.json`. |
+| Bucket `ptcatch-state` | Private. The exporter's memory (`state.json`, the 15 MB map-title cache `beatmaps.json`, the avatar check record `avatars.json`, the colours read from avatars and covers `tones.json`) and publish's own ledger `r2.json`. |
 | Cache Rule (zone ptcatch.com) | "Cache site data (data.ptcatch.com)": URI Full wildcard `https://data.ptcatch.com/*` → Eligible for cache, Edge TTL "use cache-control header if present, bypass cache if not", Browser TTL "Respect origin TTL". Without it Cloudflare doesn't cache `.json`, and every visitor's request would be an R2 read. |
 | Response Header Transform Rule (zone ptcatch.com) | "Data: CORS for any origin, no Vary": URI Full wildcard `https://data.ptcatch.com/*` → Set static `Access-Control-Allow-Origin: *`, Remove `Vary`. |
 | API token `ptcatch-publish` | Account API token, Object Read & Write, these two buckets only. Its keys are user environment variables `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, set with `tools/set-r2-keys.ps1` (hidden input, never in the repo). |
