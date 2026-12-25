@@ -3,7 +3,7 @@
 // entry (entries/) decides the rest, such as a tab that isn't ported yet.
 
 import { duelFile } from './kernel/model.ts';
-import { PLAYER_TONES } from './ui/tone.ts';
+import { PLAYER_TONES, SET_TONES } from './ui/tone.ts';
 
 /** What a page's first view loads: packs (packs.json names) and JSON files (meta.json names). */
 export interface First {
@@ -70,7 +70,7 @@ const ROUTES: { pattern: RegExp; first: (m: RegExpMatchArray, query: URLSearchPa
   },
   { pattern: /^players$/, first: () => ({ packs: [CORE], json: [] }) },
   // maps-top.json for a first visit's first page, which needn't wait for the search pack (entries/maps.ts).
-  { pattern: /^maps$/, first: () => ({ packs: [CORE, SEARCH], json: ['maps-top.json'] }) },
+  { pattern: /^maps$/, first: () => ({ packs: [CORE, SEARCH], json: ['maps-top.json', SET_TONES] }) },
   { pattern: /^activity$/, first: () => ({ packs: [CORE], json: ['activity.json', 'challenges.json'] }) },
   // The ranking history: the players, for their links, and the latest days. The rest of it comes with the site, not with
   // the data (entries/history.ts).
@@ -86,7 +86,7 @@ const ROUTES: { pattern: RegExp; first: (m: RegExpMatchArray, query: URLSearchPa
   { pattern: /^player\/(\d+)(?:\/([^/]*))?$/, first: m => ({ packs: [CORE], json: [`players/${m[1]}-head.json`, 'bounties.json', 'economy.json'] }) },
   // A map: the players, the map's bucket with its details and board, and the open bounties (the set's file comes once
   // the bucket names it).
-  { pattern: /^map\/(\d+)$/, first: m => ({ packs: [CORE], json: [mapBucket(Number(m[1])), 'bounties.json'] }) },
+  { pattern: /^map\/(\d+)$/, first: m => ({ packs: [CORE], json: [mapBucket(Number(m[1])), 'bounties.json', SET_TONES] }) },
   // Challenges, every tab: the players, challenges.json and bounties.json (the tabs' figures and chips), and the tab's
   // own file. A file the data doesn't have yet (hill.json, duels.json, economy.json) is in the slice as missing, so the
   // page needn't ask meta.json. /dan is the Dan tab's old address, which the router moves there.

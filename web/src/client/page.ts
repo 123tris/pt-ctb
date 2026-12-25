@@ -10,6 +10,8 @@ import { PacksMissing } from '../kernel/store.ts';
 import { PackMismatch } from '../kernel/ptcb.ts';
 import { clientCtx } from './boot.ts';
 import { setTitle } from './ui.ts';
+import { wearTone } from './tones.ts';
+import type { Tone } from '../ui/tone.ts';
 import type { App } from './track.ts';
 // Every page reaches the app's shell too, though it calls none of it: esbuild then puts the shell and everything the
 // pages share with it in one chunk, which app.js loads at once, instead of one chunk per set of pages that share a
@@ -33,6 +35,8 @@ export interface PageSpec<D> {
   /** Loads what the page shows (from `store`), or null to hand this address to the old page. */
   load(ctx: Ctx, args: PageArgs): Promise<D | null>;
   title(ctx: Ctx, data: D, args: PageArgs): string;
+  /** The colour of what the page is about, for the greys of everything on screen; none keeps the site's own. */
+  tone?(ctx: Ctx, data: D, args: PageArgs): Tone | null;
   /** The whole page, pure (the edge can draw it too). */
   render(ctx: Ctx, data: D, args: PageArgs): Safe;
   /**
@@ -80,10 +84,12 @@ export function page<D>(spec: PageSpec<D>): RouterPage {
     if (!args.isCurrent()) return;
     if (data === null) {
       if (!spec.old) throw new Error('This page has nothing to draw, and no old page to stand in.');
+      wearTone(null);
       return (await oldPage(spec.old))(root, args);
     }
     const before = spec.keep?.(root);
     setTitle(spec.title(ctx, data, args));
+    wearTone(spec.tone?.(ctx, data, args) ?? null);
     root.innerHTML = String(spec.render(ctx, data, args));
     spec.mount?.(root, ctx, data, args, before);
   };

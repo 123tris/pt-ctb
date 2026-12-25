@@ -11,7 +11,9 @@ import { M } from '../kernel/model.ts';
 import type { Manifest } from '../kernel/store.ts';
 import { CORE, mapBucket } from '../routes.ts';
 import type { MapMeta } from '../ui/maps.ts';
-import { render, title, type Data, type Bucket, type Bounties, type Diff, type SiteBrief } from '../views/map.ts';
+import { SET_TONES } from '../ui/tone.ts';
+import { loadTones } from '../client/tones.ts';
+import { render, title, tone, type Data, type Bucket, type Bounties, type Diff, type SiteBrief } from '../views/map.ts';
 import { mount } from '../views/map.mount.ts';
 import { choiceOf, reasonOf } from '../../../maplinks/maplinks.js';
 
@@ -47,11 +49,12 @@ export default page<Data>({
     // The challenges running now, for the chips under the title: bounties.json is small and cached, and meta.json (the
     // manifest the store already has) holds the map of the week and King of the hill's month in brief. A missing or
     // broken bounties.json only means fewer chips.
-    const [core, bucket, bounties, site] = await Promise.all([
+    const [core, bucket, bounties, site, tones] = await Promise.all([
       store.pack(CORE, readCore),
       store.json<Bucket>(mapBucket(id)).catch(e => (e instanceof NotFound ? {} as Bucket : Promise.reject(e))),
       store.json<Bounties>('bounties.json').catch(() => null),
       store.manifest('meta.json').then(m => m as Manifest & SiteBrief),
+      loadTones(SET_TONES),
     ]);
     const entry = bucket[id] ?? null;
     const meta = entry?.m ?? await otherMeta(id, site, bounties);
@@ -65,9 +68,10 @@ export default page<Data>({
     // Why the bot posted the link (?from=, ?p=): the page says so and marks that play.
     const { from, p } = reasonOf(new URLSearchParams(location.search));
     const came = from ? { from, p } : null;
-    return { id, core, entry, meta, diffs: set?.some(d => d[0] === id) ? set : null, bounties, site, offerLinks, came };
+    return { id, core, entry, meta, diffs: set?.some(d => d[0] === id) ? set : null, bounties, site, offerLinks, came, tones };
   },
   title: (ctx, data) => title(ctx, data),
+  tone: (_, data) => tone(data),
   render: (ctx, data) => render(ctx, data),
   mount: root => mount(root),
 });

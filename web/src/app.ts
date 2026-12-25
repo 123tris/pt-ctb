@@ -19,6 +19,7 @@ import {
   startTracking, trackView, trackError, startFun, startPreviews, initSearch, initYou, readSignIn, initConsent, moved,
   NotFound, loading, notFoundQuips, pick,
 } from './client/shell.ts';
+import { wearTone } from './client/tones.ts';
 import { osuMap } from './ui/maps.ts';
 
 // Before anything can fail: index.html's next script loads the old app unless this says the new one is running.
@@ -147,6 +148,7 @@ function focusHeading(): void {
 function showError(title: string, text: string, { newPage = false, players = false, glyph = '', detail = '', to = null as [string, string] | null, osu = '' } = {}): void {
   const { t } = ctx;
   setTitle(title);
+  wearTone(null);
   root.innerHTML = String(html`<div class="empty">${glyph ? html`<div class="lost-glyph" aria-hidden="true">${glyph}</div>` : ''}<h1>${title}</h1><p>${text}</p>${detail ? html`<p class="small faint">${detail}</p>` : ''}
     <div class="btn-row justify-center">
       ${to ? html`<a class="btn btn-primary" href="${to[0]}">${to[1]}</a>` : html`<button class="btn btn-primary" type="button" data-open-search>${t('Search players')}</button>`}

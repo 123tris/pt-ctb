@@ -12,7 +12,7 @@ import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
 import { mapIndex, findMaps } from '../src/ui/map-search.ts';
 import * as range from '../src/ui/star-range.ts';
-import { render, readState } from '../src/views/maps.ts';
+import { render, readState, findSongs, siblings, songOf, songPane, isTopView, DRAWN, BOARD_ROWS } from '../src/views/maps.ts';
 import { firstData, CORE, SEARCH } from '../src/routes.ts';
 import { decodeMapsSearch } from '../../assets/js/core/maps-search.js';
 import * as oldRange from '../../assets/js/core/star-range.js';
@@ -85,13 +85,14 @@ function sameMaps(actual, expected, label) {
   if (at === actual.length && at === expected.length) return;
   assert.fail(`${label}: ${actual.length} maps, the old page ${expected.length}; from #${at}: ${actual.slice(at, at + 5)} vs ${expected.slice(at, at + 5)}`);
 }
-const rowIds = page => [...page.matchAll(/<a class="plain-link row card-link" href="\/map\/(\d+)">/g)].map(m => Number(m[1]));
+const rowIds = page => [...page.matchAll(/<li class="song[^"]*" data-ref="-?\d+"[^>]*><a href="\/map\/(\d+)"/g)].map(m => Number(m[1]));
+const escape = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 test('which pages the new client draws: /maps, with the core and search packs first', () => {
-  assert.deepEqual(firstData('/maps'), { packs: [CORE, SEARCH], json: ['maps-top.json'] });
-  assert.deepEqual(firstData('/maps/'), { packs: [CORE, SEARCH], json: ['maps-top.json'] });
+  assert.deepEqual(firstData('/maps'), { packs: [CORE, SEARCH], json: ['maps-top.json', 'set-tones.json'] });
+  assert.deepEqual(firstData('/maps/'), { packs: [CORE, SEARCH], json: ['maps-top.json', 'set-tones.json'] });
   assert.equal(firstData('/maps/123'), null);
-  assert.deepEqual(firstData('/map/123'), { packs: [CORE], json: ['maps/123.json', 'bounties.json'] }, 'a map is another page');
+  assert.deepEqual(firstData('/map/123'), { packs: [CORE], json: ['maps/123.json', 'bounties.json', 'set-tones.json'] }, 'a map is another page');
 });
 
 test('the star range reads, writes, labels and matches as the old one', () => {
@@ -167,72 +168,94 @@ test('the search on queries sampled from the maps themselves, with random filter
   assert.ok(matched > 300, `most sampled queries find something (${matched})`);
 });
 
-test('the first view: the most played maps, as the old page drew them from maps-top.json', { skip }, () => {
+test('the first view: the most played maps, the first of them picked', { skip }, () => {
   const { core, search, index, list } = load();
   const ctx = ctxFor('en');
   const data = { core, index };
   const page = String(render(ctx, data, readState({})));
   const top = json('maps-top.json');
   assert.equal(top.total, search.maps.rows);
-  assert.deepEqual(rowIds(page), [...top.rows].sort(OLD_SORTS.players).slice(0, 50).map(r => r[0]));
+  assert.deepEqual(rowIds(page), [...top.rows].sort(OLD_SORTS.players).slice(0, DRAWN).map(r => r[0]));
   assert.match(page, new RegExp(`<p class="result-count" id="count">${ctx.fmt.num(top.total)} maps</p>`));
-  assert.ok(page.includes(`<div class="how-text" id="how" hidden><p>${ctx.fmt.num(top.total)} maps with Portuguese plays.`));
-  assert.ok(page.includes(`<span>Page 1 of ${ctx.fmt.num(Math.ceil(top.total / 50))}</span>`));
-  assert.match(page, /data-page="prev" disabled>/);
+  assert.ok(page.includes(`${ctx.fmt.num(top.total)} maps with Portuguese plays.`));
   assert.match(page, /<option value="players" selected>Most players<\/option>/);
   assert.match(page, /<button class="chip active" type="button" data-cat="" aria-pressed="true">All<\/button>/);
-  assert.match(page, /<span class="range-out" id="stars-out">Any<\/span>/);
-  assert.match(page, /id="stars-reset" hidden>/);
+  assert.equal([...page.matchAll(/data-star="\d" aria-pressed="true"/g)].length, 9, 'every star is lit');
+  assert.equal([...page.matchAll(/aria-current="true"/g)].length, 1);
 
-  // Each row as the old page's row() drew it: the #1's name from players.json, or — for someone not on the site.
+  // Each map of the list: its name, stars and difficulty, how many have played it and whose the #1 is.
   const names = new Map(json('players.json').map(p => [p.id, p.name]));
   const byId = new Map(list.map(r => [r[0], r]));
-  const rows = page.split('<a class="plain-link row card-link"').slice(1);
-  assert.equal(rows.length, 50);
+  const rows = page.split('<li class="song').slice(1);
+  assert.equal(rows.length, DRAWN);
   for (const html of rows) {
     const r = byId.get(Number(/href="\/map\/(\d+)"/.exec(html)[1]));
-    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    assert.ok(html.includes(`<span class="map-title">${esc(r[3] ? `${r[2]} - ${r[3]}` : `Map #${r[0]}`)}</span>`), r[0]);
-    assert.ok(html.includes(`${esc(r[3] ? `[${r[4]}]` : 'No map details')}</span>`), r[0]);
-    assert.ok(html.includes(`<span class="cat cat-${r[6]}">`), r[0]);
-    assert.ok(html.includes(`<span>${r[7]} player${r[7] === 1 ? '' : 's'}</span>`), r[0]);
-    assert.ok(html.includes(`<span class="faint">#1</span> ${esc(names.get(r[8]) ?? '—')}</span>`), r[0]);
-    assert.ok(html.includes(r[1] ? `src="https://assets.ppy.sh/beatmaps/${r[1]}/covers/list.jpg"` : '<span class="map-cover"></span>'), r[0]);
+    assert.ok(html.includes(`<b>${escape(r[3] || `Map #${r[0]}`)}</b><span>★ ${ctx.fmt.num(r[5], 2)} ${escape(r[3] ? r[4] : 'No map details')}</span>`), r[0]);
+    assert.ok(html.includes(`<span class="song-said">${r[7]} player${r[7] === 1 ? '' : 's'}${names.has(r[8]) ? `, #1 ${escape(names.get(r[8]))}` : ''}</span>`), r[0]);
+    if (r[1]) assert.ok(html.includes(`src="https://assets.ppy.sh/beatmaps/${r[1]}/covers/card.jpg"`), r[0]);
   }
   // A map whose set has no details reads "Map #id".
   const untitled = list.find(r => !r[3]);
-  if (untitled) {
-    const found = String(render(ctx, data, readState({ q: String(untitled[0]) })));
-    assert.ok(found.includes(`<span class="map-title">Map #${untitled[0]}</span>`));
-  }
+  if (untitled) assert.ok(String(render(ctx, data, readState({ q: String(untitled[0]) }))).includes(`<b>Map #${untitled[0]}</b>`));
 });
 
-test('the address: search, category, stars, sort and page, and only that page drawn', { skip }, () => {
+test('the map picked: its set’s difficulties, then its figures and the best of its board', { skip }, () => {
+  const { core, index } = load();
+  const ctx = ctxFor('en'), data = { core, index };
+  const [ref] = findSongs(data, readState({}));
+  const song = songOf(data, ref);
+  const before = String(songPane(ctx, data, ref, undefined));
+  assert.ok(before.includes(`<h2>${escape(song.title || `Map #${song.id}`)}</h2>`));
+  assert.ok(before.includes(`--rows:${Math.min(song.players, BOARD_ROWS)}`), 'the board’s room is kept until it comes');
+  const set = siblings(data, ref);
+  assert.ok(set.length > 1 && set.includes(ref));
+  assert.ok(set.every(d => songOf(data, d).set === song.set));
+  assert.deepEqual(set.map(d => songOf(data, d).stars), set.map(d => songOf(data, d).stars).sort((a, b) => a - b));
+  assert.equal([...before.matchAll(/data-diff="\d+" aria-pressed="true"/g)].length, 1);
+
+  const entry = json(`maps/${song.id % 128}.json`)[song.id];
+  const after = String(songPane(ctx, data, ref, entry));
+  assert.deepEqual([...after.matchAll(/<a class="player" href="\/player\/(\d+)"/g)].map(m => Number(m[1])), entry.s.slice(0, BOARD_ROWS).map(e => e[0]));
+  assert.ok(after.includes(`>All ${entry.s.length} players</a>`));
+  assert.ok(after.includes(`href="osu://b/${song.id}"`) && after.includes(`href="/calculator?map=${song.id}"`));
+});
+
+test('the address: search, category, stars, sort and the map, or an old page of results', { skip }, () => {
   const { core, search, index, list, texts } = load();
   const ctx = ctxFor('en');
   const data = { core, index };
-  const query = { q: 'a', cat: 'r', stars: '4-', sort: 'stars', page: '3' };
-  const page = String(render(ctx, data, readState(query)));
+  const query = { q: 'a', cat: 'r', stars: '4-', sort: 'stars' };
   const expected = oldSearch(list, texts, { q: 'a', cat: 'r', stars: [4, 10], sort: 'stars' }).map(r => r[0]);
-  assert.deepEqual(rowIds(page), expected.slice(100, 150));
+  const page = String(render(ctx, data, readState({ ...query, map: String(expected[120]) })));
+  assert.deepEqual(rowIds(page), expected.slice(120, 120 + DRAWN));
   assert.match(page, new RegExp(`${ctx.fmt.num(expected.length)} of ${ctx.fmt.num(search.maps.rows)} maps`));
   assert.ok(page.includes('value="a"'));
   assert.match(page, /<option value="stars" selected>/);
   assert.match(page, /data-cat="r" aria-pressed="true"/);
-  assert.match(page, /<span class="range-out on" id="stars-out">4★\+<\/span>/);
-  assert.match(page, /style="--lo:40%;--hi:100%"/);
-  // A page past the end shows the last one; nonsense shows the first.
-  const last = String(render(ctx, data, readState({ ...query, page: '9999' })));
-  assert.deepEqual(rowIds(last), expected.slice(Math.floor((expected.length - 1) / 50) * 50));
-  assert.match(last, /data-page="next" disabled>/);
-  assert.deepEqual(rowIds(String(render(ctx, data, readState({ ...query, page: 'x' })))), expected.slice(0, 50));
-  // Unknown values are the defaults, as on the old page.
-  assert.deepEqual(readState({ cat: 'x', sort: 'toString', page: '-2' }), { q: '', cat: '', stars: range.ANY_STARS, sort: 'players', page: 0 });
-  // An old ?diff= link: that difficulty's star band.
-  const platter = String(render(ctx, data, readState({ diff: 'platter' })));
-  assert.match(platter, /id="stars-min" min="0" max="10" step="0.1" value="2.7"/);
-  assert.match(platter, /id="stars-max" min="0" max="10" step="0.1" value="4"/);
-  assert.match(platter, /<span class="range-out on" id="stars-out">2.7★ – 4★<\/span>/);
+  assert.deepEqual([...page.matchAll(/data-star="(\d)" aria-pressed="true"/g)].map(m => Number(m[1])), [4, 5, 6, 7, 8]);
+  // An old address's page starts there, past the end at the last map, and a map that isn't in the list at its first.
+  assert.deepEqual(rowIds(String(render(ctx, data, readState({ ...query, page: '3' })))), expected.slice(100, 100 + DRAWN));
+  assert.deepEqual(rowIds(String(render(ctx, data, readState({ ...query, page: '9999' })))), expected.slice(-1));
+  assert.deepEqual(rowIds(String(render(ctx, data, readState({ ...query, map: '1' })))), expected.slice(0, DRAWN));
+  // Unknown values are the defaults.
+  assert.deepEqual(readState({ cat: 'x', sort: 'toString', page: '-2', map: 'x' }), { q: '', cat: '', stars: range.ANY_STARS, sort: 'players', map: null, from: 0 });
+  // An old ?diff= link: that difficulty's star band, said in words where it falls between the stars.
+  assert.match(String(render(ctx, data, readState({ diff: 'platter' }))), /id="stars-out">2.7★ – 4★<\/span>/);
+});
+
+test('nobody yet: the ranked maps left to clear, searched and sorted like the rest', { skip }, () => {
+  const { core, index } = load();
+  const ctx = ctxFor('en'), goal = json('completion.json'), data = { core, index, goal };
+  const all = findSongs(data, readState({ cat: 'o' })).map(ref => songOf(data, ref));
+  assert.equal(all.length, goal.left.length);
+  assert.ok(all.every(s => s.players === 0 && s.top === null && s.cat === 'r'));
+  const hard = findSongs(data, readState({ cat: 'o', stars: '7-', sort: 'stars' })).map(ref => songOf(data, ref).stars);
+  assert.deepEqual(hard, goal.left.map(r => r[3]).filter(s => s >= 7).sort((a, b) => b - a));
+  const one = all.find(s => s.title.length > 5);
+  assert.ok(findSongs(data, readState({ cat: 'o', q: one.title })).some(ref => songOf(data, ref).id === one.id));
+  const page = String(render(ctx, data, readState({ cat: 'o' })));
+  assert.ok(page.includes('Nobody here has passed it') && page.includes(`${goal.left.length} maps`));
+  assert.ok(page.includes(`It’s one of the last ${goal.total - goal.cleared} to clear.`));
 });
 
 test('nothing found: the filters in words, and the way back', { skip }, () => {
@@ -242,10 +265,9 @@ test('nothing found: the filters in words, and the way back', { skip }, () => {
   assert.deepEqual(rowIds(none), []);
   assert.ok(none.includes('No maps match “zz no such map zz”.'));
   assert.match(none, /data-clear>Clear filters<\/button>/);
-  assert.ok(!none.includes('class="pager"'));
   assert.match(none, /<p class="result-count" id="count">0 of [\d,]+ maps<\/p>/);
   const filtered = String(render(ctx, { core, index }, readState({ q: 'zz', cat: 'u', stars: '9.5-' })));
-  assert.ok(filtered.includes('No maps match “zz” · Loved &amp; Unranked · 9.5★+.'));
+  assert.ok(filtered.includes('No maps match “zz” · Loved · 9.5★+.'));
 });
 
 test('Portuguese: the same page in the visitor’s language', { skip }, () => {
@@ -254,21 +276,17 @@ test('Portuguese: the same page in the visitor’s language', { skip }, () => {
   assert.ok(page.includes(`<h1 class="sr-only">${PT['Search maps']}</h1>`));
   assert.ok(page.includes(PT['Most players']));
   assert.ok(page.includes('2,5★+'));
-  assert.ok(!page.includes('>Search maps</h1>'));
+  assert.ok(!page.includes('>Search maps</h1>') && !page.includes('Nobody yet'));
 });
 
-test('a first visit’s first pages from maps-top.json are the pack’s, to the character', { skip }, () => {
-  const core = readCore(pack('core.ptcb'));
-  const index = mapIndex(readSearch(pack('search.ptcb')));
-  const top = JSON.parse(fs.readFileSync(path.join(dir, 'maps-top.json'), 'utf8'));
-  const text = makeText('en', {});
-  const now = core.info.generatedAt[0];
-  const ctx = { ...text, fmt: makeFmt(text, { now: () => now }), now: () => now, data: 'https://data.example/', me: null };
-  for (const page of ['1', '2']) {
-    const state = readState({ page });
-    // The count differs on purpose: "54,908 maps" either way, but from the total until the pack is in.
-    const fromPack = String(render(ctx, { core, index }, state));
-    const fromTop = String(render(ctx, { core, index: null, top }, state));
-    assert.equal(fromTop, fromPack, `page ${page}`);
+test('a first visit’s first maps from maps-top.json are the pack’s', { skip }, () => {
+  const { core, index } = load();
+  const top = json('maps-top.json'), ctx = ctxFor('en');
+  for (const query of [{}, { page: '2' }, { map: String(top.rows[70][0]) }]) {
+    const state = readState(query);
+    assert.ok(isTopView(state, top));
+    const list = page => page.slice(page.indexOf('<div class="songs-list"')).replace(/data-ref="\d+"/g, '');
+    assert.equal(list(String(render(ctx, { core, index: null, top }, state))), list(String(render(ctx, { core, index }, state))), JSON.stringify(query));
   }
+  assert.ok(!isTopView(readState({ map: '1' }), top) && !isTopView(readState({ cat: 'o' }), top));
 });

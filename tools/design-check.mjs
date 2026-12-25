@@ -33,6 +33,8 @@ const ALLOW = [
   { rule: 'italic', at: /^(\.event \.quip|\.where \.quote)$/, why: 'the one-line event quip and its quote (§3)' },
   { rule: 'dashed', at: /legend-dashed/, why: 'the chart legend’s key for the estimated line (§10)' },
   { rule: 'gradient', at: /^\.goal-year$/, why: 'a hard stop that fills a column to its share, not a blend' },
+  { rule: 'gradient', at: /^\.songs-art::after$|^\.song-wide$/, why: 'song select’s art fades out under the map’s name (§5)' },
+  { rule: 'colour', at: /^\.song-wide$/, why: 'the same fade as a mask: #000 and transparent are its alpha' },
   { rule: 'gradient', at: /^body::before$/, why: 'the tiles’ mask' },
   { rule: 'shadow', at: /^\.range input/, why: 'the slider thumb’s ring (§9)' },
   { rule: 'emoji', at: /core\/fun\.js$|client\/fun\.ts$/, why: 'opt-in easter eggs (§6)' },

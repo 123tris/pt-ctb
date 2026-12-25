@@ -74,7 +74,7 @@ function luminance(color: string): number {
 }
 
 /** Black or white, whichever reads better on `background` (osu!'s spectrum spans both). */
-function textOn(background: string): string {
+export function textOn(background: string): string {
   const l = luminance(background);
   return (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) ? '#000000' : '#ffffff';
 }

@@ -1,6 +1,6 @@
-// A map's page (/map/:id), the same page as assets/js/pages/map.js drew: the banner (the map's chips, the set's
-// difficulties, any open bounty's dare and the map's tags), its story, its details, and the Portuguese leaderboard, with
-// the plays from before the map was ranked as a second view when there are any. The map and its board come from its
+// A map's page (/map/:id): its art from edge to edge with its name on it (ui/map-head.ts), its figures, the set's
+// difficulties, the map's tags and any open bounty's dare, its story, and the Portuguese leaderboard, with the plays from
+// before the map was ranked as a second view when there are any. The page's greys take the art's colour. The map and its board come from its
 // bucket (maps/<id % 128>.json), the players from the core pack, the rest from the JSON the old page reads.
 //
 // A bot link (/b/<id>, maplinks/maplinks.js) says why it was posted: the page opens with a line saying where the visitor
@@ -12,10 +12,12 @@ import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { S, M, CAT, STATUS, DAN_MAPS, modString } from '../kernel/model.ts';
-import { funChips } from '../ui/page.ts';
-import { playerLinkId, playerName, ppText, rowOf, type Players } from '../ui/players.ts';
-import { mapText, bannerArt, starsBadge, starColor, osuMap, osuGame, type MapMeta } from '../ui/maps.ts';
-import { scoreStats, scoreWhen, posBadge, catChip, modsBadges, gradeBadge, type Cat, type Play } from '../ui/scores.ts';
+import { funChips, rankCol, rankPlace } from '../ui/page.ts';
+import { playerLinkId, playerName, ppCell, ppText, rowOf, type Players } from '../ui/players.ts';
+import { mapText, starsBadge, osuMap, type MapMeta } from '../ui/maps.ts';
+import { figures, mapFigures, mapHead } from '../ui/map-head.ts';
+import { readTones, type Tone, type ToneFile } from '../ui/tone.ts';
+import { scoreStats, scoreWhen, catChip, modsBadges, gradeBadge, type Cat, type Play } from '../ui/scores.ts';
 import { danName } from '../ui/events.ts';
 import { mapTags } from '../ui/badges.ts';
 import { mapLore } from '../ui/lore.ts';
@@ -74,6 +76,8 @@ export interface Data {
   site: SiteBrief;
   /** Came from one of the bot's map links before choosing where those open: the page offers the choice. */
   offerLinks?: boolean;
+  /** The covers' colours (ui/tone.ts), for the page's greys. */
+  tones?: ToneFile | null;
   /**
    * Why the bot posted the link this visitor followed (maplinks/maplinks.js reasonOf()): the reason, and whose play it
    * was. Null for a visit that didn't come from one of the bot's links.
@@ -86,6 +90,9 @@ const PLAY_REASONS = new Set(['card', 'overtake', 'board', 'duel']);
 
 /** The page's title: the map's artist and title. */
 export const title = (ctx: Ctx, data: Data): string => mapText(ctx, data.id, data.meta).title;
+
+/** The colour of the map's art, which the page's greys take. */
+export const tone = (data: Data): Tone | null => readTones(data.tones)(data.meta?.[M.SET]);
 
 // osu!'s own status names, which players use as they are.
 const STATUS_LABEL: Record<number, string> = {
@@ -111,12 +118,12 @@ function statusDate(ctx: Ctx, meta: NonNullable<MapMeta>): [string, number] | nu
 /** The set's difficulties as links, easiest first, this one marked. */
 function diffSwitcher(ctx: Ctx, id: number, diffs: readonly Diff[]): Safe {
   const { t, fmt } = ctx;
-  return html`<nav class="diffs" aria-label="${t('Difficulties')}">${diffs.map(([mapId, version, stars, players]) => {
+  return html`<nav class="diffs map-diffs" aria-label="${t('Difficulties')}">${diffs.map(([mapId, version, stars, players]) => {
     const label = t('{version}, {stars} stars, {players}', {
       version, stars: fmt.num(stars, 2), players: players ? fmt.plural(players, 'Portuguese player') : t('no Portuguese scores yet'),
     });
-    return html`<a class="diff ${players ? '' : 'diff-new'}" href="/map/${mapId}" style="--s:${starColor(stars)}" title="${label}"
-      aria-label="${label}" aria-current="${mapId === id ? 'page' : 'false'}"><span>${version}</span><small>${fmt.num(stars, 2)}</small></a>`;
+    return html`<a class="diff ${players ? '' : 'diff-new'}" href="/map/${mapId}" title="${label}"
+      aria-label="${label}" aria-current="${mapId === id ? 'page' : 'false'}">${starsBadge(ctx, stars) || html`<span class="stars">★ 0</span>`}<span>${version}</span></a>`;
   })}</nav>`;
 }
 
@@ -129,12 +136,14 @@ function diffSwitcher(ctx: Ctx, id: number, diffs: readonly Diff[]): Safe {
 function boardRows(ctx: Ctx, entries: readonly Play[], players: Players, pre = false, marked: number | null = null, byPp = false): Safe[] {
   const { t, fmt } = ctx;
   return entries.map(([uid, ...s], i) => {
-    const pp = pre ? html`<span class="faint" title="${t('Set before the map was ranked: counts toward nothing')}">—</span>` : ppText(ctx, s[S.PP]);
+    const pp = pre ? html`<span class="faint" title="${t('Set before the map was ranked: counts toward nothing')}">—</span>` : ppCell(ctx, s[S.PP]);
+    // Under the score on a phone, where no heading says what it is.
+    const said = pre ? pp : ppText(ctx, s[S.PP]);
     const score = fmt.num(s[S.SCORE]);
     return html`<tr class="${[uid === ctx.me ? 'me' : '', uid === marked ? 'target' : ''].filter(Boolean).join(' ')}"${uid === marked ? html` id="came-row"` : ''}>
-    <td class="rank">${pre ? i + 1 : posBadge(ctx, i + 1)}</td>
+    <td class="rank">${pre ? html`<span class="place-n">${i + 1}</span>` : rankPlace(i + 1)}</td>
     <td class="cell-player">${playerLinkId(ctx, players, uid)}<span class="cell-sub"><span class="score-line">${scoreStats(ctx, s)}</span></span></td>
-    <td class="num lead">${byPp ? pp : score}<span class="cell-sub">${byPp ? score : pp}</span></td>
+    <td class="num lead">${byPp ? pp : score}<span class="cell-sub">${byPp ? score : said}</span></td>
     <td class="num col-opt">${byPp ? score : pp}</td>
     <td class="col-opt">${modString(s[S.MODS]) === 'NM' ? '' : modsBadges(s[S.MODS])}</td>
     <td class="col-opt">${gradeBadge(s[S.GRADE])}</td>
@@ -147,7 +156,7 @@ function boardRows(ctx: Ctx, entries: readonly Play[], players: Players, pre = f
 }
 
 const boardTable = (ctx: Ctx, rows: Safe[], byPp = false): Safe => html`<div class="table-wrap map-table"><table>
-  <thead><tr><th>#</th><th>${ctx.t('Player')}</th><th class="num">${byPp ? 'pp' : ctx.t('Score')}</th><th class="num col-opt">${byPp ? ctx.t('Score') : 'pp'}</th><th class="col-opt">${ctx.t('Mods')}</th><th class="col-opt">${ctx.t('Grade')}</th><th class="num col-opt">${ctx.t('Accuracy')}</th><th class="num col-opt">${ctx.t('Combo')}</th><th class="num col-opt">${ctx.t('Misses')}</th><th class="num col-opt">${ctx.t('Date')}</th></tr></thead>
+  <thead><tr>${rankCol()}<th>${ctx.t('Player')}</th><th class="num">${byPp ? 'pp' : ctx.t('Score')}</th><th class="num col-opt">${byPp ? ctx.t('Score') : 'pp'}</th><th class="col-opt">${ctx.t('Mods')}</th><th class="col-opt">${ctx.t('Grade')}</th><th class="num col-opt">${ctx.t('Accuracy')}</th><th class="num col-opt">${ctx.t('Combo')}</th><th class="num col-opt">${ctx.t('Misses')}</th><th class="num col-opt">${ctx.t('Date')}</th></tr></thead>
   <tbody>${rows}</tbody>
 </table></div>`;
 
@@ -202,7 +211,6 @@ export function render(ctx: Ctx, data: Data): Safe {
   const { t, tn, fmt } = ctx;
   const { id, entry, meta, diffs } = data;
   const players = data.core.players;
-  const { title, sub } = mapText(ctx, id, meta);
   const danStage = DAN_MAPS.indexOf(id);
   const board = entry?.s ?? [];
   // Plays from before the map was ranked: a second view of the leaderboard, offered only when there are any.
@@ -227,40 +235,28 @@ export function render(ctx: Ctx, data: Data): Safe {
   const goal = data.site.completion;
   const status = meta ? STATUS_LABEL[meta[M.STATUS]] ?? '—' : '';
   const when = dated ? html`<time datetime="${new Date(dated[1] * 1000).toISOString()}">${fmt.date(dated[1])}</time>` : '';
-  const facts = meta ? html`<p class="map-factline">${[
-    dated && dated[0] === status ? html`${status} ${when}` : status, dated && dated[0] !== status ? html`${dated[0]} ${when}` : '',
-    fmt.duration(meta[M.LENGTH]), `${fmt.num(meta[M.BPM])} BPM`, meta[M.MAX_COMBO] ? t('{n}x combo', { n: fmt.num(meta[M.MAX_COMBO]) }) : '',
-    `CS ${fmt.num(meta[M.CS], 1)}`, `AR ${fmt.num(meta[M.AR], 1)}`, `HP ${fmt.num(meta[M.HP], 1)}`,
-    html`<a class="with-mouse" href="${osuMap(id)}" target="_blank" rel="noopener">${t('Map page on osu!')}</a>`,
-  ].filter(Boolean).map((part, i) => html`${i ? html`<span class="sep-dot" aria-hidden="true"> · </span>` : ''}<span class="keep">${part}</span>`)}</p>` : '';
+  const facts = meta ? html`<div class="map-facts-line">
+      ${figures([...mapFigures(ctx, meta), ...(dated && dated[0] === status ? [[status, when] as const] : [[t('Status'), status] as const, ...(dated ? [[dated[0], when] as const] : [])])])}
+      <a class="with-mouse" href="${osuMap(id)}" target="_blank" rel="noopener">${t('Map page on osu!')}</a>
+    </div>` : '';
 
   return html`
-    <section class="banner map-banner">
-      ${bannerArt(ctx, meta?.[M.SET])}
-      <div class="banner-body">
-        <div class="links">
-          ${entry ? catChip(ctx, entry.c) : ''}
+    ${mapHead(ctx, {
+      id, meta, href: osuMap(id),
+      kind: html`${entry ? catChip(ctx, entry.c) : ''}
           ${meta ? starsBadge(ctx, meta[M.STARS]) : ''}
           ${danStage >= 0 ? html`<span class="badge badge-gold">${t('Dan course: {stage}', { stage: danName(ctx, danStage) })}</span>` : ''}
           ${entry?.banned ? html`<span class="badge badge-red" title="${t('Scores on this map are kept but give no pp')}">${t('Banned — no pp')}</span>` : ''}
-          ${chips}
-        </div>
-        <h1><a class="title-link" href="${osuMap(id)}" target="_blank" rel="noopener" title="${t('{name} on osu!', { name: title })}">${title}</a></h1>
-        <div class="sub">${sub}</div>
-        ${facts}
-        ${funChips(ctx, tags, 'map-tags')}
-        ${uncleared ? html`<p class="map-uncleared"><b>${t('Nobody in Portugal has passed this map.')}</b> ${goal
-          ? html`${t('It’s one of the last {n} to clear.', { n: fmt.num(goal.total - goal.cleared) })} <a href="/challenges/completion">${t('See the rest')}</a>` : ''}</p>` : ''}
-        <div class="btn-row map-actions">
-          <a class="btn btn-primary with-mouse" href="${osuGame(id)}" title="${t('Opens this difficulty in the osu! game (on stable, downloading it through osu!direct needs supporter)')}">osu!direct</a>
-          <a class="btn btn-primary with-touch" href="${osuMap(id)}" target="_blank" rel="noopener">${t('View on osu!')}</a>
-          ${meta?.[M.MAX_COMBO] ? html`<a class="btn" href="/calculator?map=${id}">${t('Calculate pp')}</a>` : ''}
-        </div>
-        ${diffs ? diffSwitcher(ctx, id, diffs) : ''}
-        ${bountyLines(ctx, wanted, players)}
-        ${unrankedForever ? html`<p class="m-0 mt-2 small faint">${t('Still waiting to be ranked. Since 2018, probably.')}</p>` : ''}
-      </div>
-    </section>
+          ${chips}`,
+      ways: meta?.[M.MAX_COMBO] ? html`<a class="btn" href="/calculator?map=${id}">${t('Calculate pp')}</a>` : '',
+    })}
+    ${facts}
+    ${diffs ? diffSwitcher(ctx, id, diffs) : ''}
+    ${funChips(ctx, tags, 'map-tags')}
+    ${uncleared ? html`<p class="map-uncleared"><b>${t('Nobody in Portugal has passed this map.')}</b> ${goal
+      ? html`${t('It’s one of the last {n} to clear.', { n: fmt.num(goal.total - goal.cleared) })} <a href="/challenges/completion">${t('See the rest')}</a>` : ''}</p>` : ''}
+    ${bountyLines(ctx, wanted, players)}
+    ${unrankedForever ? html`<p class="m-0 mt-2 small faint">${t('Still waiting to be ranked. Since 2018, probably.')}</p>` : ''}
 
     ${came ? cameLine(ctx, came, board, players) : ''}
     ${data.offerLinks ? linksOffer(ctx, id, came) : ''}

@@ -7,6 +7,7 @@
 
 import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
+import { starColor, textOn } from './maps.ts';
 
 export type StarRange = readonly [number, number];
 
@@ -92,4 +93,27 @@ export function starSlider(ctx: Ctx, [lo, hi]: StarRange): Safe {
   <span class="range-out${any ? '' : ' on'}" id="stars-out">${starsLabel(ctx, [lo, hi])}</span>
   <button class="range-reset" type="button" id="stars-reset"${any ? ' hidden' : ''}>${t('Reset')}</button>
 </div>`;
+}
+
+/** The star bar's segments: 0 to 7 a star each, and 8 and up. */
+export const BAR_STEPS = 9;
+/** The range segments `a` to `b` cover. */
+export const barRange = (a: number, b: number): StarRange => [a, b >= BAR_STEPS - 1 ? STAR_MAX : b + 1];
+/** Whether a range has any of a segment's maps. */
+export const barShows = ([lo, hi]: StarRange, i: number): boolean => lo < barRange(i, i)[1] && hi > i;
+
+/** The range in words, for one the segments can't show: an old link's 2.7 to 4. */
+export const barWords = (ctx: Ctx, range: StarRange): string => (range.every(Number.isInteger) ? '' : starsLabel(ctx, range));
+
+/**
+ * Song select's star filter (DESIGN.md §9): osu!'s own star colours, one segment a star, pressed for one or dragged over
+ * a run; client/star-bar.ts wires it up. A range from the address that falls between the stars is said beside it.
+ */
+export function starBar(ctx: Ctx, range: StarRange): Safe {
+  const { t } = ctx;
+  return html`<div class="star-bar" id="stars" role="group" aria-label="${t('Stars')}">${Array.from({ length: BAR_STEPS }, (_, i) => {
+    const last = i === BAR_STEPS - 1, bg = starColor(i + 0.5);
+    return html`<button type="button" data-star="${i}" aria-pressed="${String(barShows(range, i))}" style="background:${bg};color:${textOn(bg)}" aria-label="${last
+      ? t('{n} stars and up', { n: i }) : t('{a} to {b} stars', { a: i, b: i + 1 })}">${last ? `${i}+` : i}</button>`;
+  })}</div><span class="star-bar-out" id="stars-out">${barWords(ctx, range)}</span>`;
 }

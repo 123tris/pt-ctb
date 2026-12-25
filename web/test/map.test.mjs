@@ -14,7 +14,7 @@ import { makeFmt } from '../src/kernel/fmt.ts';
 import { S, M, STATUS } from '../src/kernel/model.ts';
 import { mapTags } from '../src/ui/badges.ts';
 import { mapLore } from '../src/ui/lore.ts';
-import { render, title } from '../src/views/map.ts';
+import { render, title, tone } from '../src/views/map.ts';
 import { firstData, mapBucket } from '../src/routes.ts';
 import { PT } from '../../assets/js/core/pt.js';
 import * as oldBadges from '../../assets/js/core/badges.js';
@@ -74,16 +74,16 @@ function boardOf(page, view) {
   if (at < 0) return null;
   const part = page.slice(at, page.indexOf('</tbody>', at) + 1 || undefined);
   return [...part.matchAll(/<tr class="(me)?">\s*<td class="rank">([\s\S]*?)<\/td>\s*<td class="cell-player"><a class="player" href="\/player\/(\d+)">[\s\S]*?<td class="num lead">([\s\S]*?)<span class="cell-sub">[\s\S]*?<\/td>\s*<td class="num col-opt">([\s\S]*?)<\/td>/g)]
-    .map(m => ({ me: Boolean(m[1]), pos: Number(m[2].match(/(\d+)\s*$/)?.[1] ?? m[2].match(/#(\d+)/)?.[1]), player: Number(m[3]), lead: m[4], second: m[5] }));
+    .map(m => ({ me: Boolean(m[1]), pos: Number(m[2].replace(/<[^>]*>/g, '').match(/\d+/)?.[0]), player: Number(m[3]), lead: m[4], second: m[5] }));
 }
 const count = (page, pattern) => [...page.matchAll(pattern)].length;
 
 test('a map is drawn by the new client, with the core pack, the map’s bucket and the bounties first', () => {
-  assert.deepEqual(firstData(`/map/${BIG}`), { packs: ['packs/core.ptcb'], json: [`maps/${BIG % 128}.json`, 'bounties.json'] });
-  assert.deepEqual(firstData('/map/17908/'), { packs: ['packs/core.ptcb'], json: ['maps/116.json', 'bounties.json'] });
+  assert.deepEqual(firstData(`/map/${BIG}`), { packs: ['packs/core.ptcb'], json: [`maps/${BIG % 128}.json`, 'bounties.json', 'set-tones.json'] });
+  assert.deepEqual(firstData('/map/17908/'), { packs: ['packs/core.ptcb'], json: ['maps/116.json', 'bounties.json', 'set-tones.json'] });
   assert.equal(firstData('/map/abc'), null);
   assert.equal(firstData('/map/1/2'), null);
-  assert.deepEqual(firstData('/maps'), { packs: ['packs/core.ptcb', 'packs/search.ptcb'], json: ['maps-top.json'] }, 'the maps list is another page');
+  assert.deepEqual(firstData('/maps'), { packs: ['packs/core.ptcb', 'packs/search.ptcb'], json: ['maps-top.json', 'set-tones.json'] }, 'the maps list is another page');
 });
 
 test('the biggest board: every play in the bucket’s order, numbered, with its score then its pp, and the visitor’s row marked', { skip }, () => {
@@ -97,7 +97,7 @@ test('the biggest board: every play in the bucket’s order, numbered, with its 
   assert.deepEqual(rows.map(r => r.pos), entry.s.map((_, i) => i + 1));
   const { fmt } = ctxFor('en');
   assert.deepEqual(rows.map(r => r.lead), entry.s.map(e => fmt.num(e[S.SCORE + 1])));
-  assert.deepEqual(rows.map(r => r.second), entry.s.map(e => `<span class="pp">${fmt.pp(e[S.PP + 1])}<small>pp</small></span>`));
+  assert.deepEqual(rows.map(r => r.second), entry.s.map(e => `<span class="pp">${fmt.pp(e[S.PP + 1]).replace(/(\.\d+)$/, '<span class="dec">$1</span>')}</span>`));
   assert.deepEqual(rows.map(r => r.me), entry.s.map((_, i) => i === 2));
   // Ranked: by score, as on osu!; no second view without plays from before ranking.
   assert.match(page, /<span class="cat cat-r">Ranked<\/span>/);
@@ -105,10 +105,14 @@ test('the biggest board: every play in the bucket’s order, numbered, with its 
   assert.equal(boardOf(page, 'pre'), null);
   assert.ok(!page.includes('board-views'));
   assert.equal(title(ctxFor('en'), dataFor(BIG)), `${entry.m[M.ARTIST]} - ${entry.m[M.TITLE]}`);
-  // The facts, on one line that ends at the map's page on osu!, and the ways in.
-  const facts = page.match(/<p class="map-factline">([\s\S]*?)<\/p>/)[1].replace(/<[^>]*>/g, '');
-  assert.ok(facts.includes(` · ${Math.floor(entry.m[M.LENGTH] / 60)}:${String(entry.m[M.LENGTH] % 60).padStart(2, '0')} · ${fmt.num(entry.m[M.BPM])} BPM · `), facts);
-  assert.ok(facts.endsWith(' · Map page on osu!'), facts);
+  // Its name on its art, its figures in a row that ends at the map's page on osu!, and the ways in.
+  assert.match(page, new RegExp(`<img class="map-head-art" src="https://assets.ppy.sh/beatmaps/${entry.m[M.SET]}/covers/cover@2x.jpg"`));
+  assert.ok(page.includes(`>${entry.m[M.TITLE]}</a></h1>`) && page.includes(`<b>${entry.m[M.ARTIST]} [${entry.m[M.VERSION]}]</b>, mapped by ${entry.m[M.CREATOR]}`));
+  const figures = Object.fromEntries([...page.matchAll(/<div><dt>([^<]*)<\/dt><dd>([\s\S]*?)<\/dd><\/div>/g)].map(m => [m[1], m[2].replace(/<[^>]*>/g, '')]));
+  assert.equal(figures.Length, `${Math.floor(entry.m[M.LENGTH] / 60)}:${String(entry.m[M.LENGTH] % 60).padStart(2, '0')}`);
+  assert.equal(figures.BPM, fmt.num(entry.m[M.BPM]));
+  assert.ok('CS' in figures && 'AR' in figures && 'HP' in figures);
+  assert.match(page, /<\/dl>\s*<a class="with-mouse" href="[^"]*" target="_blank" rel="noopener">Map page on osu!<\/a>/);
   assert.match(page, new RegExp(`href="osu://b/${BIG}"`));
   assert.match(page, new RegExp(`href="/calculator\\?map=${BIG}"`));
   assert.ok(!draw(BIG).includes('<tr class="me">'));
@@ -153,8 +157,10 @@ test('loved maps sort by pp, as in the bot, unless banned: then by score, and no
   assert.match(loved, /Sorted by pp, as in the bot\./);
   assert.ok(!loved.includes('Banned — no pp'));
   assert.deepEqual(boardOf(loved, 'now').map(r => r.player), bucketOf(LOVED)[LOVED].s.map(e => e[0]));
+  assert.deepEqual(tone({ ...dataFor(LOVED), tones: { ids: [bucketOf(LOVED)[LOVED].m[M.SET]], tones: '6' } }), { hue: 22, strength: 2 });
+  assert.equal(tone(dataFor(LOVED)), null, 'no colours in the data');
   assert.ok(boardOf(loved, 'now').every(r => r.lead.startsWith('<span class="pp">') && /^[\d,]+$/.test(r.second)), 'its pp leads, then the score');
-  assert.match(loved, /<p class="map-factline"><span class="keep">Loved <time datetime="[^"]+">[^<]+<\/time><\/span>/);
+  assert.match(loved, /<div><dt>Loved<\/dt><dd><time datetime="[^"]+">[^<]+<\/time><\/dd><\/div>/);
 
   const banned = draw(BANNED);
   assert.ok(bucketOf(BANNED)[BANNED].banned);
@@ -186,7 +192,7 @@ test('a set with many difficulties: each one linked in the set’s order, this o
   assert.deepEqual(links.map(m => m[3] === 'page'), set.map(d => d[0] === id));
   assert.deepEqual(links.map(m => m[1] === 'diff-new'), set.map(d => !d[3]));
   // A map whose set has one difficulty, or none in the data, has no switcher.
-  assert.equal(count(draw(5248), /<nav class="diffs"/g), json(`sets/${770 % 128}.json`)[770] ? 1 : 0);
+  assert.equal(count(draw(5248), /<nav class="diffs map-diffs"/g), json(`sets/${770 % 128}.json`)[770] ? 1 : 0);
 });
 
 test('plays from before ranking: a second view, with plain positions and no pp', { skip }, () => {
@@ -216,9 +222,9 @@ test('a map the data doesn’t have: its id, a link to osu!, and an empty board'
   const page = draw(UNKNOWN);
   assert.equal(title(ctxFor('en'), data), `Map #${UNKNOWN}`);
   assert.match(page, new RegExp(`<h1><a class="title-link" href="https://osu.ppy.sh/beatmaps/${UNKNOWN}\\?mode=fruits"[^>]*>Map #${UNKNOWN}</a></h1>`));
-  assert.match(page, /<div class="sub">No map details<\/div>/);
-  assert.match(page, /<div class="links">\s*<\/div>/);
-  assert.ok(!page.includes('map-factline') && !page.includes('/calculator') && !page.includes('<table>'));
+  assert.match(page, /<p class="map-by">No map details<\/p>/);
+  assert.match(page, /<div class="map-kind">\s*<\/div>/);
+  assert.ok(!page.includes('class="figures"') && !page.includes('/calculator') && !page.includes('<table>'));
   assert.match(page, /No Portuguese player has a score on this map yet\. Why not be the first\?/);
   assert.match(page, new RegExp(`href="osu://b/${UNKNOWN}"`));
 });

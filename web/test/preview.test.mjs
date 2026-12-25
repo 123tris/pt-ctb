@@ -48,7 +48,7 @@ test('the play button names its set, says what it does and starts at rest; no se
 test('a map’s page has its song’s play button on the art, once, and none without the map’s details', () => {
   const html = page('en', meta(1));
   assert.equal(html.match(/data-preview="/g)?.length, 1);
-  assert.match(html, /<div class="banner-art"[^>]*><button class="play-btn" type="button" data-preview="1" /);
+  assert.match(html, /<div class="map-ways"><button class="play-btn" type="button" data-preview="1" /);
   assert.ok(html.indexOf('data-preview="1"') < html.indexOf('osu://b/75'), 'it comes before osu!direct');
   assert.doesNotMatch(page('en', null), /data-preview/);
   assert.doesNotMatch(page('en', meta(0)), /data-preview/);
