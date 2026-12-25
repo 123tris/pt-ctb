@@ -299,7 +299,7 @@ export function render(ctx: Ctx, { core, home, invite, signIn }: Data): Safe {
     </header>
     ${onNow(ctx, home, mine >= 0)}
     <div class="hero-ladder">
-      ${ladderBand(ctx, counts, { mine: mine >= 0 ? highestDan(players, mine) : -1 })}
+      ${ladderBand(ctx, players, counts, { mine: mine >= 0 ? highestDan(players, mine) : -1 })}
       <p class="hero-caption">${ladderCaption(ctx, counts)} <a href="/challenges/dan">${t('Open the Dan course')}</a></p>
       ${goalBand(ctx, home.completion)}
     </div>

@@ -509,6 +509,8 @@ export const PT = {
   'No #1s or best plays.': 'Sem #1s nem melhores jogadas.',
   'Nobody moved on the leaderboards.': 'Ninguém mexeu nas classificações.',
   'A gold map has someone on top. Beat their score before the end of {date}, Lisbon time, and it’s yours.': 'Um mapa dourado tem alguém no topo. Bate a pontuação até ao fim de {date}, hora de Lisboa, e é teu.',
+  'fruits caught by {n} player': 'frutas apanhadas por {n} jogador',
+  'fruits caught by {n} players': 'frutas apanhadas por {n} jogadores',
   'Best of each': 'As melhores de cada',
   'best {n} of {total}': 'as {n} melhores de {total}',
   'best {n} of {total} made for catch': 'as {n} melhores de {total} feitas para catch',

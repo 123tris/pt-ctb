@@ -30,11 +30,14 @@ const DAN_PACKS: readonly [set: number, first: number, portraits: readonly (read
   [884597, 13, [[4, 16.5], [30, 42.5], [57.5, 70], [84, 96.5]]],
 ];
 
-/** A stage's half of its portrait as a background: the picture, how wide to draw it (percent) and where it starts. */
-export function danArt(stage: number): { url: string; size: number; x: number } {
+/**
+ * A stage's half of its portrait as a background: the picture (whole, or its wide middle in two lighter sizes, for places
+ * that show less of it), how wide to draw it (percent) and where it starts.
+ */
+export function danArt(stage: number): { url: string; wide: string; small: string; size: number; x: number } {
   const [set, first, portraits] = DAN_PACKS.findLast(pack => stage >= pack[1])!;
   const k = stage - first, [from, to] = portraits[Math.floor(k / 2) % 4], width = (to - from) / 2;
-  return { url: coverUrl(set, 'fullsize'), size: 10000 / width, x: (from + (k % 2) * width) / (100 - width) * 100 };
+  return { url: coverUrl(set, 'fullsize'), wide: coverUrl(set, 'cover@2x'), small: coverUrl(set, 'cover'), size: 10000 / width, x: (from + (k % 2) * width) / (100 - width) * 100 };
 }
 
 /** A profile's highest Dan as a big numeral, a window onto that Dan pack's own art; nothing for players with no pass. */
@@ -43,7 +46,7 @@ export function jersey(ctx: Ctx, players: Players, row: number): Safe | '' {
   if (i < 0) return '';
   const art = danArt(i);
   return html`<a class="jersey${i > 10 ? ' jersey-he' : ''}" href="/challenges/dan?stage=${i}" title="${ctx.t('Highest Dan passed: {dan}', { dan: danName(ctx, i) })}">
-    <span class="jersey-glyph" aria-hidden="true" style="background-image:url('${art.url}');background-size:${(art.size / 2.2).toFixed(0)}% auto;background-position:${art.x.toFixed(1)}% 22%">${DAN_STAGES[i].glyph}</span>
+    <span class="jersey-glyph" aria-hidden="true" style="background-image:url('${art.wide}');background-size:${(art.size / 2.2).toFixed(0)}% auto;background-position:${art.x.toFixed(1)}% 22%">${DAN_STAGES[i].glyph}</span>
     <span class="jersey-label">${danName(ctx, i)}</span>
   </a>`;
 }
@@ -62,20 +65,22 @@ export function standing(players: Players): Map<number, number[]> {
 /**
  * The Dan course as a staircase: a step a stage, each a piece of its pack's art, with everyone standing on the highest
  * they've passed. A step nobody has reached is dark, its letter gold. On the Dan page a step is a button that opens its
- * stage (`picked` is the open one) and the faces are links; `mini` is Home's, a picture of it all inside one link.
+ * stage (`picked` is the open one) and the faces are links; `mini` is Home's, a picture of it all inside one link, with
+ * the step `mine` marked.
  */
-export function stairs(ctx: Ctx, players: Players, counts: readonly number[], { picked = -1, mini = false } = {}): Safe {
+export function stairs(ctx: Ctx, players: Players, counts: readonly number[], { picked = -1, mini = false, mine = -1 } = {}): Safe {
   const { fmt } = ctx;
   const on = standing(players);
   return html`<ol class="stairs${mini ? ' mini' : ''}">${DAN_STAGES.map(({ index: i, glyph }) => {
     const here = on.get(i) ?? [], art = danArt(i);
-    const step = html`<span class="stair-art" style="background-image:url('${art.url}');--w:${art.size.toFixed(1)}%;--x:${art.x.toFixed(2)}%"></span><span class="stair-glyph">${glyph}</span>`;
+    const step = html`<span class="stair-art" style="${mini ? html`--art:url('${art.small}')` : html`--art:url('${art.url}');--art-wide:url('${art.wide}')`};--w:${art.size.toFixed(1)}%;--x:${art.x.toFixed(2)}%"></span><span class="stair-glyph">${glyph}</span>`;
     const face = (row: number) => {
       const name = players.name.at(row), px = mini ? 22 : 44;
       const img = html`<img ${avatarSrc(ctx, players, row, px)} alt="${mini ? '' : name}" title="${name}" width="${px}" height="${px}" loading="lazy" decoding="async" data-hide-broken>`;
       return mini ? img : html`<a href="/player/${players.id[row]}">${img}</a>`;
     };
-    return html`<li style="--i:${i}">${here.length ? html`<div class="stair-crowd${here.length < 4 ? ' few' : ''}">${here.map(face)}</div>` : ''}${mini
+    const passed = !mini ? '' : html` title="${danName(ctx, i)}: ${counts[i] ? ctx.t('passed by {players}', { players: fmt.plural(counts[i], 'player') }) : ctx.t('nobody yet')}${i === mine ? ` ${ctx.t('(your highest)')}` : ''}"`;
+    return html`<li${i === mine ? html` class="mine"` : ''}${passed} style="--i:${i}">${here.length ? html`<div class="stair-crowd${here.length < 4 ? ' few' : ''}">${here.map(face)}</div>` : ''}${mini
       ? html`<span class="stair${counts[i] ? '' : ' unreached'}">${step}</span>`
       : html`<button class="stair${counts[i] ? '' : ' unreached'}" type="button" data-stage="${i}" aria-pressed="${String(i === picked)}" aria-label="${danName(ctx, i)}, ${fmt.plural(counts[i], 'pass', 'passes')}">${step}</button>`}</li>`;
   })}</ol>`;
@@ -94,21 +99,15 @@ export function passCounts(players: Players): number[] {
 export const topStage = (counts: readonly number[]): number => counts.findLastIndex(n => n > 0);
 
 /**
- * The ladder: every stage's glyph, lit once someone in Portugal has passed it, with how many have. `mine` is the
- * highest stage of whoever is signed in (-1 for nobody), which gets a mark under it.
+ * Home's staircase, one link to the Dan course. `mine` is the highest stage of whoever is signed in (-1 for nobody),
+ * whose step gets a mark.
  */
-export function ladderBand(ctx: Ctx, counts: readonly number[], { mine = -1 } = {}): Safe {
+export function ladderBand(ctx: Ctx, players: Players, counts: readonly number[], { mine = -1 } = {}): Safe {
   const { t, fmt } = ctx;
   const top = topStage(counts);
   const passed = counts.filter(Boolean).length;
   const vars = { passed: fmt.num(passed), total: fmt.num(DAN_STAGES.length), dan: top >= 0 ? danName(ctx, top) : '' };
   const label = top >= 0 ? t('The Dan course: {passed} of {total} stages passed in Portugal, the highest being the {dan}', vars)
     : t('The Dan course: {passed} of {total} stages passed in Portugal', vars);
-  return html`<a class="ladder" href="/challenges/dan" aria-label="${label}">
-    <ol class="ladder-rungs">${DAN_STAGES.map(({ index: i, glyph }) => html`<li class="rung${i > 10 ? ' rung-he' : ''}${counts[i] ? ' lit' : ''}${i === top ? ' top' : ''}${i === mine ? ' mine' : ''}"
-      title="${danName(ctx, i)}: ${counts[i] ? t('passed by {players}', { players: fmt.plural(counts[i], 'player') }) : t('nobody yet')}${i === mine ? ` ${t('(your highest)')}` : ''}">
-      <span class="rung-glyph">${glyph}</span>
-      <span class="rung-n">${counts[i] || '·'}</span>
-    </li>`)}</ol>
-  </a>`;
+  return html`<a class="ladder" href="/challenges/dan" aria-label="${label}">${stairs(ctx, players, counts, { mini: true, mine })}</a>`;
 }

@@ -567,6 +567,19 @@ main#content { min-height: 100vh; }
 .footer { border-top: 1px solid var(--border); color: var(--text-dim); font-size: var(--fs-sm); }
 .footer-inner { max-width: var(--page); margin: 0 auto; padding: var(--sp-6) var(--sp-4) var(--sp-8); }
 .footer p { margin: 0 0 var(--sp-1); }
+/* Every fruit caught, over the logo's own plate, beside the footer's lines (under 760px, over them). */
+.footer .caught { display: grid; justify-items: center; margin: 0; text-align: center; }
+.footer .caught[hidden] { display: none; }
+.caught b { color: var(--text); font-size: 2.46em; font-weight: 700; line-height: 1; letter-spacing: -.035em; }
+.caught svg { display: block; width: 100%; height: 10px; margin: 3px 0 6px; fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; overflow: visible; }
+.footer .caught { font-size: var(--fs-sm); }
+.footer-inner:has(> .caught:not([hidden])) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-8); }
+.footer-inner > .caught { grid-row: 1 / span 3; align-self: center; }
+.footer-inner > :not(.caught) { grid-column: -2; }
+@media (max-width: 760px) {
+  .footer-inner:has(> .caught:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  .footer .caught { grid-row: auto; justify-self: start; margin-bottom: var(--sp-4); }
+}
 .footer-dim { color: var(--text-faint); }
 
 .page-head { margin-bottom: var(--sp-8); }
@@ -1557,6 +1570,7 @@ a.row.card-link:last-child { border-bottom: 0; }
 .now-list .now-title:hover { color: var(--accent); }
 .now-words { grid-column: 1; color: var(--text-dim); font-size: var(--fs-sm); }
 .now-go { grid-column: 2; grid-row: 1 / span 2; }
+.now-go .btn { justify-content: center; min-width: 132px; }
 @media (max-width: 760px) {
   .section.now { margin: var(--sp-6) 0; }
   .now-cols { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
@@ -1567,6 +1581,7 @@ a.row.card-link:last-child { border-bottom: 0; }
    has passed it (numerals in the text colour, Hebrew letters in gold); the highest one reached is the accent, with a
    rule under it. Unlit stages stay as faint outlines of what's left to climb. */
 .hero-ladder { padding-top: var(--sp-6); border-top: 1px solid var(--border); }
+.hero-ladder:has(.stairs) { padding-top: 0; border-top: 0; }
 .ladder { display: block; color: inherit; }
 .ladder:hover { text-decoration: none; }
 .ladder-rungs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(19, minmax(0, 1fr)); }
@@ -1754,6 +1769,14 @@ a.row.card-link:last-child { border-bottom: 0; }
 .week-cover { display: block; width: 100%; aspect-ratio: 18 / 5; object-fit: cover; background: var(--surface-3); border-bottom: 1px solid var(--border); }
 
 .profile-head { position: relative; display: flex; gap: var(--sp-6); align-items: center; flex-wrap: wrap; margin-bottom: var(--sp-8); }
+/* ---- A picture that moves to its page ---- */
+
+/* The picture tapped becomes the one at the head of the page it opens, and goes back again (client/glide.ts, which
+   leaves it out for anyone who asked for less motion). */
+::view-transition-group(picture) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+::view-transition-old(picture), ::view-transition-new(picture) { width: 100%; height: 100%; object-fit: cover; overflow: clip; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
+
 /* ---- Community: the events and the week ---- */
 
 /* The feed (ui/feed.ts), a day at a time: what was played in rows that wear their map's art, and beside it, when every
@@ -1861,7 +1884,7 @@ li.feed-row, .feed-run { content-visibility: auto; contain-intrinsic-size: auto 
 .stair-crowd a:hover img { outline: 2px solid var(--text); }
 .stair { position: relative; display: block; width: 100%; height: calc(58px + var(--i) * 24.6px); padding: 0; border: 0; border-radius: 0; background: var(--surface); overflow: hidden; }
 button.stair { cursor: pointer; }
-.stair-art { position: absolute; inset: 48px 0 0; background-repeat: no-repeat; background-position: var(--x) 8%; background-size: var(--w) auto; }
+.stair-art { position: absolute; inset: 48px 0 0; background-image: var(--art); background-repeat: no-repeat; background-position: var(--x) 8%; background-size: var(--w) auto; }
 .stair-glyph { position: absolute; inset: 0 0 auto; display: grid; place-items: center; height: 48px; padding-top: 5px; border-top: 3px solid var(--text); background: var(--surface-2); color: var(--text); font: 700 var(--fs-2xl)/1 var(--display); }
 .unreached .stair-art { filter: grayscale(1) brightness(.34); }
 .unreached .stair-glyph { border-top-color: color-mix(in srgb, var(--gold) 40%, var(--bg)); background: var(--bg-2); color: var(--gold); }
@@ -1876,6 +1899,7 @@ button.stair[aria-pressed='true'] .stair-glyph { border-color: var(--accent); ba
 .mini .stair-crowd { gap: 1px; padding-bottom: 2px; }
 .mini .stair-crowd > *, .mini .stair-crowd.few > * { width: 22px; max-width: calc(50% - 1px); }
 .mini .stair-crowd.few > :only-child { max-width: 22px; }
+.mini .mine .stair-glyph { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
 @media (max-width: 940px) {
   .dan-climb { margin-top: var(--sp-3); }
   .dan-says { max-width: 52%; }
@@ -1888,7 +1912,7 @@ button.stair[aria-pressed='true'] .stair-glyph { border-color: var(--accent); ba
   .stairs:not(.mini) .stair-glyph { inset: 0 auto 0 0; width: 46px; height: 46px; border-top: 0; border-left: 3px solid var(--text); font-size: var(--fs-xl); }
   .stairs:not(.mini) .unreached .stair-glyph { border-left-color: color-mix(in srgb, var(--gold) 40%, var(--bg)); }
   .stairs:not(.mini) .stair[aria-pressed='true'] .stair-glyph { border-left-color: var(--accent); }
-  .stairs:not(.mini) .stair-art { inset: 0 0 0 46px; background-position: var(--x) calc(6% + var(--i) * 3.4%); background-size: 640% auto; }
+  .stairs:not(.mini) .stair-art { inset: 0 0 0 46px; background-image: var(--art-wide); background-position: var(--x) calc(6% + var(--i) * 3.4%); background-size: 640% auto; }
   .stairs:not(.mini) .stair-crowd { position: absolute; z-index: 2; left: calc(var(--i) * 4.6% + 54px); flex-wrap: nowrap; gap: 3px; padding: 0; }
   .stairs:not(.mini) .stair-crowd > * { flex: none; width: 32px; }
   .dan-counts { display: none; }

@@ -20,6 +20,7 @@ import {
   NotFound, loading, notFoundQuips, pick,
 } from './client/shell.ts';
 import { wearTone } from './client/tones.ts';
+import { land, startGlide, takeOff } from './client/glide.ts';
 import { osuMap } from './ui/maps.ts';
 
 // Before anything can fail: index.html's next script loads the old app unless this says the new one is running.
@@ -64,9 +65,10 @@ let lastPath: string | null = null;
 /**
  * Draws the page for the current address. `newPage` (a different path, not just a new query) moves focus to the new
  * page's heading, so keyboard and screen-reader users land on it and hear it, instead of staying on the old link.
+ * `gliding`: a picture of this page moves to the next (client/glide.ts), so this one stays a little longer for it.
  * `newView` is a switch of sub-view on the same page (pages.ts SUB_VIEWS): counted as a view, but drawn in place.
  */
-async function route({ newPage = false, newView = false } = {}): Promise<void> {
+async function route({ newPage = false, newView = false, gliding = false } = {}): Promise<void> {
   const { t } = ctx;
   const ticket = ++current;
   const started = performance.now();
@@ -92,9 +94,10 @@ async function route({ newPage = false, newView = false } = {}): Promise<void> {
 
   const spinner = setTimeout(() => {
     if (ticket !== current) return;
+    land();
     if (newView) root.classList.add('switching');
     else root.innerHTML = String(loading(ctx));
-  }, 150);
+  }, gliding ? 500 : 150);
   const focused = fromStrip || (newView && root.contains(document.activeElement));
   root.setAttribute('aria-busy', 'true');
   try {
@@ -147,6 +150,7 @@ function focusHeading(): void {
  */
 function showError(title: string, text: string, { newPage = false, players = false, glyph = '', detail = '', to = null as [string, string] | null, osu = '' } = {}): void {
   const { t } = ctx;
+  land();
   setTitle(title);
   wearTone(null);
   root.innerHTML = String(html`<div class="empty">${glyph ? html`<div class="lost-glyph" aria-hidden="true">${glyph}</div>` : ''}<h1>${title}</h1><p>${text}</p>${detail ? html`<p class="small faint">${detail}</p>` : ''}
@@ -307,15 +311,40 @@ function wireLinks(): void {
     // route): the bar's "Challenges" from Completion opens at the top, like any page.
     const newPage = path !== lastPath && (pageOf(path) !== pageOf(lastPath) || placeOf(path) !== placeOf(lastPath ?? ''));
     const newView = path !== lastPath && !newPage;
-    if (newPage) window.scrollTo({ top: 0, behavior: 'instant' });
+    const gliding = newPage && takeOff(lastPath);
+    if (newPage && !gliding) window.scrollTo({ top: 0, behavior: 'instant' });
     lastPath = path;
-    route({ newPage, newView });
+    route({ newPage, newView, gliding });
   });
+}
+
+/** meta.json's totals, as the footer counts them. */
+interface Totals { totals?: { fruits?: number; players: number } }
+
+/**
+ * Every fruit caught, over the plate of the logo, at the footer's start. The totals are in the whole of meta.json, which
+ * most pages don't need, so they're read once the footer is nearly in view.
+ */
+function fruitCount({ tn, fmt }: Ctx): void {
+  const el = document.getElementById('caught');
+  if (!el) return;
+  new IntersectionObserver((entries, watch) => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    watch.disconnect();
+    store.manifest('meta.json').then(m => {
+      const { totals } = m as typeof m & Totals;
+      if (!totals?.fruits) return;
+      el.innerHTML = String(html`<b>${fmt.num(totals.fruits)}</b><svg viewBox="0 0 100 9" preserveAspectRatio="none" aria-hidden="true"><path d="M1 1.5Q50 13 99 1.5" vector-effect="non-scaling-stroke"/></svg>
+        <span>${tn(totals.players, 'fruits caught by {n} player', 'fruits caught by {n} players')}</span>`);
+      el.hidden = false;
+    }).catch(() => {});
+  }, { rootMargin: '800px 0px' }).observe(document.querySelector('.footer')!);
 }
 
 /** The footer: the Discord invite, when the data was last updated, with the source's address, and the bot's clock. */
 function footer(ctx: Ctx): void {
   const { t, fmt } = ctx;
+  fruitCount(ctx);
   botClock().then(clock => { document.getElementById('bot-clock')!.textContent = clockLine(ctx, clock); }).catch(() => {});
   if (CONFIG.discordInvite) {
     document.getElementById('footer-links')?.insertAdjacentHTML('afterbegin',
@@ -348,6 +377,7 @@ clientCtx().then(c => {
   wireNav();
   startTips();
   startPreviews(ctx);
+  startGlide();
   wireLinks();
   lastPath = location.pathname;
   startTracking();

@@ -11,6 +11,7 @@ import { PackMismatch } from '../kernel/ptcb.ts';
 import { clientCtx } from './boot.ts';
 import { setTitle } from './ui.ts';
 import { wearTone } from './tones.ts';
+import { glide, land } from './glide.ts';
 import type { Tone } from '../ui/tone.ts';
 import type { App } from './track.ts';
 // Every page reaches the app's shell too, though it calls none of it: esbuild then puts the shell and everything the
@@ -85,12 +86,17 @@ export function page<D>(spec: PageSpec<D>): RouterPage {
     if (data === null) {
       if (!spec.old) throw new Error('This page has nothing to draw, and no old page to stand in.');
       wearTone(null);
+      land();
       return (await oldPage(spec.old))(root, args);
     }
-    const before = spec.keep?.(root);
-    setTitle(spec.title(ctx, data, args));
-    wearTone(spec.tone?.(ctx, data, args) ?? null);
-    root.innerHTML = String(spec.render(ctx, data, args));
-    spec.mount?.(root, ctx, data, args, before);
+    const shown = data;
+    await glide(() => {
+      if (!args.isCurrent()) return;
+      const before = spec.keep?.(root);
+      setTitle(spec.title(ctx, shown, args));
+      wearTone(spec.tone?.(ctx, shown, args) ?? null);
+      root.innerHTML = String(spec.render(ctx, shown, args));
+      spec.mount?.(root, ctx, shown, args, before);
+    });
   };
 }

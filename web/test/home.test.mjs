@@ -41,7 +41,7 @@ test('the home page: its figures, boards and feed from the core pack and home.js
     assert.equal((page.match(/class="event ev-/g) ?? []).length, momentsOf(home.events).length);
     assert.equal((page.match(/class="line /g) ?? []).length, 15, 'three boards of five');
     assert.ok(page.includes(ctx.fmt.num(json('meta.json').totals.scores)), 'the scores figure');
-    assert.equal((page.match(/<li class="rung/g) ?? []).length, 19, 'every Dan stage on the ladder');
+    assert.equal((page.match(/<span class="stair[ "]/g) ?? []).length, 19, 'every Dan stage on the staircase');
     if (home.week) assert.ok(page.includes(`href="/map/${home.week.map}"`), 'the map of the week');
   }
 });
