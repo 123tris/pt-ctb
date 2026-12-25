@@ -399,6 +399,9 @@ main#content { min-height: 100vh; }
 
 .page-head { margin-bottom: var(--sp-8); }
 .page-head p { color: var(--text-dim); max-width: 70ch; margin-top: var(--sp-3); }
+/* A place's name and its tabs (ui/page.ts placeTabs) belong together, so the space between them is small. */
+.page-head:has(+ .tabs-place) { margin-bottom: var(--sp-2); }
+.page-head:has(+ .tabs-place) > h1:last-child { margin-bottom: 0; }
 /* A small line above an H1 saying where you are ("Games · Guess the map"). Dim: it's a signpost, not a colour. */
 .eyebrow { display: inline-block; color: var(--text-dim); font-weight: 500; font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
 .eyebrow a { color: inherit; }
@@ -478,6 +481,12 @@ h1[tabindex='-1']:focus { outline: none; }
 /* Off limits but keeping the focus (the snipe shield while the bot hasn't answered): no hover, and taps go nowhere. */
 .btn[aria-disabled='true'] { pointer-events: none; }
 .btn-row { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+/* The way into a map: the game with a mouse, its page on osu! on a touch screen, where the game usually isn't. */
+.with-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .btn.with-touch { display: inline-flex; }
+  .with-mouse, .keep:has(> .with-mouse), .sep-dot:has(+ .keep > .with-mouse) { display: none; }
+}
 /* Touch screens: controls you tap get a 44px target (WCAG 2.5.5, DESIGN.md §11). */
 @media (pointer: coarse) {
   .btn, .btn-small, .chip, .peek-btn, .you-signin, .input, .select { min-height: 44px; }
@@ -572,7 +581,7 @@ h3 .cat { color: var(--text); }
 /* Chip groups say what they filter. */
 .chips-label { align-self: center; margin-right: var(--sp-1); color: var(--text-dim); font-size: var(--fs-sm); font-weight: 500; }
 
-/* Toggle buttons (Listen, the old client's snipe shield), Settings' choices (radios drawn as these buttons) and switches
+/* Toggle buttons (Settings' Listen, the old client's snipe shield), Settings' choices (radios drawn as these buttons) and switches
    (the snipe shield) show their state: pressed, with a ✓ before a toggle or a choice, and On or Off in a switch's words. */
 .btn[aria-pressed='true'], .choice input:checked + .btn, .btn[role='switch'][aria-checked='true'] {
   border-color: var(--accent-line); background: var(--accent-bg); color: var(--accent);
@@ -583,8 +592,25 @@ h3 .cat { color: var(--text); }
 .switch-state { font-weight: 500; color: var(--text-dim); }
 .btn[aria-checked='true'] .switch-state { color: inherit; }
 
-/* Song previews (client/preview.ts): a play sign, a pause sign while the clip plays, and its progress as a line along
-   the bottom edge (--p, 0 to 1). The sign pulses while the clip loads (aria-busy: the button keeps its size). */
+/* Song previews (client/preview.ts). A map's banner plays its song with a round button on the art's lower edge
+   (ui/maps.ts previewButton), the one round button there is (DESIGN.md §5): a play sign, a stop sign while the clip
+   plays, and a rim that fills as it does (--p, 0 to 1). The ring in the banner's colour cuts it out of the art. The sign
+   pulses while the clip loads (aria-busy: the button keeps its size). */
+.play-btn {
+  position: absolute; right: var(--sp-6); bottom: -23px; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--text); color: var(--bg); box-shadow: 0 0 0 4px var(--surface); cursor: pointer; transition: background-color .12s;
+}
+.play-btn:hover { background: color-mix(in srgb, var(--text) 84%, var(--bg)); }
+.play-btn[disabled] { background: var(--surface-3); color: var(--text-faint); cursor: default; }
+.play-btn svg { display: block; width: 100%; height: 100%; }
+.play-rim {
+  fill: none; stroke: var(--accent); stroke-width: 4; stroke-dasharray: 125.7; stroke-dashoffset: calc(125.7px * (1 - var(--p, 0)));
+  transform: rotate(-90deg); transform-origin: center;
+}
+.play-sign, .play-stop { fill: currentColor; }
+.play-btn[aria-pressed='false'] .play-stop, .play-btn[aria-pressed='true'] .play-sign { display: none; }
+.play-btn[aria-busy='true'] .play-stop { animation: preview-wait .6s ease-in-out infinite alternate; }
+/* Settings' Listen says it in words: the sign before them, and the clip's progress as a line along the bottom edge. */
 .preview-btn { position: relative; overflow: hidden; }
 .preview-btn::before {
   content: ''; width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 8px;
@@ -598,8 +624,8 @@ h3 .cat { color: var(--text); }
 .preview-btn[aria-busy='true']::before { animation: preview-wait .6s ease-in-out infinite alternate; }
 .preview-btn[disabled]::before { content: none; }
 @keyframes preview-wait { to { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .preview-btn[aria-busy='true']::before { animation: none; opacity: .5; } }
-html[data-motion='reduce'] .preview-btn[aria-busy='true']::before { animation: none; opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .preview-btn[aria-busy='true']::before, .play-btn[aria-busy='true'] .play-stop { animation: none; opacity: .5; } }
+html[data-motion='reduce'] .preview-btn[aria-busy='true']::before, html[data-motion='reduce'] .play-btn[aria-busy='true'] .play-stop { animation: none; opacity: .5; }
 
 /* ---- osu! bits: mods, grades, stars ------------------------------------------------------------- */
 
@@ -643,6 +669,11 @@ a.map:hover .map-title { color: var(--accent); }
 .map-cover { width: 60px; height: 42px; border-radius: var(--r-sm); object-fit: cover; background: var(--surface-3); flex: none; }
 .map-text { min-width: 0; display: grid; gap: 1px; }
 .map-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A map's title in a list is "Artist - Title", and on phones the song's title and then its artist, in grey, so a line
+   that's cut loses the artist (ui/maps.ts titleText). .t-wide and .t-narrow are a text's two forms. */
+.map-artist { color: var(--text-faint); font-weight: 400; }
+.t-narrow { display: none; }
+@media (max-width: 760px) { .t-wide { display: none; } .t-narrow { display: inline; } }
 .map-sub { color: var(--text-dim); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .pos {
@@ -678,6 +709,10 @@ tr.target:not(.me) { background: var(--surface-2); }
 
 /* Data tables are focusable, labelled regions; on phones they keep only rank, player and the key number. */
 .table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A name sits on the same line as the numbers beside it, whatever its avatar's height. */
+.cell-player > .player { vertical-align: middle; }
+/* A play's mods and pp stay on one line, and the column is as wide as that takes. */
+td.num > .mods { flex-wrap: nowrap; }
 .cell-sub { display: none; margin-top: 2px; color: var(--text-dim); font-size: var(--fs-xs); font-weight: 400; white-space: normal; }
 .cell-sub .score-line { font-size: var(--fs-xs); gap: var(--sp-1) var(--sp-2); }
 @media (max-width: 600px) {
@@ -699,6 +734,43 @@ tr.target:not(.me) { background: var(--surface-2); }
 
 /* The play's stats under a player's name on phones: no desktop column widths, so they pack onto one or two lines. */
 .cell-sub .score-line > * { min-width: 0; text-align: left; }
+
+/* A leaderboard (views/rankings.ts): your place over it, headings that sort it and stay in sight under the tabs while it
+   scrolls, and on phones an avatar in a column of its own, so every name starts in the same place. */
+.board-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--sp-6); }
+.you-line { margin: 0 0 var(--sp-3); color: var(--text-dim); font-size: var(--fs-sm); }
+.you-line b { color: var(--text); }
+.you-line > a { color: var(--text); font-weight: 500; }
+.you-line .link-button { margin-left: var(--sp-2); }
+.th-sort {
+  display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 24px; padding: 0; border: 0; border-radius: var(--r-xs);
+  background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.th-sort:hover { color: var(--text); }
+/* Which way it's sorted: a small triangle, faint on the headings it could sort by next. */
+.th-sort::after { content: ''; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; opacity: 0; }
+.th-sort:hover::after, .th-sort:focus-visible::after { opacity: .6; }
+[aria-sort='descending'] > .th-sort, [aria-sort='ascending'] > .th-sort { color: var(--text); font-weight: 600; }
+[aria-sort='descending'] > .th-sort::after, [aria-sort='ascending'] > .th-sort::after { opacity: 1; }
+[aria-sort='ascending'] > .th-sort::after { transform: rotate(180deg); }
+@media (min-width: 941px) {
+  #board .table-wrap { overflow: visible; }
+  #board td.wide { min-width: 160px; }
+  #board thead th { position: sticky; top: calc(var(--bar-stuck, 57px) + 47px); z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
+  #board thead th:first-child { border-top-left-radius: var(--r); }
+  #board thead th:last-child { border-top-right-radius: var(--r); }
+}
+@media (max-width: 600px) {
+  #board td { padding-block: var(--sp-2); }
+  #board td.cell-player { position: relative; padding-left: 52px; }
+  #board .cell-player > .player { gap: 0; }
+  #board .cell-player > .player .avatar { position: absolute; left: var(--sp-2); top: 50%; margin-top: -16px; }
+}
+/* A map's leaderboard (views/map.ts): the number it's sorted by leads, and every figure has a column to read down. */
+.map-table .lead { color: var(--text); font-size: var(--fs-lg); font-weight: 700; }
+.map-table .lead .pp { font-size: inherit; }
+.map-table .lead .cell-sub { font-size: var(--fs-sm); font-weight: 400; text-align: right; }
+.map-table .miss { min-width: 0; }
 
 /* Star kings: the same table object, with honours in gold and room for shared titles. */
 .kings-note { max-width: 75ch; font-size: var(--fs-sm); }
@@ -913,7 +985,7 @@ a.badge { min-height: 24px; }
 
 /* ---- Lists of rows (score lists, events): one bordered list with dividers ---------------------------- */
 
-.rows { display: grid; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.rows { display: grid; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; container: rows / inline-size; }
 .row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: center;
   padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border);
@@ -921,11 +993,24 @@ a.badge { min-height: 24px; }
 .row:last-child { border-bottom: 0; }
 /* Rows and feed events off screen aren't laid out or painted until they come near it: on a phone that halved the
    layout of long lists (seconds on Community's feed). The browser remembers each one's real height once it has been shown;
-   until then it reserves a typical one's (the median, measured 2026-10-26), so the scrollbar barely moves as they
-   render. Lists already clip (overflow: hidden), so nothing new is cut off. */
-.row { content-visibility: auto; contain-intrinsic-size: auto 100px; }
-.event { content-visibility: auto; contain-intrinsic-size: auto 140px; }
-@media (max-width: 600px) { .row { contain-intrinsic-size: auto 130px; } }
+   until then it reserves its kind's: the height of a typical one's content, as its padding and border come on top
+   (measured on the live data of 25 December 2026), so the page keeps its length as they render. Lists already clip
+   (overflow: hidden), so nothing new is cut off. */
+.row, .event { content-visibility: auto; }
+.row { contain-intrinsic-size: auto 44px; }
+.row-1col { contain-intrinsic-size: auto 75px; }
+.duel-row { contain-intrinsic-size: auto 26px; }
+.duel-mine, .event { contain-intrinsic-size: auto 43px; }
+.event-many { contain-intrinsic-size: auto 91px; }
+@media (max-width: 600px) {
+  .row { contain-intrinsic-size: auto 73px; }
+  .row-1col { contain-intrinsic-size: auto 80px; }
+  .duel-row { contain-intrinsic-size: auto 76px; }
+  .duel-mine { contain-intrinsic-size: auto 43px; }
+}
+@container rows (min-width: 729px) { .row-play:has(> .row-main > .row-who) { contain-intrinsic-size: auto 77px; } }
+@container rows (max-width: 728px) { .row-play { contain-intrinsic-size: auto 103px; } }
+@container feed (max-width: 480px) { .event { contain-intrinsic-size: auto 70px; } .event-many { contain-intrinsic-size: auto 93px; } }
 .row-main { display: grid; gap: var(--sp-1); min-width: 0; }
 .row-main > .map + div { padding-left: 72px; }
 .row:hover { background: var(--surface-2); }
@@ -967,6 +1052,52 @@ a.row.card-link:last-child { border-bottom: 0; }
 .miss-fc { color: var(--text-dim); font-weight: 500; }
 .row-meta .pos { min-width: 0; padding: 0; background: none; line-height: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--text-faint); }
 .row-meta .pos-1 { color: var(--gold); }
+
+/* A play as a row (ui/scores.ts scoreRow): the map and who, how it went (.row-run), then pp and when (.row-end). Where
+   the list is narrow it's always the same lines, so plays read down like a table: the song, its difficulty, whose play
+   and how it went, then its pp and when. The combo and the category's place are on the map's page. */
+.row-run, .row-end { display: contents; }
+.row-meta > .row-who { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.row-end > .row-when { min-width: 7.5em; text-align: right; }
+/* Beside a side column: when goes under the pp, and the combo's room to the title. */
+@container rows (min-width: 729px) and (max-width: 900px) {
+  .row-play .row-run { display: flex; align-items: center; gap: var(--sp-3); }
+  .row-play .row-end { display: grid; justify-items: end; min-width: 6.5em; line-height: 1.3; }
+  .row-play .row-when { min-width: 0; font-size: var(--fs-xs); }
+  .row-play .row-stats { flex-wrap: nowrap; }
+  .row-play .combo { display: none; }
+}
+@container rows (max-width: 728px) {
+  .t-wide { display: none; }
+  .t-narrow { display: inline; }
+  .row-play { grid-template-columns: minmax(0, max-content) minmax(min-content, 1fr); gap: var(--sp-1) var(--sp-3); }
+  .row-play > .row-main, .row-play > .row-meta { display: contents; }
+  .row-play .map, .row-play .row-end { grid-column: 1 / -1; contain: inline-size; }
+  .row-play .map-sub { white-space: nowrap; }
+  .row-play .map + .row-who { padding-left: 0; }
+  .row-play .row-who { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+  .row-play .row-run { display: flex; align-items: center; gap: var(--sp-2); color: var(--text-dim); font-size: var(--fs-sm); }
+  .row-play :is(.row-run, .row-who) > *, .row-play .mods { flex: none; flex-wrap: nowrap; }
+  .row-play .row-who > .player { flex: 0 1 auto; }
+  /* Whose play and how it went share a line. The figures always fit, a long name is cut before they are, and without room
+     for the category too, that goes to the end of the next line, beside the pp. */
+  .row-play:has(.row-who) .map { grid-row: 1; }
+  .row-play:has(.row-who) .row-who { grid-area: 2 / 1; min-height: 24px; }
+  .row-play:has(.row-who) .row-run { grid-area: 2 / 2 / span 2; align-self: start; flex-flow: row-reverse wrap; row-gap: var(--sp-1); line-height: 24px; }
+  .row-play:has(.row-who) .row-end { grid-row: 3; }
+  .row-play:has(.row-who) .row-stats { order: 1; }
+  .row-play:has(.row-who) .row-run > :is(.cat, :has(> .cat)) { order: 2; }
+  .row-play .row-stats { flex-wrap: nowrap; white-space: nowrap; }
+  .row-play .row-end { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-sm); }
+  .row-play .row-end > .pp { min-width: 0; font-size: var(--fs-lg); text-align: left; }
+  .row-play .row-end > .row-when { min-width: 0; }
+  .row-play .combo { display: none; }
+  .row-play .acc, .row-play .miss { min-width: 0; }
+  /* Nobody named (a profile's own plays): the lines under the map start where its title does. */
+  .row-play:not(:has(.row-who)) .row-run { grid-column: 1 / -1; }
+  .row-play:not(:has(.row-who)) .row-run::before { content: ''; flex: 0 1 64px; }
+  .row-play:not(:has(.row-who)) .row-end { padding-left: 72px; }
+}
 
 /* ---- Stat tiles ---------------------------------------------------------------------------------- */
 
@@ -1019,6 +1150,29 @@ a.row.card-link:last-child { border-bottom: 0; }
    the first big thing on the page is the Dan ladder, the site's own mark, not a headline. */
 .home-head { margin-bottom: var(--sp-6); }
 .home-head h1 em { font-style: normal; }
+/* Signed in (views/home.ts youStrip, onNow): where you stand takes the introduction's place. "On now" follows it for
+   everyone: the map of the week on the left, then a line each for what else is on, with the way in on the right. */
+.home-you { margin-bottom: 0; }
+.home-you h1 { margin-bottom: var(--sp-6); }
+.you-strip .stat-sub a { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.you-strip .stat-sub a:hover { color: var(--accent); }
+.section.now { margin: var(--sp-8) 0; }
+.now-cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--sp-8); }
+.now-cols:not(:has(> .now-week)), .now-cols:not(:has(> .now-list)) { grid-template-columns: minmax(0, 1fr); }
+.now-week { display: grid; grid-template-rows: 1fr auto; }
+.now-week .week-cover { aspect-ratio: auto; height: 100%; min-height: 96px; max-height: 130px; }
+.now-week .map-title { font-size: var(--fs-lg); }
+.now-list { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.now-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-4); align-content: center; align-items: center; padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+.now-list .now-title { justify-self: start; color: var(--text); font-weight: 600; text-decoration: none; }
+.now-list .now-title:hover { color: var(--accent); }
+.now-words { grid-column: 1; color: var(--text-dim); font-size: var(--fs-sm); }
+.now-go { grid-column: 2; grid-row: 1 / span 2; }
+@media (max-width: 760px) {
+  .section.now { margin: var(--sp-6) 0; }
+  .now-cols { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+  .now-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+}
 
 /* The Dan ladder (core/ladder.js): the course's 19 glyphs as the site's mark. A stage lights up once someone in Portugal
    has passed it (numerals in the text colour, Hebrew letters in gold); the highest one reached is the accent, with a
@@ -1112,7 +1266,7 @@ a.row.card-link:last-child { border-bottom: 0; }
 /* The home page's "This week so far" (core/weekly.js weeklySummary): a few ruled lines under the map of the week. */
 /* "Still to clear" (home.js goalNext) follows it in the same column and the same form: the easiest uncleared maps as
    ruled map lines, then the newest first clear as a .week-top line. */
-.week-summary, .goal-next { margin-top: var(--sp-8); }
+.week-summary:not(:first-child), .goal-next:not(:first-child) { margin-top: var(--sp-8); }
 .week-summary .section-head, .goal-next .section-head { margin-bottom: var(--sp-2); }
 .week-summary .section-head h2, .goal-next .section-head h2 { font-size: var(--fs-xl); }
 .week-summary > p, .goal-next > p { margin: 0; }
@@ -1122,7 +1276,7 @@ a.row.card-link:last-child { border-bottom: 0; }
 .week-top > .faint { min-width: 7.5em; }
 .week-top .dim-link { flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 
-/* Home: one main action (the Discord), the rest as plain links. */
+/* Home, for visitors: one main action (the Discord), the rest as plain links. */
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-6); margin-top: var(--sp-4); }
 .hero-actions > a:not(.btn), .hero-actions .link-button { font-weight: 600; color: var(--text); }
 .hero-actions > a:not(.btn):hover, .hero-actions .link-button:hover { color: var(--accent); }
@@ -1135,7 +1289,7 @@ a.row.card-link:last-child { border-bottom: 0; }
 /* ---- Map banner / player header ---------------------------------------------------------------- */
 
 .banner { border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
-.banner-art { aspect-ratio: 18 / 5; max-height: 220px; width: 100%; background: var(--surface-3) center / cover no-repeat; border-bottom: 1px solid var(--border); }
+.banner-art { position: relative; aspect-ratio: 18 / 5; max-height: 220px; width: 100%; background: var(--surface-3) center / cover no-repeat; border-bottom: 1px solid var(--border); }
 /* The art's two sizes come in as --art (900px) and --art-2x (1800px), from ui.js's bannerArt(): phones get the small one. */
 .banner-art { background-image: var(--art-2x, none); }
 @media (max-width: 600px) { .banner-art { background-image: var(--art, none); } }
@@ -1145,6 +1299,33 @@ a.row.card-link:last-child { border-bottom: 0; }
 .banner .sub { color: var(--text-dim); font-size: var(--fs-lg); }
 .banner .links { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--sp-3); }
 .banner p { color: var(--text-dim); }
+/* The play button hangs into the body's top line, which keeps clear of it. */
+.banner-art:has(> .play-btn) + .banner-body > .links { padding-right: calc(46px + var(--sp-3)); }
+/* A map's own banner (views/map.ts): a shorter art, its facts on one line and the ways into it beside its title, so its
+   leaderboard is on the first screen. A map nobody here has passed says so between hairlines. */
+.map-banner .banner-art { max-height: 150px; }
+.map-banner .banner-body { padding-bottom: var(--sp-4); }
+.map-factline { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); }
+.map-factline .keep { white-space: nowrap; }
+.map-uncleared { margin: var(--sp-4) 0 0; padding: var(--sp-3) 0; border-block: 1px solid var(--border); }
+.map-uncleared b { color: var(--text); }
+.map-actions { margin-top: var(--sp-4); }
+.map-flow .map-board { margin-top: var(--sp-6); }
+@media (min-width: 761px) {
+  .map-banner .banner-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-8); align-items: start; }
+  .map-banner .banner-body > * { grid-column: 1 / -1; }
+  .map-banner .banner-body > h1, .map-banner .banner-body > .sub { grid-column: 1; }
+  .map-banner .banner-body > .map-actions { grid-area: 2 / 2 / span 2; margin: 0; }
+}
+@media (max-width: 600px) {
+  .map-banner .banner-art { aspect-ratio: auto; height: 84px; }
+  .map-banner .play-btn { right: var(--sp-4); }
+  .map-banner .banner-body { padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+  .map-banner .links { margin-bottom: var(--sp-2); }
+  .map-banner h1 { font-size: var(--fs-2xl); }
+  .map-banner .sub { font-size: var(--fs-md); }
+  .map-banner .diffs { margin: var(--sp-2) -16px 0; padding-inline: var(--sp-4); }
+}
 /* The set's difficulties: small links with their star colour, wrapping, with a peek at the fourth row before it scrolls
    (mapping packs run to a hundred); on phones one row to swipe, out to the banner's edges. The padding keeps focus
    rings inside the scroll box. */
@@ -1246,6 +1427,26 @@ a.row.card-link:last-child { border-bottom: 0; }
 .badge-list b { color: var(--text); font-weight: 600; }
 .badge-list span { color: var(--text-dim); font-size: var(--fs-sm); }
 @media (max-width: 600px) { .badge-list { grid-template-columns: minmax(0, 1fr); } }
+
+/* A profile's body (views/player.ts): the pp chart's closed line, then the plays, with the signature map, trophies, duels
+   and Bananas in a column beside them (.goal-columns). On a narrow screen that column follows the plays, and links under
+   the figures jump to its parts. */
+.jump-links.profile-jumps { display: none; }
+.stats ~ .history { margin-top: var(--sp-6); }
+.profile-columns > #plays { margin-top: var(--sp-4); }
+.profile-side > .section { margin-top: var(--sp-8); }
+.goal-side.profile-side > .section:first-child { margin-top: var(--sp-6); }
+.profile-side .score-line { padding-left: 72px; }
+.profile-side .duel-mine { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.profile-side .duel-mine .row-meta { justify-content: flex-start; }
+.profile-side .ledger li { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-3); }
+.profile-side .ledger li > .faint { grid-column: 1 / -1; font-size: var(--fs-xs); text-align: left; }
+@media (max-width: 940px) {
+  .jump-links.profile-jumps { display: flex; margin: var(--sp-6) 0 0; }
+  .profile-side .ledger li { grid-template-columns: minmax(0, 1fr) auto 7.5em; }
+  .profile-side .ledger li > .faint { grid-column: auto; font-size: inherit; text-align: right; }
+}
+@media (pointer: coarse) { .profile-jumps > a { padding-block: var(--sp-2); } }
 
 /* Profile actions: compare as an icon, and the badges folded into one button. */
 .btn-icon { width: 30px; padding: 0; }
@@ -1373,7 +1574,7 @@ a.dan-stage:hover { text-decoration: none; }
 
 /* ---- Activity ----------------------------------------------------------------------------------- */
 
-.feed { display: grid; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.feed { display: grid; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; container: feed / inline-size; }
 .feed-day {
   padding: var(--sp-2) var(--sp-4); background: var(--bg-2); border-bottom: 1px solid var(--border); color: var(--text-faint);
   font-size: var(--fs-sm); font-weight: 500;
@@ -1409,7 +1610,50 @@ a.dan-stage:hover { text-decoration: none; }
 .chip .event-kind::before { background: var(--k); }
 
 /* WCAG 2.5.8: the map link under each activity event stands on its own line, so it gets a 24px-tall target. */
-.event .where a { display: inline-block; padding-block: var(--sp-1); margin-block: -4px; }
+.event .where { padding-block: 2px; margin-block: -2px; }
+.event .where a { padding-block: var(--sp-1); }
+
+/* A moment in the feed (ui/events.ts feedRow): who, by their picture, what they did with the map under it, and on the
+   right the play and when. In a wide feed when has a column of its own. A player's #1s of one day are one moment, each
+   #1 a line with whose it was. */
+.event:has(> .event-body) {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: 'who body play' 'who body when';
+  column-gap: var(--sp-3); align-items: center; padding-block: 10px;
+}
+.event-who { grid-area: who; align-self: start; border-radius: 50%; }
+.event-who .avatar { display: block; }
+.event-body { grid-area: body; min-width: 0; }
+.event > .event-play { grid-area: play; }
+.event-body .event-play, .event-body ~ .event-play { flex-wrap: nowrap; justify-content: flex-end; margin: 0; white-space: nowrap; }
+.event-when { grid-area: when; display: flex; align-items: baseline; justify-content: flex-end; gap: var(--sp-3); color: var(--text-faint); font-size: var(--fs-xs); white-space: nowrap; }
+.event-body:not(:has(~ .event-play)) ~ .event-when { grid-row: 1; align-self: start; line-height: 24px; }
+.event-when .event-tip { position: relative; min-width: 1.7em; min-height: 0; margin: 0; padding: 0; font-size: inherit; justify-content: flex-end; }
+/* Tapped, it's 44px tall without making the row any taller. */
+.event-when a.event-tip::after { content: ''; position: absolute; inset: 50% -8px auto; height: 44px; transform: translateY(-50%); }
+.event-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
+.event-top > .what { min-width: 0; }
+.event-many > .event-body { grid-column: 2 / -1; }
+.event-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); align-items: center; }
+.event-line + .event-line { margin-top: 2px; }
+.event-from { display: none; }
+.feed { --when: 6.5em; }
+.feed:has(.event-tip) { --when: 9em; }
+@container feed (min-width: 700px) {
+  .event:has(> .event-body) { grid-template-columns: 32px minmax(0, 1fr) auto var(--when); grid-template-areas: 'who body play when'; }
+  .event-body:not(:has(~ .event-play)) ~ .event-when { align-self: center; }
+  .event-line { grid-template-columns: minmax(0, 1fr) 12em auto; padding-right: calc(var(--when) + var(--sp-3)); }
+  .event-line .event-play { min-width: 14em; }
+  .event-from { display: block; color: var(--text-dim); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@container feed (max-width: 699px) { .ev-artist { display: none; } }
+@container feed (max-width: 480px) { .event-play .cat { display: none; } }
+/* The smallest phones, or a page zoomed to 400%: the play and when go under the words. */
+@container feed (max-width: 320px) {
+  .event:has(> .event-body) { grid-template-columns: 32px minmax(0, 1fr); grid-template-areas: 'who body' 'who play' 'who when'; }
+  .event > .event-play, .event > .event-when { justify-content: flex-start; }
+  .event-body:not(:has(~ .event-play)) ~ .event-when { grid-row: 3; }
+  .event-top { flex-wrap: wrap; }
+}
 
 /* ---- Charts ------------------------------------------------------------------------------------- */
 
@@ -1494,6 +1738,8 @@ a.dan-stage:hover { text-decoration: none; }
 .duel-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: var(--sp-6); text-align: center; display: grid; gap: var(--sp-2); justify-items: center; }
 .duel-card .value { font-size: var(--fs-3xl); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
 .duel-vs { align-self: center; font-family: var(--display); font-weight: 700; color: var(--text-faint); }
+/* Higher and Lower: neither answer is the main one, so they look alike and are as wide as each other. */
+.btn-guess { min-width: 132px; }
 @media (max-width: 600px) {
   .duel { grid-template-columns: 1fr; gap: var(--sp-2); }
   .duel-vs { justify-self: center; }
@@ -1531,8 +1777,52 @@ html[data-motion='reduce'] .game-art .game-art-blur { transition: none; }
 .split { display: flex; gap: 2px; height: 8px; overflow: hidden; }
 .split .a { background: var(--accent); border-radius: var(--r-xs); }
 .split .b { background: var(--text-faint); border-radius: var(--r-xs); }
-.side-play.lost { opacity: .55; }
+/* The side that's behind steps back in a dimmer colour that's still easy to read, never by fading (DESIGN.md §11). */
+.side-play, .side-play b { color: var(--text); }
+.side-play.lost, .side-play.lost b { color: var(--text-dim); }
+.side-play.lost b { font-weight: 500; }
 .side-play .win-mark { font-size: var(--fs-xs); font-weight: 700; color: var(--gold); min-width: 1.8em; }
+
+/* ---- The calculator (views/calculator.ts) ------------------------------------------------------- */
+
+/* The map and the play on the left, the pp and what it would do on the right. On phones the pp keeps to the bottom of the
+   screen while the play is filled in. */
+.calc { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-rows: auto 1fr; gap: var(--sp-4) var(--sp-12); align-items: start; }
+.calc-in { grid-row: 1 / 3; display: grid; gap: var(--sp-4); }
+.calc-h { margin: 0; font: 600 var(--fs-md)/1.4 var(--font); }
+/* The maps the map field finds, under it. */
+.calc-pick { position: relative; }
+.calc-found { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; padding: var(--sp-1); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r); }
+.calc-found[hidden] { display: none; }
+.calc-found a { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-2); border-radius: var(--r-sm); color: var(--text); font-size: var(--fs-sm); }
+.calc-found a:hover, .calc-found a[aria-selected='true'] { background: var(--surface-2); text-decoration: none; }
+.calc-found a > span:first-of-type, .calc-found small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calc-found small { display: block; color: var(--text-dim); font-size: var(--fs-xs); }
+.calc-found .search-cover { width: 40px; height: 28px; object-fit: cover; border-radius: var(--r-sm); background: var(--surface-3); }
+.calc-found p { margin: 0; padding: var(--sp-2); }
+.calc-found p:empty { display: none; }
+.calc-facts > summary { cursor: pointer; color: var(--text-dim); font-size: var(--fs-sm); font-weight: 500; }
+.calc-facts-now { margin-left: var(--sp-2); color: var(--text); }
+.calc-facts[open] > .calc-three { margin-top: var(--sp-3); }
+.calc-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+.calc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.calc-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-4); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
+.calc-gain { color: var(--text-dim); }
+.calc-gain b { color: var(--text); }
+.calc-out { display: grid; gap: var(--sp-3); }
+.calc-out > .calc-h:not(:first-child) { margin-top: var(--sp-4); }
+.calc-total { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); }
+.calc-total span { color: var(--text-dim); font-size: var(--fs-md); }
+.calc-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px solid var(--border); }
+.calc-steps > div { display: grid; gap: 2px; padding: var(--sp-2) 0; }
+.calc-steps span:first-child { color: var(--text-dim); font-size: var(--fs-sm); }
+.calc-steps .pp small { display: none; }
+@media (max-width: 760px) {
+  .calc { display: block; }
+  .calc > * + * { margin-top: var(--sp-4); }
+  .calc-now { position: sticky; bottom: 0; z-index: 3; margin-inline: -16px; padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--border-strong); background: var(--bg); }
+  .calc-now .result-big { font-size: var(--fs-2xl); }
+}
 
 /* ---- Wrapped ----------------------------------------------------------------------------------- */
 
@@ -1631,6 +1921,8 @@ html[data-motion='reduce'] .climb-strip { animation: none; }
 .role-lore { margin-top: var(--sp-1); font-size: var(--fs-xs); color: var(--text-faint); white-space: normal; max-width: 34ch; }
 
 .event .quip { margin-top: var(--sp-1); font-size: var(--fs-sm); color: var(--text-faint); font-style: italic; }
+.what .quip { margin: 0 0 0 var(--sp-1); }
+@container feed (max-width: 480px) { .what .quip { display: block; margin: 0; } }
 
 tr.inactive td, tr.inactive .player, tr.inactive .pp, .row.inactive .player, .row.inactive .pp { color: var(--text-dim); }
 tr.inactive .avatar, .row.inactive .avatar { filter: grayscale(.7); }
@@ -1686,6 +1978,16 @@ button.legend-tag:hover, button.legend-tag[aria-expanded='true'] { color: var(--
 .bounty-done .map-title, .bounty-done .row-meta .pp { color: var(--text-dim); }
 .bounty-done .map-cover, .bounty-done .avatar-sm { opacity: .6; }
 .bounty-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
+/* No open bounties is one line, and the maps people want beaten come first, how close anyone has come leading each. */
+.bounty-none { margin: 0; color: var(--text-dim); }
+.bounty-none b { color: var(--text); }
+.bounty-none + .section { margin-top: var(--sp-6); }
+.wanted-close { color: var(--text); font-weight: 700; }
+@media (min-width: 761px) {
+  .row-wanted .row-meta { display: grid; grid-template-columns: 5.5em 9em 5.5em auto; justify-items: start; }
+  html[lang='pt-PT'] .row-wanted .row-meta { grid-template-columns: 5.5em 13em 5.5em auto; }
+  .row-wanted .wanted-close { justify-self: end; }
+}
 
 /* Bananas (core/bananas.js). A bounty's pot runs under its dare, like the prizes; its Fund form opens under that. */
 .bounty-pot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); color: var(--text-dim); font-size: var(--fs-sm); }
@@ -2412,9 +2714,11 @@ a.tn-match:hover { border-color: var(--border-strong); background: var(--surface
 @media (max-width: 1180px) { .rh-tables { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); } }
 @media (max-width: 760px) {
   .rh-head p { min-height: 3.1em; }
-  /* Every row is two lines: the name, then who that is now and how it's known. */
+  /* Under the name: who that is now, and how a position that isn't confirmed is known. When one row has it they all keep
+     its line, so the rows hold still while the days go by. */
   .rh-table .rh-how, .rh-now { display: none; }
   .rh-table .cell-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rh-table tbody:has(.cell-sub:not(:empty)) .cell-sub:empty { min-height: 1lh; }
   .rh-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 600px) {

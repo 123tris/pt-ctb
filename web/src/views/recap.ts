@@ -189,7 +189,7 @@ export function render(ctx: Ctx, data: Data): Safe {
       </div>
 
       <div class="grid grid-2">
-        <div class="slide"><div class="muted">${t('Your era')}</div><div class="big-sm big">${yearEra(ctx, w)}</div></div>
+        <div class="slide"><div class="muted">${id === ctx.me ? t('Your era') : t('{name}’s era', { name })}</div><div class="big-sm big">${yearEra(ctx, w)}</div></div>
         <div class="slide"><div class="muted">${t('1-miss plays')}</div><div class="big">${fmt.num(w.oneMiss)}</div><div class="muted small">${w.oneMiss ? t('The 1-miss gods have been busy.') : t('Not a single one. Suspicious.')}</div></div>
       </div>
 

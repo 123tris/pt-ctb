@@ -84,10 +84,15 @@ export const CROWNS_HREF = '/challenges/hill?at=crowns';
 /** The season picker is chips up to this many choices (DESIGN.md §9), a select past that. */
 export const SCOPE_CHIPS = 5;
 
-/** The tab's line under the tab strip. */
-export const intro = ({ t, th }: Ctx): Safe => th('A pool of maps each month, one per slot, in an Open and an easier Challenger tier (from November 2026: 6–9★ and 4.5–6.5★). Hold a map’s best play when the month ends to keep its crown. {more}', {
-  more: html`<a href="/glossary?at=crown">${t('How crowns work')}</a>`,
-});
+/** The tab's line under the tab strip, with the stars of the month's pool while there's one to play. */
+export function intro(ctx: Ctx, hill: Hill | null): Safe {
+  const { t, th } = ctx;
+  const more = html`<a href="/glossary?at=crown">${t('How crowns work')}</a>`;
+  const [open, challenger] = hill?.current?.status === 'live' ? HILL_TIERS.map(tier => tierStars(ctx, tier, hill.current!.pool, hill.maps)) : [];
+  return open && challenger
+    ? th('A pool of maps each month, one per slot, in an Open and an easier Challenger tier (this month {open}★ and {challenger}★). Hold a map’s best play when the month ends to keep its crown. {more}', { open, challenger, more })
+    : th('A pool of maps each month, one per slot, in an Open and an easier Challenger tier. Hold a map’s best play when the month ends to keep its crown. {more}', { more });
+}
 
 /** The crown table's choices: all time, then each season, newest first ("so far" while it runs). */
 export const scopes = (ctx: Ctx, hill: Hill): [string, string][] => [['all', ctx.t('All time')],
@@ -126,13 +131,17 @@ const names = (ctx: Ctx, players: Players, ids: readonly number[]): Safe => andL
 const slotStars = (s: Slot, maps: Record<string, MapMeta>): number =>
   ((HILL_MOD_STARS as string[]).includes(s.slot) && s.stars ? s.stars : maps[s.map]?.[M.STARS] ?? 0);
 
-/** "Open · 6.2–7.8★": a tier with the stars its maps span. */
-function tierHead(ctx: Ctx, tier: string, pool: readonly Slot[], maps: Record<string, MapMeta>): string {
-  const { t, fmt } = ctx;
+/** The stars a tier's maps span, "6.2–7.8" ('' when none are known). */
+function tierStars({ fmt }: Ctx, tier: string, pool: readonly Slot[], maps: Record<string, MapMeta>): string {
   const stars = pool.filter(s => s.tier === tier).map(s => slotStars(s, maps)).filter(Boolean);
-  if (!stars.length) return tierName(ctx, tier);
   const [low, high] = [Math.min(...stars), Math.max(...stars)];
-  return t('{tier} · {stars}★', { tier: tierName(ctx, tier), stars: low === high ? fmt.num(low, 1) : `${fmt.num(low, 1)}–${fmt.num(high, 1)}` });
+  return !stars.length ? '' : low === high ? fmt.num(low, 1) : `${fmt.num(low, 1)}–${fmt.num(high, 1)}`;
+}
+
+/** "Open · 6.2–7.8★": a tier with its maps' stars. */
+function tierHead(ctx: Ctx, tier: string, pool: readonly Slot[], maps: Record<string, MapMeta>): string {
+  const stars = tierStars(ctx, tier, pool, maps);
+  return stars ? ctx.t('{tier} · {stars}★', { tier: tierName(ctx, tier), stars }) : tierName(ctx, tier);
 }
 
 /**

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { readCore } from '../src/gen/packs.ts';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
-import { S, M } from '../src/kernel/model.ts';
+import { S, M, STATUS } from '../src/kernel/model.ts';
 import { mapTags } from '../src/ui/badges.ts';
 import { mapLore } from '../src/ui/lore.ts';
 import { render, title } from '../src/views/map.ts';
@@ -68,13 +68,13 @@ function dataFor(id) {
 }
 const draw = (id, { lang = 'en', me = null } = {}) => String(render(ctxFor(lang, { me }), dataFor(id)));
 
-/** One of the board's views ('now' or 'pre'): its rows as { me, pos, player, pp }. */
+/** One of the board's views ('now' or 'pre'): its rows as { me, pos, player, lead, second }, lead being the figure it's sorted by. */
 function boardOf(page, view) {
   const at = page.indexOf(`<div data-view="${view}"`);
   if (at < 0) return null;
   const part = page.slice(at, page.indexOf('</tbody>', at) + 1 || undefined);
-  return [...part.matchAll(/<tr class="(me)?">\s*<td class="rank">([\s\S]*?)<\/td>\s*<td class="cell-player"><a class="player" href="\/player\/(\d+)">[\s\S]*?<td class="num">([\s\S]*?)<\/td>/g)]
-    .map(m => ({ me: Boolean(m[1]), pos: Number(m[2].match(/(\d+)\s*$/)?.[1] ?? m[2].match(/#(\d+)/)?.[1]), player: Number(m[3]), pp: m[4] }));
+  return [...part.matchAll(/<tr class="(me)?">\s*<td class="rank">([\s\S]*?)<\/td>\s*<td class="cell-player"><a class="player" href="\/player\/(\d+)">[\s\S]*?<td class="num lead">([\s\S]*?)<span class="cell-sub">[\s\S]*?<\/td>\s*<td class="num col-opt">([\s\S]*?)<\/td>/g)]
+    .map(m => ({ me: Boolean(m[1]), pos: Number(m[2].match(/(\d+)\s*$/)?.[1] ?? m[2].match(/#(\d+)/)?.[1]), player: Number(m[3]), lead: m[4], second: m[5] }));
 }
 const count = (page, pattern) => [...page.matchAll(pattern)].length;
 
@@ -86,7 +86,7 @@ test('a map is drawn by the new client, with the core pack, the map’s bucket a
   assert.deepEqual(firstData('/maps'), { packs: ['packs/core.ptcb', 'packs/search.ptcb'], json: ['maps-top.json'] }, 'the maps list is another page');
 });
 
-test('the biggest board: every play in the bucket’s order, numbered, with its pp, and the visitor’s row marked', { skip }, () => {
+test('the biggest board: every play in the bucket’s order, numbered, with its score then its pp, and the visitor’s row marked', { skip }, () => {
   const entry = bucketOf(BIG)[BIG];
   const me = entry.s[2][0];
   const page = draw(BIG, { me });
@@ -96,7 +96,8 @@ test('the biggest board: every play in the bucket’s order, numbered, with its 
   assert.deepEqual(rows.map(r => r.player), entry.s.map(e => e[0]));
   assert.deepEqual(rows.map(r => r.pos), entry.s.map((_, i) => i + 1));
   const { fmt } = ctxFor('en');
-  assert.deepEqual(rows.map(r => r.pp), entry.s.map(e => `<span class="pp">${fmt.pp(e[S.PP + 1])}<small>pp</small></span>`));
+  assert.deepEqual(rows.map(r => r.lead), entry.s.map(e => fmt.num(e[S.SCORE + 1])));
+  assert.deepEqual(rows.map(r => r.second), entry.s.map(e => `<span class="pp">${fmt.pp(e[S.PP + 1])}<small>pp</small></span>`));
   assert.deepEqual(rows.map(r => r.me), entry.s.map((_, i) => i === 2));
   // Ranked: by score, as on osu!; no second view without plays from before ranking.
   assert.match(page, /<span class="cat cat-r">Ranked<\/span>/);
@@ -104,9 +105,10 @@ test('the biggest board: every play in the bucket’s order, numbered, with its 
   assert.equal(boardOf(page, 'pre'), null);
   assert.ok(!page.includes('board-views'));
   assert.equal(title(ctxFor('en'), dataFor(BIG)), `${entry.m[M.ARTIST]} - ${entry.m[M.TITLE]}`);
-  // The details strip and the links under it.
-  assert.match(page, new RegExp(`<dd>${fmt.num(entry.m[M.BPM])}</dd>`));
-  assert.match(page, new RegExp(`<dd>${Math.floor(entry.m[M.LENGTH] / 60)}:${String(entry.m[M.LENGTH] % 60).padStart(2, '0')}</dd>`));
+  // The facts, on one line that ends at the map's page on osu!, and the ways in.
+  const facts = page.match(/<p class="map-factline">([\s\S]*?)<\/p>/)[1].replace(/<[^>]*>/g, '');
+  assert.ok(facts.includes(` · ${Math.floor(entry.m[M.LENGTH] / 60)}:${String(entry.m[M.LENGTH] % 60).padStart(2, '0')} · ${fmt.num(entry.m[M.BPM])} BPM · `), facts);
+  assert.ok(facts.endsWith(' · Map page on osu!'), facts);
   assert.match(page, new RegExp(`href="osu://b/${BIG}"`));
   assert.match(page, new RegExp(`href="/calculator\\?map=${BIG}"`));
   assert.ok(!draw(BIG).includes('<tr class="me">'));
@@ -114,12 +116,25 @@ test('the biggest board: every play in the bucket’s order, numbered, with its 
 
 test('every map of a few buckets: its board’s players, positions and count, and the right empty state', { skip }, () => {
   const ctx = ctxFor('en');
-  let maps = 0;
+  const { completion } = json('meta.json');
+  let maps = 0, uncleared = 0;
   for (const b of [0, 42, 77, 116]) {
     for (const [key, entry] of Object.entries(json(`maps/${b}.json`))) {
       const id = Number(key);
       const page = String(render(ctx, dataFor(id)));
       const now = boardOf(page, 'now'), pre = boardOf(page, 'pre');
+      // A ranked map nobody has passed says so under its title, with how many are left, instead of an empty board.
+      const toClear = !entry.s.length && entry.m?.[M.STATUS] === STATUS.RANKED;
+      assert.equal(page.includes('Nobody in Portugal has passed this map.'), toClear, String(id));
+      if (toClear) {
+        assert.ok(page.includes(`It’s one of the last ${ctx.fmt.num(completion.total - completion.cleared)} to clear.`), String(id));
+        uncleared++;
+      }
+      if (toClear && !entry.pre?.length) {
+        assert.ok(!now && !pre && !page.includes('Portuguese leaderboard'), String(id));
+        maps++;
+        continue;
+      }
       assert.deepEqual(now.map(r => r.player), entry.s.map(e => e[0]), String(id));
       assert.deepEqual(now.map(r => r.pos), entry.s.map((_, i) => i + 1), String(id));
       assert.equal(page.includes('No Portuguese player has a score on'), !entry.s.length, String(id));
@@ -128,7 +143,7 @@ test('every map of a few buckets: its board’s players, positions and count, an
       maps++;
     }
   }
-  assert.ok(maps > 2000);
+  assert.ok(maps > 2000 && uncleared > 0, `${maps} maps, ${uncleared} to clear`);
 });
 
 test('loved maps sort by pp, as in the bot, unless banned: then by score, and no pp', { skip }, () => {
@@ -138,12 +153,14 @@ test('loved maps sort by pp, as in the bot, unless banned: then by score, and no
   assert.match(loved, /Sorted by pp, as in the bot\./);
   assert.ok(!loved.includes('Banned — no pp'));
   assert.deepEqual(boardOf(loved, 'now').map(r => r.player), bucketOf(LOVED)[LOVED].s.map(e => e[0]));
-  assert.match(loved, /<dd>Loved<span class="status-date"> <time datetime="[^"]+">[^<]+<\/time><\/span><\/dd>/);
+  assert.ok(boardOf(loved, 'now').every(r => r.lead.startsWith('<span class="pp">') && /^[\d,]+$/.test(r.second)), 'its pp leads, then the score');
+  assert.match(loved, /<p class="map-factline"><span class="keep">Loved <time datetime="[^"]+">[^<]+<\/time><\/span>/);
 
   const banned = draw(BANNED);
   assert.ok(bucketOf(BANNED)[BANNED].banned);
   assert.match(banned, /<span class="badge badge-red" title="Scores on this map are kept but give no pp">Banned — no pp<\/span>/);
   assert.match(banned, /Sorted by classic score, as on osu!\./);
+  assert.ok(boardOf(banned, 'now').every(r => /^[\d,]+$/.test(r.lead)));
 });
 
 test('a convert, and a map with a story: the card, with the board’s size and its full combos', { skip }, () => {
@@ -182,7 +199,7 @@ test('plays from before ranking: a second view, with plain positions and no pp',
   const pre = boardOf(only, 'pre');
   assert.deepEqual(pre.map(r => r.player), entry.pre.map(e => e[0]));
   assert.deepEqual(pre.map(r => r.pos), entry.pre.map((_, i) => i + 1));
-  assert.ok(pre.every(r => r.pp.includes('<span class="faint" title="Set before the map was ranked: counts toward nothing">—</span>')));
+  assert.ok(pre.every(r => r.second.includes('<span class="faint" title="Set before the map was ranked: counts toward nothing">—</span>')));
   assert.ok(!only.slice(only.indexOf('<div data-view="pre"')).includes('class="pos'));
   assert.match(only, /<div data-view="pre" hidden>/);
 
@@ -201,14 +218,14 @@ test('a map the data doesn’t have: its id, a link to osu!, and an empty board'
   assert.match(page, new RegExp(`<h1><a class="title-link" href="https://osu.ppy.sh/beatmaps/${UNKNOWN}\\?mode=fruits"[^>]*>Map #${UNKNOWN}</a></h1>`));
   assert.match(page, /<div class="sub">No map details<\/div>/);
   assert.match(page, /<div class="links">\s*<\/div>/);
-  assert.ok(!page.includes('kv-strip') && !page.includes('/calculator') && !page.includes('<table>'));
+  assert.ok(!page.includes('map-factline') && !page.includes('/calculator') && !page.includes('<table>'));
   assert.match(page, /No Portuguese player has a score on this map yet\. Why not be the first\?/);
   assert.match(page, new RegExp(`href="osu://b/${UNKNOWN}"`));
 });
 
 test('Portuguese: the same page in the visitor’s language', { skip }, () => {
   const page = draw(BIG, { lang: 'pt' });
-  for (const english of ['Portuguese leaderboard', 'Sorted by classic score', 'Open in osu!', 'Max combo', 'Difficulties']) {
+  for (const english of ['Portuguese leaderboard', 'Sorted by classic score', 'View on osu!', 'Map page on osu!', 'x combo', 'Difficulties', 'Grade']) {
     assert.ok(!page.includes(english), english);
   }
   assert.ok(page.includes(PT['Portuguese leaderboard']));
@@ -252,8 +269,8 @@ test('a bot link’s first landing asks where the bot’s map links should open 
   assert.match(asked, /<p class="m-0 small faint">Saved in this browser\. You can change it any time in <a href="\/settings">Settings<\/a>\.<\/p>/);
   assert.match(String(render(ctxIn('pt'), { ...bare, offerLinks: true })), /Podes mudar quando quiseres nas <a href="\/settings">Definições<\/a>\./);
   assert.doesNotMatch(asked, /href="\/commands"/);
-  // It comes right after the banner, before the map's details.
-  assert.ok(asked.indexOf('links-offer') > asked.indexOf('</section>') && asked.indexOf('links-offer') < asked.indexOf('mt-4 btn-row'));
+  // It comes right after the banner, before the leaderboard.
+  assert.ok(asked.indexOf('links-offer') > asked.indexOf('</section>') && asked.indexOf('links-offer') < asked.indexOf('map-board'));
   assert.match(String(render(ctxIn('pt'), { ...bare, offerLinks: true })), />Abri-los no osu!<\/a>/);
   // Anyone who has chosen, or came some other way, isn't asked.
   assert.doesNotMatch(String(render(ctxIn('en'), bare)), /links-offer/);
@@ -280,7 +297,7 @@ test('a bot link says why it was posted: the line under the banner, and the map-
   assert.doesNotMatch(String(render(ctx, bare)), /came-from|Bot links open here/);
 });
 
-test('from a play: its player\'s place, the row marked; Open in osu! leads while you haven\'t passed the map', { skip }, () => {
+test('from a play: its player\'s place, and the row marked', { skip }, () => {
   const data = dataFor(BIG);
   const second = data.entry.s[1][0];
   const page = String(render(ctxFor('en'), { ...data, came: { from: 'overtake', p: second } }));
@@ -288,10 +305,4 @@ test('from a play: its player\'s place, the row marked; Open in osu! leads while
   assert.equal(count(page, /id="came-row"/g), 1);
   assert.match(page, new RegExp(`<tr class="target" id="came-row">[\\s\\S]*?href="/player/${second}"`));
   assert.match(page, /<div class="map-flow play-first">/);
-
-  // Open in osu! is the one primary button for a visitor with no play here, and a plain one otherwise.
-  const holder = data.entry.s[0][0];
-  assert.match(String(render(ctxFor('en', { me: 1 }), data)), /class="btn btn-small btn-primary" href="osu:\/\//);
-  assert.doesNotMatch(String(render(ctxFor('en', { me: holder }), data)), /btn-primary/);
-  assert.doesNotMatch(String(render(ctxFor('en'), data)), /btn-primary/, 'signed out: nothing to go on');
 });

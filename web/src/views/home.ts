@@ -7,12 +7,14 @@ import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { DAN_STAGES, M } from '../kernel/model.ts';
-import { avatar, isInactiveOnOsu, isLegend, nameClass, officialPpCompact, playerLinkId, rowOf, tipTag, type Players } from '../ui/players.ts';
+import { avatar, isInactiveOnOsu, isLegend, nameClass, officialPpCompact, playerLinkId, rowOf, standing, tipTag, type Players } from '../ui/players.ts';
 import { cover, mapLabel, mapText, setCover, starsBadge, type MapMeta } from '../ui/maps.ts';
 import { catLabel, type Cat } from '../ui/scores.ts';
-import { eventItem, danName, type ActivityEvent } from '../ui/events.ts';
+import { danName, feedRow, momentsOf, type ActivityEvent } from '../ui/events.ts';
+import { stat } from '../ui/page.ts';
+import { DEFAULT_SEASON, kindName, lisbon, phaseOf, toSec } from '../ui/top10.ts';
 import { highestDan, ladderBand, passCounts, topStage } from '../ui/ladder.ts';
-import { weeklySummary, type Weekly } from '../ui/weekly.ts';
+import { weeklySummary, weekRange, type Weekly } from '../ui/weekly.ts';
 import { andList, monthLabel, slotName, tierName, timeLeft } from '../ui/hill.ts';
 import { wanted } from '../ui/challenge-chips.ts';
 import { bananas } from '../ui/bananas.ts';
@@ -207,6 +209,72 @@ function inactiveTagPlain(ctx: Ctx, players: Players, row: number): Safe {
   return tipTag(ctx.t('inactive'), `${ctx.t('Inactive on osu!, which shows them at 0 pp.')}${seen ? ` ${ctx.t('Last seen there {date}.', { date: ctx.fmt.date(seen) })}` : ''}`, { plain: true });
 }
 
+/** Signed in: your place on each board with the next player up (or, for whoever leads it, the one behind), your #1s and your Dan. */
+function youStrip(ctx: Ctx, core: CorePack, mine: number): Safe {
+  const { t, th, fmt } = ctx;
+  const { players, boardC, boardU, boardR } = core;
+  const id = players.id[mine];
+  const board = (label: string, rows: ArrayLike<number>, pp: ArrayLike<number>, cls: string, slug: string) => {
+    const at = standing(players, rows, pp, id);
+    if (!at) return stat(label, t('Unranked'), t('No plays there yet'), cls);
+    const vars = at.other === null ? null : { pp: fmt.num(at.pp), name: html`<a href="/compare/${id}/${players.id[at.other]}">${players.name.at(at.other)}</a>` };
+    return stat(label, html`<a class="stat-link" href="/rankings/${slug}?at=${id}">#${fmt.num(at.rank)}</a> <span class="stat-unit">PT</span>`,
+      !vars ? '' : at.rank > 1 ? th('{pp} pp behind {name}', vars) : th('{pp} pp ahead of {name}', vars), cls);
+  };
+  const firsts = players.firstsC[mine] + players.firstsU[mine] + players.firstsR[mine];
+  const top = highestDan(players, mine);
+  return html`<div class="stats you-strip" role="group" aria-label="${t('Where you stand')}">
+    ${board(t('Converts'), boardC.row, players.cv, 'stat-c', 'converts')}
+    ${board(t('Loved & Unranked'), boardU.row, players.ul, 'stat-u', 'loved')}
+    ${board(t('Ranked'), boardR.row, players.pp, 'stat-r', 'ranked')}
+    ${stat(t('Your #1s'), fmt.num(firsts), html`<a href="/challenges/targets">${t('See what you can snipe')}</a>`)}
+    ${stat(t('Dan course'), top < 0 ? '—' : danName(ctx, top), DAN_STAGES[top + 1] ? html`<a href="/challenges/dan">${t('{next} is next', { next: danName(ctx, top + 1) })}</a>` : '')}
+  </div>`;
+}
+
+/**
+ * What you can take part in today, each with the way in: the map of the week, then the Top 10 vote, the crowns nobody
+ * holds and the vote for next week's map. `you` is a player on the site, whose main action here is the vote.
+ */
+function onNow(ctx: Ctx, home: Home, you: boolean): Safe | '' {
+  const { t, fmt } = ctx;
+  const now = ctx.now();
+  const { week, hill } = home;
+  const meta = week ? home.maps[week.map] : null;
+  const lines: Safe[] = [];
+  const line = (title: string, href: string, words: string, way: Safe) =>
+    lines.push(html`<li><a class="now-title" href="${href}">${title}</a><span class="now-words">${words}</span><span class="now-go">${way}</span></li>`);
+  if (phaseOf(DEFAULT_SEASON, now) === 'open') {
+    line(kindName(ctx, 'year', DEFAULT_SEASON.year), '/top10', t('Voting closes {when}', { when: lisbon(ctx, toSec(DEFAULT_SEASON.closes), { time: false }) }),
+      html`<a class="btn btn-small${you ? ' btn-primary' : ''}" href="/top10/vote">${t('Vote')}</a>`);
+  }
+  const free = hill?.status === 'live' && hill.end > now ? hill.pool.filter(r => r[3] === null).length : 0;
+  if (free) {
+    line(t('King of the hill'), '/challenges/hill', t('{free} of {total} crowns are free, {left}', { free: fmt.num(free), total: fmt.num(hill!.pool.length), left: timeLeft(ctx, hill!.end) }),
+      html`<a class="btn btn-small" href="/challenges/hill">${t('See the pool')}</a>`);
+  }
+  const vote = home.weekly?.mapVote;
+  if (vote) {
+    line(t('Next week’s map'), '/activity?view=week', t('Pick the one for {week}', { week: weekRange(ctx, vote) }),
+      html`<a class="btn btn-small" href="${vote.url}" target="_blank" rel="noopener">${t('Vote on Discord')}</a>`);
+  }
+  if (!week && !lines.length) return '';
+  return html`<section class="section now">
+    <div class="section-head"><h2>${t('On now')}</h2></div>
+    <div class="now-cols">
+      ${week ? html`<a class="card-flush card card-link now-week" href="/map/${week.map}">
+        ${cover(meta, 'cover', 'week-cover')}
+        <div class="card-body">
+          <span class="muted small">${t('Map of the week')} · ${timeLeft(ctx, week.end)}</span>
+          <div class="map-title">${mapText(ctx, week.map, meta).title}</div>
+          <div class="map-sub">${starsBadge(ctx, meta?.[M.STARS])} ${week.plays ? t('{plays} this week', { plays: fmt.plural(week.plays, 'play') }) : t('Nobody has played it yet this week')}</div>
+        </div>
+      </a>` : ''}
+      ${lines.length ? html`<ul class="now-list">${lines}</ul>` : ''}
+    </div>
+  </section>`;
+}
+
 /** December's greeting, in the visitor's month. */
 const isChristmas = (ctx: Ctx) => new Date(ctx.now() * 1000).getMonth() === 11;
 
@@ -214,23 +282,22 @@ export function render(ctx: Ctx, { core, home, invite, signIn }: Data): Safe {
   const { t, th, fmt } = ctx;
   const players = core.players;
   const mine = ctx.me === null ? -1 : rowOf(players, ctx.me);
-  const week = home.week;
-  const weekMeta = week ? home.maps[week.map] : null;
-  const weekText = week ? mapText(ctx, week.map, weekMeta) : null;
+  const said = new Set<string>();
   const counts = passCounts(players);
 
   return html`
-    <header class="page-head home-head">
+    <header class="page-head home-head${mine >= 0 ? ' home-you' : ''}">
       <h1>${th('Portugal’s {catch} community', { catch: html`<em>osu!catch</em>` })}</h1>
-      <p>${t('Leaderboards, the Dan course and weekly challenges, from everything the PT-CTB Discord’s bot tracks: {scores} scores by {players} players on {maps} maps.',
+      ${mine >= 0 ? youStrip(ctx, core, mine) : html`<p>${t('Leaderboards, the Dan course and weekly challenges, from everything the PT-CTB Discord’s bot tracks: {scores} scores by {players} players on {maps} maps.',
         { scores: fmt.num(home.totals.scores), players: fmt.num(home.totals.players), maps: fmt.num(home.totals.maps) })}</p>
       <div class="hero-actions">
         ${invite ? html`<a class="btn btn-primary" href="${invite}" target="_blank" rel="noopener">${t('Join the Discord')}</a>` : ''}
         <a href="/join">${t('How to join')}</a>
-        ${mine >= 0 ? html`<a href="/player/${ctx.me}">${t('Your profile')}</a>` : signIn ? html`<button type="button" class="link-button" data-signin>${t('Sign in with osu!')}</button>`
+        ${signIn ? html`<button type="button" class="link-button" data-signin>${t('Sign in with osu!')}</button>`
           : html`<button type="button" class="link-button" data-find>${t('Find yourself')}</button>`}
-      </div>
+      </div>`}
     </header>
+    ${onNow(ctx, home, mine >= 0)}
     <div class="hero-ladder">
       ${ladderBand(ctx, counts, { mine: mine >= 0 ? highestDan(players, mine) : -1 })}
       <p class="hero-caption">${ladderCaption(ctx, counts)} <a href="/challenges/dan">${t('Open the Dan course')}</a></p>
@@ -250,21 +317,12 @@ export function render(ctx: Ctx, { core, home, invite, signIn }: Data): Safe {
 
     <section class="section grid grid-2">
       <div>
-        <div class="section-head"><h2>${t('Map of the week')}</h2><a href="/challenges/week">${t('Challenges')}</a></div>
-        ${week && weekText ? html`<a class="card-flush card card-link" href="/map/${week.map}">
-          ${cover(weekMeta, 'cover', 'week-cover')}
-          <div class="card-body">
-            <div class="text-lg map-title">${weekText.title}</div>
-            <div class="map-sub">${starsBadge(ctx, weekMeta?.[M.STARS])} ${weekText.sub}</div>
-            <p class="m-0 mt-2 small muted">${t('{plays} this week · {players} in total. Ends {when}.', { plays: fmt.plural(week.plays, 'play'), players: fmt.plural(week.players, 'player'), when: fmt.ago(week.end) })}</p>
-          </div>
-        </a>` : html`<div class="empty">${t('No map of the week yet.')}</div>`}
         ${weeklySummary(ctx, home.weekly, home.maps, players)}
         ${goalNext(ctx, home.completion, players)}
       </div>
       <div>
         <div class="section-head"><h2>${t('Recent activity')}</h2><a href="/activity">${t('See all')}</a></div>
-        <div class="feed feed-open">${home.events.map(e => eventItem(ctx, e, players, home.maps))}</div>
+        <div class="feed feed-open">${momentsOf(home.events).map(moment => feedRow(ctx, moment, players, home.maps, { said }))}</div>
         ${hillSummary(ctx, home.hill, players)}
         ${bountySummary(ctx, home.bounties)}
       </div>

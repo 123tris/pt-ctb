@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { readCore, readYears } from '../src/gen/packs.ts';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
-import { render, readState, head } from '../src/views/rankings.ts';
+import { isInactiveOnOsu } from '../src/ui/players.ts';
+import { boardRows, head, readState, regionCut, render, sortedBoard, youLine } from '../src/views/rankings.ts';
 import * as rankedYears from '../src/views/ranked-years.ts';
 import { inlineData } from '../edge/inline.ts';
 import { firstData } from '../src/routes.ts';
@@ -24,7 +25,7 @@ const ctxFor = (lang, now) => {
   const text = makeText(lang, lang === 'pt' ? PT : {});
   return { ...text, fmt: makeFmt(text, { now: () => now }), now: () => now, data: 'https://data.example/', me: null };
 };
-const rowsOf = page => [...page.matchAll(/<tr( class="([^"]*)")? data-name="([^"]*)"/g)].map(m => ({ cls: m[2] ?? '', name: m[3] }));
+const rowsOf = page => [...page.matchAll(/<tr( class="([^"]*)")? data-i="\d+" data-name="([^"]*)"/g)].map(m => ({ cls: m[2] ?? '', name: m[3] }));
 
 test('which pages the new client draws, and their first data', () => {
   assert.deepEqual(firstData('/rankings'), { packs: ['packs/core.ptcb'], json: [] });
@@ -86,6 +87,43 @@ test('the filter and the inactive players: rows hidden in the first paint, the c
   assert.match(none, /No player on this leaderboard matches “zz no such player zz”\./);
   const active = rowsOf(String(render(ctx, core, readState('converts', { legends: '0' }))));
   assert.ok(active.every(r => !r.cls.includes('inactive') || r.cls.includes('hidden')));
+});
+
+test('a board’s headings sort it: ties in the board’s order, and a player with nothing in the column last either way', { skip }, () => {
+  const core = readPack('core.ptcb', readCore), { players } = core;
+  const rows = boardRows(core, 'c'), official = boardRows(core, 'r');
+  const inOrder = [...rows.keys()];
+  assert.deepEqual(sortedBoard(core, 'c', 'pp', true), inOrder);
+  assert.deepEqual(sortedBoard(core, 'c', 'pp', false), inOrder.toReversed());
+  const byFirsts = sortedBoard(core, 'c', 'firsts', true);
+  assert.deepEqual(byFirsts, inOrder.toSorted((a, b) => players.firstsC[rows[b]] - players.firstsC[rows[a]] || a - b));
+  for (const descending of [false, true]) {
+    const ranks = sortedBoard(core, 'r', 'country', descending).map(i => (isInactiveOnOsu(players, official[i]) ? 0 : players.country[official[i]]));
+    const known = ranks.filter(Boolean);
+    assert.ok(known.length > 10);
+    assert.deepEqual(ranks.slice(0, known.length), known, 'no rank on osu! goes last');
+    assert.deepEqual(known, known.toSorted((a, b) => (descending ? b - a : a - b)));
+  }
+  const page = String(render(ctxFor('en', core.info.generatedAt[0]), core, readState('converts', {})));
+  assert.deepEqual([...page.matchAll(/<th class="[^"]*" scope="col" aria-sort="(\w+)"><button class="th-sort" type="button" data-sort="(\w+)">/g)].map(m => [m[2], m[1]]),
+    [['pp', 'descending'], ['scores', 'none'], ['firsts', 'none'], ['last', 'none']]);
+});
+
+test('signed in, a board says your place, how far the next one is and the way to your row, in a region too', { skip }, () => {
+  const core = readPack('core.ptcb', readCore), { players } = core;
+  const id = i => players.id[boardRows(core, 'c')[i]], name = i => players.name.at(boardRows(core, 'c')[i]);
+  const line = (me, cut = null, lang = 'en') => String(youLine({ ...ctxFor(lang, core.info.generatedAt[0]), me }, core, 'c', cut)).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  const says = (got, start, end) => assert.ok(got.startsWith(start) && got.endsWith(end) && /^[\d,.\s\u00a0]+$/.test(got.slice(start.length, -end.length)), got);
+  says(line(id(5)), 'You’re #6, ', ` pp behind ${name(4)}. Go to your row`);
+  says(line(id(0)), 'You’re #1, ', ` pp ahead of ${name(1)}. Go to your row`);
+  says(line(id(5), null, 'pt'), 'Estás em #6, ', ` pp atrás de ${name(4)}. Ir para a tua linha`);
+  assert.deepEqual([line(null), line(1)], ['', ''], 'signed out, or not on the board');
+  // Within a region: the place among its own, and nothing for someone who isn't from there.
+  const faro = regionCut(core, 'c', 'faro', new Map([[id(3), 'faro'], [id(7), 'faro']]));
+  says(line(id(7), faro), 'You’re #2, ', ` pp behind ${name(3)}. Go to your row`);
+  assert.equal(line(id(5), faro), '');
+  assert.equal(line(id(3), regionCut(core, 'c', 'porto', new Map([[id(3), 'porto']]))), 'You’re #1. Go to your row');
+  assert.match(String(render({ ...ctxFor('en', core.info.generatedAt[0]), me: id(5) }, core, readState('converts', {}))), /<p class="you-line">You’re <b>#6<\/b>/);
 });
 
 test('Portuguese: the same board in the visitor’s language', { skip }, () => {

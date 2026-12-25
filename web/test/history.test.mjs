@@ -103,7 +103,7 @@ test('Names are the ones they had then, with today’s beside an older one', () 
   assert.match(rowsOn(en, '2020-04-20', { tl, core: null })[0], /Ana<\/span><\/span><\/div>/, 'the same name then and now is said once');
 });
 
-test('Each position says how it’s known: read, worked out, or not at all', () => {
+test('A position that isn’t confirmed says how it’s known, or that it isn’t; a confirmed one says nothing', () => {
   const how = row => row.match(/<td class="col-opt rh-how">(.*?)<\/td>/)[1];
   const pp = row => said(row.match(/<td class="num">(.*?)<\/td>/)[1]);
   const rows = rowsOn(en, '2020-04-01');
@@ -122,11 +122,12 @@ test('Each position says how it’s known: read, worked out, or not at all', () 
   assert.match(rows[9], /Unknown player/);
 
   const read = rowsOn(en, '2020-01-12');
-  assert.deepEqual(read.slice(0, 3).map(how), ['Confirmed', 'Confirmed on 10 Jan 2020', 'Confirmed on 10 Jan 2020']);
+  assert.deepEqual(read.slice(0, 3).map(how), ['', '', '']);
   assert.ok(!read.some(row => row.includes('rh-est')));
   assert.deepEqual(rowsOn(pt, '2020-04-01').map(how).slice(6), ['Estimada, lida a 20 jan. 2020', 'Estimada, lida a 20 jan. 2020', 'Estimada, lida a 20 jan. 2020', 'Em nenhuma fonte']);
   // On phones the same is under the name (the column folds away), after who that is now.
-  assert.match(read[1], /<div class="cell-sub">now Ana do Site · Confirmed on 10 Jan 2020<\/div>/);
+  assert.match(read[1], /<div class="cell-sub">now Ana do Site<\/div>/);
+  assert.match(rows[0], /<div class="cell-sub">(?:now [^<]* · )?Estimated from world rank<\/div>/);
 });
 
 test('An approximate pp has its ≈ wherever it shows, on a confirmed position too', () => {
@@ -137,10 +138,11 @@ test('An approximate pp has its ≈ wherever it shows, on a confirmed position t
   ] }), core: null };
   const rows = date => rowsOn(en, date, read).map(said);
   const first = rows('2020-01-01'), then = rows('2020-01-08');
-  assert.match(first[0], /≈ about 5,000 pp Confirmed$/);
-  assert.match(first[1], /≈ about 4,000 pp Confirmed$/);
-  assert.match(first[2], /Confirmed 3,000 pp Confirmed$/, 'a pp that was read has none');
-  assert.match(then[0], /≈ about 5,100 pp Confirmed on 1 Jan 2020$/);
+  assert.match(first[0], /≈ about 5,000 pp$/);
+  assert.match(first[1], /≈ about 4,000 pp$/);
+  assert.match(first[2], / 3,000 pp$/);
+  assert.doesNotMatch(first[2], /≈/, 'a pp that was read has none');
+  assert.match(then[0], /≈ about 5,100 pp$/);
   assert.match(then[1], /≈ about 3,900 pp Estimated from their own profile$/);
 
   assert.deepEqual(leaders(read.tl), [{ day: day('2020-01-01'), id: 1, pp: 5000, about: true, estimated: false }]);
@@ -269,7 +271,7 @@ test('Where only a range is known, the line runs through its middle, with a band
   assert.equal(band(2), '');
   const [first, , third] = rankingRows(en, { tl: ranged, core: null }, { day: day('2020-01-20'), player: 1, chart: 'pp' }).map(said);
   assert.match(first, /4,000–5,000 pp Rough estimate$/);
-  assert.match(third, /Confirmed$/);
+  assert.match(third, / 1,000 pp$/, 'confirmed: nothing after the pp');
   assert.match(said(rankingRows(en, { tl: ranged, core: null }, { day: day('2020-02-01'), player: 1, chart: 'pp' })[1]), /≈ about 3,100 pp Estimated from dated plays$/);
 });
 
@@ -391,7 +393,7 @@ test('The site’s days follow the file’s last one, and the file wins where bo
   assert.equal(nameOn(both.tl, 1, day('2020-05-01')), 'Ana Nova');
   assert.equal(both.tl.history.players[77].name, 'Rui');
   const how = date => rankingRows(en, both, { day: day(date), player: 1, chart: 'pp' }).map(row => String(row).match(/rh-how">(.*?)<\/td>/)[1]);
-  assert.deepEqual(how('2020-05-01'), Array(10).fill('Confirmed'));
+  assert.deepEqual(how('2020-05-01'), Array(10).fill(''));
   assert.deepEqual(how('2020-05-02'), Array(10).fill('Estimated, pp from 2 May 2020'));
   // They count where the file's do: the new #1s, and the days in the top 10, the estimated one too.
   assert.deepEqual(leaders(both.tl).slice(-2), [{ day: day('2020-05-01'), id: 2, pp: 7000, about: false, estimated: false }, { day: day('2020-05-02'), id: 1, pp: 7000, about: true, estimated: true }]);

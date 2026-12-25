@@ -141,6 +141,8 @@ test('recap: the page, every year of a few players, in both languages', { skip }
           years.map(y => [y === year ? 'active' : '', id, y]), `${id} ${year} chips`);
         assert.ok(page.includes(`<div class="big">${ctx.fmt.plural(w.plays.length, 'score')}</div>`), `${id} ${year} scores`);
         assert.ok(page.includes(`<div class="big">${ctx.fmt.num(w.fruits)}</div>`), `${id} ${year} fruits`);
+        // "Your era" is only said to the player whose year it is.
+        assert.deepEqual([page.includes(ctx.t('Your era')), String(recap.render({ ...ctx, me: id }, data)).includes(ctx.t('Your era'))], [false, true]);
         const top = recap.playOfTheYear(w);
         assert.equal(page.includes(ctx.t('Play of the year')), Boolean(top));
         if (top) assert.ok(page.includes(`<div class="mt-2 mb-3 big">${ctx.fmt.pp(top.s[S.PP])} pp</div>`), `${id} ${year} play of the year`);

@@ -257,6 +257,11 @@ test('finished: the final standings', () => {
   assert.match(out, /1st/);
   assert.match(out, /3rd/);
   assert.match(page(d.finished, { tab: 'bracket' }), /Third place|third place/);
+  // A team's name, then who was in it; for a player on their own the name says it.
+  const standings = html => html.slice(html.indexOf('Final standings')).split('</section>')[0];
+  assert.equal(d.finished.size, 1);
+  assert.doesNotMatch(standings(out), /row-meta/);
+  assert.match(standings(page({ ...d.finished, size: 2 })), /<span class="row-meta"><span>/);
 });
 
 test('a match: before it, while it’s played and after', () => {

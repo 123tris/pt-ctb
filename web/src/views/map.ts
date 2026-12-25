@@ -11,11 +11,11 @@
 import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
-import { S, M, CAT, STATUS, DAN_MAPS } from '../kernel/model.ts';
+import { S, M, CAT, STATUS, DAN_MAPS, modString } from '../kernel/model.ts';
 import { funChips } from '../ui/page.ts';
 import { playerLinkId, playerName, ppText, rowOf, type Players } from '../ui/players.ts';
-import { mapText, bannerArt, starsBadge, starColor, osuMap, osuGame, previewButton, type MapMeta } from '../ui/maps.ts';
-import { scoreStats, scoreWhen, posBadge, catChip, type Cat, type Play } from '../ui/scores.ts';
+import { mapText, bannerArt, starsBadge, starColor, osuMap, osuGame, type MapMeta } from '../ui/maps.ts';
+import { scoreStats, scoreWhen, posBadge, catChip, modsBadges, gradeBadge, type Cat, type Play } from '../ui/scores.ts';
 import { danName } from '../ui/events.ts';
 import { mapTags } from '../ui/badges.ts';
 import { mapLore } from '../ui/lore.ts';
@@ -53,10 +53,12 @@ export interface Bounties {
   maps: Record<string, MapMeta>;
 }
 
-/** meta.json's brief week and King of the hill month (for the chips), and the details of the hill's maps. */
+/** meta.json's brief week and King of the hill month (for the chips), the details of the hill's maps, and the completion goal. */
 export interface SiteBrief {
   week?: { map: number; end: number } | null;
   hill?: { status?: string; end: number; pool: Running['hill']; maps: Record<string, MapMeta> } | null;
+  /** How many of the ranked maps someone here has passed, and of how many. */
+  completion?: { cleared: number; total: number } | null;
 }
 
 export interface Data {
@@ -119,23 +121,33 @@ function diffSwitcher(ctx: Ctx, id: number, diffs: readonly Diff[]): Safe {
 }
 
 /**
- * Leaderboard rows, the visitor's marked. `pre`: plays from before the map was ranked, which count toward nothing, so a
- * plain position and a dash for pp (a "0pp" would read as a play worth nothing rather than one that isn't counted).
+ * Leaderboard rows, the visitor's marked, a column for each figure and the one the board is sorted by first (`byPp`, else
+ * the score); phones have that one, with the rest under the names. `pre`: plays from before the map was ranked, which
+ * count toward nothing, so a plain position and a dash for pp (a "0pp" would read as a play worth nothing rather than one
+ * that isn't counted).
  */
-function boardRows(ctx: Ctx, entries: readonly Play[], players: Players, pre = false, marked: number | null = null): Safe[] {
+function boardRows(ctx: Ctx, entries: readonly Play[], players: Players, pre = false, marked: number | null = null, byPp = false): Safe[] {
   const { t, fmt } = ctx;
-  return entries.map(([uid, ...s], i) => html`<tr class="${[uid === ctx.me ? 'me' : '', uid === marked ? 'target' : ''].filter(Boolean).join(' ')}"${uid === marked ? html` id="came-row"` : ''}>
+  return entries.map(([uid, ...s], i) => {
+    const pp = pre ? html`<span class="faint" title="${t('Set before the map was ranked: counts toward nothing')}">—</span>` : ppText(ctx, s[S.PP]);
+    const score = fmt.num(s[S.SCORE]);
+    return html`<tr class="${[uid === ctx.me ? 'me' : '', uid === marked ? 'target' : ''].filter(Boolean).join(' ')}"${uid === marked ? html` id="came-row"` : ''}>
     <td class="rank">${pre ? i + 1 : posBadge(ctx, i + 1)}</td>
-    <td class="cell-player">${playerLinkId(ctx, players, uid)}<span class="cell-sub"><span class="score-line">${scoreStats(ctx, s)}</span> ${fmt.num(s[S.SCORE])} · <time datetime="${new Date(s[S.TIME] * 1000).toISOString()}">${fmt.date(s[S.TIME])}</time></span></td>
-    <td class="num col-opt">${fmt.num(s[S.SCORE])}</td>
-    <td class="col-opt"><span class="score-line">${scoreStats(ctx, s)}</span></td>
-    <td class="num">${pre ? html`<span class="faint" title="${t('Set before the map was ranked: counts toward nothing')}">—</span>` : ppText(ctx, s[S.PP])}</td>
+    <td class="cell-player">${playerLinkId(ctx, players, uid)}<span class="cell-sub"><span class="score-line">${scoreStats(ctx, s)}</span></span></td>
+    <td class="num lead">${byPp ? pp : score}<span class="cell-sub">${byPp ? score : pp}</span></td>
+    <td class="num col-opt">${byPp ? score : pp}</td>
+    <td class="col-opt">${modString(s[S.MODS]) === 'NM' ? '' : modsBadges(s[S.MODS])}</td>
+    <td class="col-opt">${gradeBadge(s[S.GRADE])}</td>
+    <td class="num col-opt">${fmt.acc(s[S.ACC])}</td>
+    <td class="num col-opt muted">${fmt.num(s[S.COMBO])}x</td>
+    <td class="num col-opt"><span class="miss ${s[S.MISS] ? 'miss-n' : 'miss-fc'}">${s[S.MISS] ? html`${fmt.num(s[S.MISS])} ✕` : 'FC'}</span></td>
     <td class="num faint col-opt" title="${fmt.dateTime(s[S.TIME])}">${scoreWhen(ctx, s, fmt.date(s[S.TIME]))}</td>
-  </tr>`);
+  </tr>`;
+  });
 }
 
-const boardTable = (ctx: Ctx, rows: Safe[]): Safe => html`<div class="table-wrap"><table>
-  <thead><tr><th>#</th><th>${ctx.t('Player')}</th><th class="num col-opt">${ctx.t('Score')}</th><th class="col-opt">${ctx.t('Play')}</th><th class="num">pp</th><th class="num col-opt">${ctx.t('Date')}</th></tr></thead>
+const boardTable = (ctx: Ctx, rows: Safe[], byPp = false): Safe => html`<div class="table-wrap map-table"><table>
+  <thead><tr><th>#</th><th>${ctx.t('Player')}</th><th class="num">${byPp ? 'pp' : ctx.t('Score')}</th><th class="num col-opt">${byPp ? ctx.t('Score') : 'pp'}</th><th class="col-opt">${ctx.t('Mods')}</th><th class="col-opt">${ctx.t('Grade')}</th><th class="num col-opt">${ctx.t('Accuracy')}</th><th class="num col-opt">${ctx.t('Combo')}</th><th class="num col-opt">${ctx.t('Misses')}</th><th class="num col-opt">${ctx.t('Date')}</th></tr></thead>
   <tbody>${rows}</tbody>
 </table></div>`;
 
@@ -208,12 +220,23 @@ export function render(ctx: Ctx, data: Data): Safe {
   const chips = challengeChips(ctx, id, runningNow({ meta: data.site, bounties: data.bounties }, ctx.now()));
   const came = data.came ?? null;
   const marked = came?.p ?? null;
-  // You haven't passed it: getting into the game is the page's one primary action (DESIGN.md §9, Buttons).
-  const unpassed = ctx.me !== null && ![...board, ...pre].some(e => e[0] === ctx.me);
+  // A loved map's board goes by pp, every other one by score: that number leads the row (DESIGN.md §9, Score rows).
+  const byPp = entry?.c === CAT.LOVED && !entry.banned;
+  // Ranked, and nobody here has passed it: one of the maps the community still has to clear.
+  const uncleared = !board.length && meta?.[M.STATUS] === STATUS.RANKED;
+  const goal = data.site.completion;
+  const status = meta ? STATUS_LABEL[meta[M.STATUS]] ?? '—' : '';
+  const when = dated ? html`<time datetime="${new Date(dated[1] * 1000).toISOString()}">${fmt.date(dated[1])}</time>` : '';
+  const facts = meta ? html`<p class="map-factline">${[
+    dated && dated[0] === status ? html`${status} ${when}` : status, dated && dated[0] !== status ? html`${dated[0]} ${when}` : '',
+    fmt.duration(meta[M.LENGTH]), `${fmt.num(meta[M.BPM])} BPM`, meta[M.MAX_COMBO] ? t('{n}x combo', { n: fmt.num(meta[M.MAX_COMBO]) }) : '',
+    `CS ${fmt.num(meta[M.CS], 1)}`, `AR ${fmt.num(meta[M.AR], 1)}`, `HP ${fmt.num(meta[M.HP], 1)}`,
+    html`<a class="with-mouse" href="${osuMap(id)}" target="_blank" rel="noopener">${t('Map page on osu!')}</a>`,
+  ].filter(Boolean).map((part, i) => html`${i ? html`<span class="sep-dot" aria-hidden="true"> · </span>` : ''}<span class="keep">${part}</span>`)}</p>` : '';
 
   return html`
-    <section class="banner">
-      ${bannerArt(meta?.[M.SET])}
+    <section class="banner map-banner">
+      ${bannerArt(ctx, meta?.[M.SET])}
       <div class="banner-body">
         <div class="links">
           ${entry ? catChip(ctx, entry.c) : ''}
@@ -224,9 +247,17 @@ export function render(ctx: Ctx, data: Data): Safe {
         </div>
         <h1><a class="title-link" href="${osuMap(id)}" target="_blank" rel="noopener" title="${t('{name} on osu!', { name: title })}">${title}</a></h1>
         <div class="sub">${sub}</div>
+        ${facts}
+        ${funChips(ctx, tags, 'map-tags')}
+        ${uncleared ? html`<p class="map-uncleared"><b>${t('Nobody in Portugal has passed this map.')}</b> ${goal
+          ? html`${t('It’s one of the last {n} to clear.', { n: fmt.num(goal.total - goal.cleared) })} <a href="/challenges/completion">${t('See the rest')}</a>` : ''}</p>` : ''}
+        <div class="btn-row map-actions">
+          <a class="btn btn-primary with-mouse" href="${osuGame(id)}" title="${t('Opens this difficulty in the osu! game (on stable, downloading it through osu!direct needs supporter)')}">osu!direct</a>
+          <a class="btn btn-primary with-touch" href="${osuMap(id)}" target="_blank" rel="noopener">${t('View on osu!')}</a>
+          ${meta?.[M.MAX_COMBO] ? html`<a class="btn" href="/calculator?map=${id}">${t('Calculate pp')}</a>` : ''}
+        </div>
         ${diffs ? diffSwitcher(ctx, id, diffs) : ''}
         ${bountyLines(ctx, wanted, players)}
-        ${funChips(ctx, tags, 'map-tags')}
         ${unrankedForever ? html`<p class="m-0 mt-2 small faint">${t('Still waiting to be ranked. Since 2018, probably.')}</p>` : ''}
       </div>
     </section>
@@ -242,25 +273,10 @@ export function render(ctx: Ctx, data: Data): Safe {
       ${board.length ? html`<p class="m-0 small muted">${tn(fcs, 'FC watch: {n} of {total} has a full combo on this diff.', 'FC watch: {n} of {total} have a full combo on this diff.', { total: fmt.plural(board.length, 'Portuguese player') })}</p>` : ''}
     </div>` : ''}
 
-    ${meta ? html`<dl class="kv kv-strip">
-      <div><dt>${t('Status')}</dt><dd>${STATUS_LABEL[meta[M.STATUS]] ?? '—'}${dated ? html`<span class="status-date">${dated[0] === STATUS_LABEL[meta[M.STATUS]] ? ' ' : html`<span class="sep-dot"> · </span>${dated[0]} `}<time datetime="${new Date(dated[1] * 1000).toISOString()}">${fmt.date(dated[1])}</time></span>` : ''}</dd></div>
-      <div><dt>${t('Length')}</dt><dd>${fmt.duration(meta[M.LENGTH])}</dd></div>
-      <div><dt>BPM</dt><dd>${fmt.num(meta[M.BPM])}</dd></div>
-      <div><dt>${t('Max combo')}</dt><dd>${meta[M.MAX_COMBO] ? `${fmt.num(meta[M.MAX_COMBO])}x` : '—'}</dd></div>
-      <div><dt>CS</dt><dd>${fmt.num(meta[M.CS], 1)}</dd></div>
-      <div><dt>AR</dt><dd>${fmt.num(meta[M.AR], 1)}</dd></div>
-      <div><dt>HP</dt><dd>${fmt.num(meta[M.HP], 1)}</dd></div>
-    </dl>` : ''}
-
-    <div class="mt-4 btn-row">
-      ${previewButton(ctx, meta?.[M.SET])}
-      <a class="btn btn-small${unpassed ? ' btn-primary' : ''}" href="${osuGame(id)}" title="${t('Opens this difficulty in the osu! game (on stable, downloading it through osu!direct needs supporter)')}">${t('Open in osu!')}</a>
-      ${meta?.[M.MAX_COMBO] ? html`<a class="btn btn-small" href="/calculator?map=${id}">${t('Calculate pp')}</a>` : ''}
-    </div>
     ${came && !data.offerLinks ? html`<p class="m-0 mt-2 small faint">${t('Bot links open here.')} <a href="/settings#map-links">${t('Change')}</a></p>` : ''}
     </div>
 
-    <section class="section map-board">
+    ${uncleared && !pre.length ? '' : html`<section class="section map-board">
       <div class="section-head">
         <h2>${t('Portuguese leaderboard')}</h2>
         <span class="muted small" data-view="now">${entry?.c === CAT.LOVED && !entry.banned ? t('Sorted by pp, as in the bot.') : t('Sorted by classic score, as on osu!.')}</span>
@@ -271,11 +287,11 @@ export function render(ctx: Ctx, data: Data): Safe {
         <button class="chip" type="button" data-board="pre" aria-pressed="false">${t('Before ranking')} <span class="faint">${fmt.num(pre.length)}</span></button>
       </div>` : ''}
       <div data-view="now">
-        ${board.length ? boardTable(ctx, boardRows(ctx, board, players, false, marked))
+        ${board.length ? boardTable(ctx, boardRows(ctx, board, players, false, marked, byPp), byPp)
           : html`<div class="empty">${pre.length ? t('No Portuguese player has a score on the ranked version of this map yet. Why not be the first?') : t('No Portuguese player has a score on this map yet. Why not be the first?')}</div>`}
       </div>
       ${pre.length ? html`<div data-view="pre" hidden>${boardTable(ctx, boardRows(ctx, pre, players, true))}</div>` : ''}
-    </section>
+    </section>`}
     </div>
   `;
 }

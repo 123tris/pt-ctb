@@ -13,7 +13,7 @@ import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack, YearsPack } from '../gen/packs.ts';
 import { pageHead, placeTabs, empty, emptyFiltered, resultCount, dataTable, col, chipGroup } from '../ui/page.ts';
-import { playerLink, ppText, officialPp, isInactiveOnOsu, isInactive, isLegend, legendTag, inactiveTag, statusTag, type Players } from '../ui/players.ts';
+import { playerLink, ppText, officialPp, isInactiveOnOsu, isInactive, isLegend, legendTag, inactiveTag, standing, statusTag, type Players } from '../ui/players.ts';
 import { regionFilter, regionName, regionParam, type Regions } from '../ui/regions.ts';
 
 export type Cat = 'c' | 'u' | 'r';
@@ -208,7 +208,7 @@ export function boardBody(ctx: Ctx, core: CorePack, state: State, shown: Uint8Ar
         : `${t('{rank} global', { rank: fmt.rank(players.global[row]) })} · ${fmt.acc(players.acc[row] / 100)}`)
       : `${fmt.plural(count[row], 'score')} · ${fmt.plural(firsts[row], '#1', '#1s')}`;
     const last = players.last[row];
-    body.push(html`<tr${cls ? html` class="${cls}"` : ''} data-name="${players.name.at(row).toLowerCase()}">
+    body.push(html`<tr${cls ? html` class="${cls}"` : ''} data-i="${i}" data-name="${players.name.at(row).toLowerCase()}">
         <td class="rank">${rankText(core, cat, i, cut)}</td>
         <td class="cell-player">${playerLink(ctx, players, row)}${mark ? html` ${mark}` : ''}
           <span class="cell-sub">${sub}</span></td>
@@ -221,12 +221,53 @@ export function boardBody(ctx: Ctx, core: CorePack, state: State, shown: Uint8Ar
   return body;
 }
 
+/** What a board's headings sort it by. */
+export type SortKey = 'pp' | 'global' | 'country' | 'acc' | 'level' | 'scores' | 'firsts' | 'last';
+
+/**
+ * A board's rows (by their order on it) sorted by one of its columns; ties keep the board's order, and a player with
+ * nothing in the column (no rank on osu!, no date) goes last either way.
+ */
+export function sortedBoard(core: CorePack, cat: Cat, key: SortKey, descending: boolean): number[] {
+  const { players } = core, rows = boardRows(core, cat);
+  const column = {
+    pp: null, global: players.global, country: players.country, acc: players.acc, level: players.level, last: players.last,
+    scores: { c: players.countC, u: players.countU, r: players.countR }[cat], firsts: { c: players.firstsC, u: players.firstsU, r: players.firstsR }[cat],
+  }[key];
+  const values = Array.from(rows, (row, i): number | null => {
+    if (!column) return rows.length - i;
+    if (key === 'scores' || key === 'firsts') return column[row];
+    return ((key === 'global' || key === 'country') && isInactiveOnOsu(players, row) ? 0 : column[row]) || null;
+  });
+  return Array.from(rows, (_, i) => i).sort((a, b) => {
+    const [x, y] = [values[a], values[b]];
+    return Number(x === null) - Number(y === null) || (x === null || y === null ? 0 : descending ? y - x : x - y) || a - b;
+  });
+}
+
+/** A heading that sorts the board (rankings.mount.ts), best first: the biggest number, but the lowest rank. The board comes sorted by pp. */
+const sortCol = (label: string, key: SortKey, cls = 'num col-opt'): Safe =>
+  html`<th class="${cls}" scope="col" aria-sort="${key === 'pp' ? 'descending' : 'none'}"><button class="th-sort" type="button" data-sort="${key}">${label}</button></th>`;
+
 function boardTable(ctx: Ctx, core: CorePack, state: State, shown: Uint8Array, label: string, upTo: number, cut: RegionCut | null): Safe {
   const { t } = ctx;
-  const head = BOARD_CAT[state.slug] === 'r'
-    ? [col('#'), col(t('Player')), col('pp', 'num'), col(t('Global'), 'num col-opt'), col(t('Country'), 'num col-opt'), col(t('Accuracy'), 'num col-opt'), col(t('Level'), 'num col-opt')]
-    : [col('#'), col(t('Player')), col('pp', 'num'), col(t('Scores'), 'num col-opt'), col(t('#1s in PT'), 'num col-opt'), col(t('Last played'), 'num col-opt')];
+  const head = [col('#'), col(t('Player')), sortCol('pp', 'pp', 'num'), ...(BOARD_CAT[state.slug] === 'r'
+    ? [sortCol(t('Global'), 'global'), sortCol(t('Country'), 'country'), sortCol(t('Accuracy'), 'acc'), sortCol(t('Level'), 'level')]
+    : [sortCol(t('Scores'), 'scores'), sortCol(t('#1s in PT'), 'firsts'), sortCol(t('Last played'), 'last')])];
   return dataTable(label, head, boardBody(ctx, core, state, shown, 0, upTo, cut), shown.includes(1) ? '' : 'hidden');
+}
+
+/** Signed in and on the board (or in the region it's cut down to): your place, how far the next player up is, and the way to your row. */
+export function youLine(ctx: Ctx, core: CorePack, cat: Cat, cut: RegionCut | null): Safe | '' {
+  const { t, th, fmt } = ctx;
+  const { players } = core, board = boardRows(core, cat);
+  const at = ctx.me === null ? null
+    : standing(players, cut ? board.filter((_, i) => cut.place[i]) : board, { c: players.cv, u: players.ul, r: players.pp }[cat], ctx.me);
+  if (!at) return '';
+  const rank = html`<b>#${fmt.num(at.rank)}</b>`;
+  const vars = at.other === null ? null : { rank, pp: fmt.num(at.pp), name: html`<a href="/player/${players.id[at.other]}">${players.name.at(at.other)}</a>` };
+  return html`<p class="you-line">${!vars ? th('You’re {rank}.', { rank }) : at.rank > 1 ? th('You’re {rank}, {pp} pp behind {name}.', vars) : th('You’re {rank}, {pp} pp ahead of {name}.', vars)}
+    <button class="link-button" type="button" data-jump>${t('Go to your row')}</button></p>`;
 }
 
 /** The checkbox for inactive players: its label, or '' on a Ranked board where nobody is inactive on osu!. */
@@ -288,7 +329,7 @@ export function render(ctx: Ctx, core: CorePack, state: State, upTo = Infinity, 
       <span class="slot" id="region-slot">${boardRegionFilter(ctx, core, cat, state.region, regions)}</span>
       ${legendsBox}
     </div>
-    <p class="result-count" id="count">${note.count}</p>
+    <div class="board-line"><p class="result-count" id="count">${note.count}</p><span class="slot" id="you-slot">${youLine(ctx, core, cat, cut)}</span></div>
     <div id="board">${rows.length ? boardTable(ctx, core, state, shown, names[state.slug].board, upTo, cut) : empty(t('Nobody is on the {board} leaderboard yet.', { board: catLabel }))}</div>
     <div id="board-empty">${note.empty}</div>
     <p class="mt-3 small"><a href="/players">${t('Browse all {n} players', { n: fmt.num(players.rows) })}</a></p>

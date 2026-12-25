@@ -57,6 +57,24 @@ export function rowOf(players: Players, id: number): number {
   return index.get(id) ?? -1;
 }
 
+/** Where a player stands on a board: their place, and the next one up with the pp between them. */
+export interface Standing {
+  rank: number;
+  /** The row of the next player up, or of the one behind whoever leads the board; null when they're alone on it. */
+  other: number | null;
+  /** The pp between the two, at least 1. */
+  pp: number;
+}
+
+/** A player's standing on a board: `rows` is the board, best first, and `pp` its column (hundredths). Null off the board. */
+export function standing(players: Players, rows: ArrayLike<number>, pp: ArrayLike<number>, id: number): Standing | null {
+  const row = rowOf(players, id);
+  const i = row < 0 ? -1 : Array.prototype.indexOf.call(rows, row);
+  if (i < 0) return null;
+  const other: number | undefined = rows[i ? i - 1 : 1];
+  return { rank: i + 1, other: other ?? null, pp: other === undefined ? 0 : Math.max(1, Math.round(Math.abs(pp[row] - pp[other]) / 100)) };
+}
+
 /** A player's name, or #id for someone not on the site. */
 export const playerName = (players: Players, id: number): string => {
   const row = rowOf(players, id);

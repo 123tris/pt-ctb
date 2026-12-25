@@ -14,13 +14,13 @@ import { fileURLToPath } from 'node:url';
 import { readCore } from '../src/gen/packs.ts';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
-import { DAN_STAGES } from '../src/kernel/model.ts';
+import { DAN_STAGES, M } from '../src/kernel/model.ts';
 import { firstData } from '../src/routes.ts';
 import { inStars, parseStars } from '../src/ui/star-range.ts';
 import { render, readState, title } from '../src/views/challenges.ts';
 import { readState as completionState } from '../src/views/completion.ts';
 import { readState as duelsState, ladderTable, LADDER_PAGE, DUELS_PAGE } from '../src/views/duels.ts';
-import { readState as hillState, tableRows, CROWNS_HREF } from '../src/views/hill.ts';
+import { intro as hillIntro, readState as hillState, tableRows, CROWNS_HREF } from '../src/views/hill.ts';
 import { PT } from '../../assets/js/core/pt.js';
 import { duelData, OFF } from './duel-data.mjs';
 
@@ -46,7 +46,7 @@ const ctxFor = (lang = 'en', { me = null } = {}) => {
 function dataFor(tab, edit = {}) {
   const site = edit.site ?? json('meta.json');
   return {
-    core: coreOf(), challenges: json('challenges.json'), board: edit.board !== undefined ? edit.board : has('bounties.json') ? json('bounties.json') : null, site,
+    core: coreOf(), challenges: edit.challenges ?? json('challenges.json'), board: edit.board !== undefined ? edit.board : has('bounties.json') ? json('bounties.json') : null, site,
     dan: tab === 'dan' ? json('dan.json') : null,
     completion: tab === 'completion' && has('completion.json') ? ('completion' in edit ? edit.completion : json('completion.json')) : null,
     hill: tab === 'hill' && site.files?.['hill.json'] ? ('hill' in edit ? edit.hill : json('hill.json')) : null,
@@ -67,6 +67,8 @@ const between = (page, from, to) => {
   return at < 0 ? '' : page.slice(at, to ? page.indexOf(to, at + from.length) : undefined);
 };
 const playersIn = part => [...part.matchAll(/<a class="player" href="\/player\/(\d+)">/g)].map(m => Number(m[1]));
+/** The #1s up for grabs: the file's, less those on 0★ maps, where nobody gets pp. */
+const upForGrabs = ({ beatable, maps }) => beatable.filter(([id]) => maps[id]?.[M.STARS] !== 0);
 const mapsIn = part => [...part.matchAll(/<a class="map" href="\/map\/(\d+)">/g)].map(m => Number(m[1]));
 
 test('every tab is drawn by the new client, with challenges.json, bounties.json and the tab’s own file first', () => {
@@ -108,7 +110,7 @@ test('the tab strips: Goals’ tabs and Challenges’, each with its figure, Kin
     // Every tab's figure, from whichever strip it's in.
     const strips = strip + stripOf(goals.page);
     const figure = slug => strips.match(new RegExp(`href="/challenges/${slug}"[^>]*>[^<]*(?:<span class="count"><span class="sr-only">, </span>([^<]*)</span>)?</a>`))?.[1];
-    assert.equal(figure('targets'), ctx.fmt.num(challenges.beatable.length));
+    assert.equal(figure('targets'), ctx.fmt.num(upForGrabs(challenges).length));
     if (has('bounties.json')) assert.equal(figure('bounties'), ctx.fmt.num(json('bounties.json').open.length));
     if (meta.completion?.total) assert.equal(figure('completion'), `${ctx.fmt.num(meta.completion.cleared / meta.completion.total * 100, 1)}%`);
     if (meta.files['duels.json']) {
@@ -165,7 +167,8 @@ test('the map of the week: its banner, this week’s plays and the all-time top 
 });
 
 test('snipe targets: the vulnerable #1s, one-player maps and unclaimed maps, in the file’s order', { skip }, () => {
-  const { beatable, lonely, unclaimed } = json('challenges.json');
+  const file = json('challenges.json');
+  const { lonely, unclaimed } = file, beatable = upForGrabs(file);
   const { page } = draw('targets');
   const [vulnerable, rest] = page.split('<section class="section grid grid-2">');
   const [one, unplayed] = rest.split(`<h2>${'Unclaimed'}</h2>`);
@@ -174,6 +177,13 @@ test('snipe targets: the vulnerable #1s, one-player maps and unclaimed maps, in 
   assert.deepEqual(mapsIn(one), lonely.map(r => r[0]));
   assert.deepEqual(playersIn(one), lonely.map(r => r[2][0]));
   assert.deepEqual(mapsIn(unplayed), unclaimed.map(r => r[0]));
+
+  // A map that turns 0★ leaves the list and its tab's count.
+  const [[flat]] = beatable;
+  const maps = { ...file.maps, [flat]: Object.assign([...file.maps[flat]], { [M.STARS]: 0 }) };
+  const without = draw('targets', {}, { challenges: { ...file, maps } }).page;
+  assert.deepEqual(mapsIn(without.split('<section class="section grid grid-2">')[0]), beatable.slice(1).map(r => r[0]));
+  assert.match(without, new RegExp(`href="/challenges/targets"[^>]*>[^<]*<span class="count"><span class="sr-only">, </span>${beatable.length - 1}</span>`));
 });
 
 test('the Dan course: 19 stages, the chosen one’s passers in order, the leaderboard and the roles', { skip }, () => {
@@ -266,6 +276,24 @@ test('King of the hill: the pool, the crown table for each season, and the past 
   assert.equal(hillState(ctx, rich, { at: 'crowns' }).crowns, true);
   assert.equal(hillState(ctx, rich, {}).crowns, false);
   assert.match(draw('hill', { at: 'crowns' }, { hill: rich }).page, /<section class="section" id="hill-crowns">\s*<div class="section-head"><h2>Crown table<\/h2>/);
+});
+
+test('King of the hill’s line has the stars of the month’s pool, a mod slot’s with its mod, and none without a month', () => {
+  const ctx = lang => {
+    const text = makeText(lang, lang === 'pt' ? PT : {});
+    return { ...text, fmt: makeFmt(text, { now: () => 0 }), now: () => 0, data: '', me: null };
+  };
+  const map = stars => Object.assign([], { [M.STARS]: stars });
+  const hill = status => ({
+    current: { status, pool: [{ slot: 'NM', tier: 'open', map: 1 }, { slot: 'DT', tier: 'open', map: 2, stars: 7.84 }, { slot: 'NM', tier: 'challenger', map: 3 }, { slot: 'HD', tier: 'challenger', map: 4 }] },
+    maps: { 1: map(6.2), 2: map(5.1), 3: map(4.71), 4: map(5.5) },
+  });
+  assert.match(String(hillIntro(ctx('en'), hill('live'))), /an easier Challenger tier \(this month 6\.2–7\.8★ and 4\.7–5\.5★\)\. Hold a map’s best play/);
+  assert.match(String(hillIntro(ctx('pt'), hill('live'))), /\(este mês, 6,2–7,8★ e 4,7–5,5★\)/);
+  for (const none of [null, { current: null, maps: {} }, hill('closed')]) {
+    assert.match(String(hillIntro(ctx('en'), none)), /an easier Challenger tier\. Hold a map’s best play/);
+    assert.doesNotMatch(String(hillIntro(ctx('en'), none)), /★/);
+  }
 });
 
 let made = null;
@@ -443,7 +471,7 @@ test('the export’s own duels, when it has some: the ladder and the latest duel
   assert.equal(count(page, /<div class="row duel-row duel-live">/g), file.live.length);
 });
 
-test('bounties: the open ones in order with their pots, posting first when signed in, the hall and the wanted list', { skip }, () => {
+test('bounties: the open ones in order with their pots, then the wanted list, posting and the hall', { skip }, () => {
   if (!has('bounties.json') || !has('economy.json')) return;
   const ids = json('players.json').map(p => p.id);
   const board = json('bounties.json');
@@ -462,13 +490,14 @@ test('bounties: the open ones in order with their pots, posting first when signe
   assert.equal(count(open, /data-fund="/g), 2, 'Fund on each bounty with Bananas');
   assert.match(open, /<div class="bounty-pot">/);
   assert.match(open, /<span class="mods"><span class="mod mod-increase">HD<\/span><\/span>/);
-  assert.ok(out.indexOf('<h2>Open bounties</h2>') < out.indexOf('<h2>Post a bounty</h2>'), 'signed out, what’s on offer first');
+  const sections = page => [...page.matchAll(/<h2>(Open bounties|Wanted|Post a bounty|Hall of fame)<\/h2>/g)].map(m => m[1]);
+  assert.deepEqual(sections(out), ['Open bounties', 'Wanted', 'Post a bounty', 'Hall of fame']);
   assert.match(out, /Signing in works on ptcatch\.com\./);
   assert.match(draw('bounties', {}, { board, economy, signInHere: true }).page, /<button class="btn btn-small" type="button" data-signin>Sign in to post or fund<\/button>/);
   assert.equal(count(out, /data-post-map=/g), 0);
 
   const signedIn = draw('bounties', {}, { board, economy, me: ids[0] }).page;
-  assert.ok(signedIn.indexOf('<h2>Post a bounty</h2>') < signedIn.indexOf('<h2>Open bounties</h2>'), 'signed in, posting first');
+  assert.deepEqual(sections(signedIn), sections(out), 'the same order signed in');
   assert.match(signedIn, /<span class="small muted" id="post-wallet">Your wallet: <b>900 🍌<\/b><\/span>/);
   // The line by "Post a bounty…": empty while every rule holds at the minimum stake, else the first that fails.
   assert.match(signedIn, /<p class="small post-hint" id="post-hint"><\/p>/);
@@ -486,7 +515,15 @@ test('bounties: the open ones in order with their pots, posting first when signe
   assert.match(hall, /took <b>750 🍌<\/b>/);
   assert.match(hall, /already done before it was posted/);
   const wanted = between(out, '<h2>Wanted</h2>', '</section>');
-  assert.deepEqual(mapsIn(wanted), board.wanted.map(r => r[0]));
+  // The wanted maps, the closest to a full combo first, each with how close the best play came.
+  const closest = [...board.wanted].sort((a, b) => a[3] - b[3] || b[2] - a[2]);
+  assert.deepEqual(mapsIn(wanted), closest.map(row => row[0]));
+  assert.deepEqual([...wanted.matchAll(/<b class="wanted-close">(\d+) miss(?:es)?<\/b>/g)].map(m => Number(m[1])), closest.map(row => row[3]));
+
+  // Nothing open and nobody in the hall: one line says so, and the wanted maps lead.
+  const quiet = draw('bounties', {}, { board: { ...board, open: [], hall: [] }, economy }).page;
+  assert.deepEqual(sections(quiet), ['Wanted', 'Post a bounty']);
+  assert.match(quiet, /<p class="bounty-none"><b>No open bounties right now\.<\/b> These are the maps people want beaten; anyone can put a prize on one\.<\/p>/);
 
   // Without Bananas: no pots to fund, no posting; data from before bounties.json: the wanted list only.
   const plain = draw('bounties', {}, { board, economy: null }).page;
@@ -494,8 +531,8 @@ test('bounties: the open ones in order with their pots, posting first when signe
   assert.ok(!plain.includes('<h2>Post a bounty</h2>'));
   assert.match(plain, /A moderator can post any of these with <code>!bounty add<\/code>\./);
   const old = draw('bounties', {}, { board: null, economy: null }).page;
-  assert.match(old, /No open bounties right now\./);
-  assert.match(old, /Nobody has claimed a bounty yet\./);
+  assert.match(old, /<p class="bounty-none"><b>No open bounties right now\.<\/b><\/p>/, 'without Bananas nobody can put a prize on one');
+  assert.deepEqual(sections(old), ['Wanted']);
 });
 
 test('completion: the share cleared, and the maps left for each sort, star range and page', { skip }, () => {

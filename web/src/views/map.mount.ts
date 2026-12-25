@@ -28,8 +28,8 @@ export function mount(root: HTMLElement): void {
 
   // The two views of the leaderboard: the plays that count, and those from before the map was ranked. The listener is
   // on the board's section, which goes with the page.
-  const section = root.querySelector<HTMLElement>('.map-board')!;
-  section.addEventListener('click', e => {
+  const section = root.querySelector<HTMLElement>('.map-board');
+  section?.addEventListener('click', e => {
     const view = (e.target as Element).closest<HTMLElement>('[data-board]')?.dataset.board;
     if (!view) return;
     setPressed(section, 'board', view);

@@ -291,7 +291,7 @@ function roundsTable(ctx: Ctx, body: OneBody): Safe {
   </table></div>`;
 }
 
-/** How the tournament ended: each placed team with what it won. */
+/** How the tournament ended: each placed team, with who was in it when it's more than one. */
 function results(ctx: Ctx, data: Data, tn: Full): Value {
   const placed = tn.teams.filter(team => team.place !== null && team.place <= Math.max(3, tn.split)).sort((a, b) => a.place! - b.place!);
   if (tn.status !== 'finished' || !placed.length) return '';
@@ -299,7 +299,7 @@ function results(ctx: Ctx, data: Data, tn: Full): Value {
       <div class="section-head"><h2>${ctx.t('Final standings')}</h2></div>
       <div class="rows">${placed.map(team => html`<div class="row ${isMine(ctx, team) ? 'me' : ''}">
         <span class="tn-podium"><b class="tn-place">${ctx.fmt.ordinal(team.place!)}</b>${teamLine(ctx, data.players, team, team.place === 1 ? 'tn-won' : '')}</span>
-        <span class="row-meta">${membersOf(team).map(u => html`<span>${playerName(data.players, u)}</span>`)}</span></div>`)}</div>
+        ${tn.size > 1 ? html`<span class="row-meta">${membersOf(team).map(u => html`<span>${playerName(data.players, u)}</span>`)}</span>` : ''}</div>`)}</div>
     </section>`;
 }
 

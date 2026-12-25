@@ -73,20 +73,23 @@ export interface ScoreRowOptions {
   cat?: Cat;
 }
 
-/** One play as a row: the map (or the player, or both), its stats, pp and when. `pos` shows the PT position badge. */
+/**
+ * One play as a row: the map (or the player, or both), its stats, pp and when. `pos` shows the PT position badge. The
+ * parts a narrow list moves as one (site.css .row-play) are wrapped: who, how it went (row-run), and pp and when (row-end).
+ */
 export function scoreRow(ctx: Ctx, { s, meta, player, players, pos, showMap = true, cat }: ScoreRowOptions): Safe {
   const { fmt } = ctx;
-  return html`<div class="row">
+  return html`<div class="row row-play">
     <div class="row-main">
       ${showMap ? mapLink(ctx, s[S.MAP], meta) : ''}
-      ${player !== undefined && players ? html`<div>${playerLinkId(ctx, players, player, 'avatar-sm')}</div>` : ''}
+      ${player !== undefined && players ? html`<div class="row-who">${playerLinkId(ctx, players, player, 'avatar-sm')}</div>` : ''}
     </div>
     <div class="row-meta">
-      ${cat ? catChip(ctx, cat) : ''}
-      <span class="row-stats">${scoreStats(ctx, s)}</span>
-      ${posBadge(ctx, pos)}
-      ${ppText(ctx, s[S.PP])}
-      <span class="faint" title="${fmt.dateTime(s[S.TIME])}">${scoreWhen(ctx, s, fmt.ago(s[S.TIME]))}</span>
+      <span class="row-run">${cat ? catChip(ctx, cat) : ''}
+        <span class="row-stats">${scoreStats(ctx, s)}</span>
+        ${posBadge(ctx, pos)}</span>
+      <span class="row-end">${ppText(ctx, s[S.PP])}
+        <span class="faint row-when" title="${fmt.dateTime(s[S.TIME])}">${scoreWhen(ctx, s, fmt.ago(s[S.TIME]))}</span></span>
     </div>
   </div>`;
 }

@@ -41,7 +41,7 @@ const pt = ctxFor('pt');
 /** A select's options as "value:label", the chosen one ending ":on". */
 const optionsOf = html => [...String(html).matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)].map(([, value, on, label]) => `${value}:${label}${on ? ':on' : ''}`);
 /** A leaderboard's rows as drawn: its rank cell, name and whether it's hidden. */
-const boardRowsOf = page => [...String(page).matchAll(/<tr( class="([^"]*)")? data-name="([^"]*)">\s*<td class="rank">(\d+)<\/td>/g)]
+const boardRowsOf = page => [...String(page).matchAll(/<tr( class="([^"]*)")? data-i="\d+" data-name="([^"]*)">\s*<td class="rank">(\d+)<\/td>/g)]
   .map(m => ({ hidden: (m[2] ?? '').split(' ').includes('hidden'), name: m[3], rank: Number(m[4]) }));
 const idOf = (c, row) => c.players.id[row];
 

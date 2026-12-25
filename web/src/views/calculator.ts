@@ -1,6 +1,6 @@
-// The pp calculator and "What if…?" (/calculator), as assets/js/pages/calculator.js has it. render() draws the page
-// with the calculator already worked out for its starting values, so the first paint is final; calculator.mount.ts
-// recalculates as the fields change and runs the "What if".
+// The pp calculator (/calculator): the map, the play on it, its pp, and what that play would do for a player's total.
+// render() draws the page with the pp already worked out for its starting values, so the first paint is final;
+// calculator.mount.ts recalculates as the fields change, finds maps by name and works out the player's new total.
 
 import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
@@ -14,7 +14,10 @@ import { playerPicker } from '../ui/pickers.ts';
 export const CALC_MODS = ['EZ', 'HD', 'HR', 'DT', 'HT', 'FL', 'NF'] as const;
 /** Mods that can't go together: picking one drops the other. */
 export const EXCLUSIVE: Record<string, string> = { EZ: 'HR', HR: 'EZ', DT: 'HT', HT: 'DT' };
-const ACC_STEPS = [95, 96, 97, 98, 99, 99.5, 100];
+/** The accuracies a full combo is worked out for: one below 98% is rare in catch. */
+const ACC_STEPS = [98, 99, 99.5, 100];
+/** The mods that change the star rating. */
+export const STAR_MODS = MOD.EZ | MOD.HR | MOD.DT | MOD.HT;
 
 export interface Data {
   core: CorePack;
@@ -40,66 +43,79 @@ export function startInputs(meta: MapMeta): Inputs {
   return { stars: meta ? Number(meta[M.STARS]) || 0 : 5, ar: meta ? Number(meta[M.AR]) || 0 : 9, maxCombo, combo: maxCombo, acc: 99, misses: 0, mods: 0 };
 }
 
-/** The calculator's results for `inputs`: the pp, the note under it, and the accuracy table's rows. */
-export function results(ctx: Ctx, inputs: Inputs): { pp: string; note: string; table: Safe } {
+/** The calculator's results for `inputs`: the pp, what's said of a play worth none, the note on its mods, and a full combo's pp by accuracy. */
+export function results(ctx: Ctx, inputs: Inputs): { pp: string; value: number; quip: string; mods: string; steps: Safe } {
   const { t, fmt } = ctx;
   const ar = adjustedAr(inputs.ar, inputs.mods);
   const base = { stars: inputs.stars, ar, maxCombo: inputs.maxCombo, mods: inputs.mods, comboHits: undefined };
   const pp = catchPp({ ...base, combo: Math.min(inputs.combo, inputs.maxCombo), misses: inputs.misses, acc: inputs.acc });
-  const note = pp === 0 ? t('Time to quit this game instead.')
-    : inputs.mods & (MOD.EZ | MOD.HR | MOD.DT | MOD.HT) ? t('AR with mods: {ar}', { ar: fmt.num(ar, 2) }) : '';
-  const table = html`${ACC_STEPS.map(a => html`<tr>
-      <td>${fmt.acc(a)}</td><td class="num">${ppText(ctx, catchPp({ ...base, combo: base.maxCombo, acc: a }))}</td></tr>`)}`;
-  return { pp: `${fmt.num(pp, 2)} pp`, note, table };
+  const quip = pp === 0 ? t('Time to quit this game instead.') : '';
+  const mods = inputs.mods & STAR_MODS
+    ? t('These mods change the star rating: put the one osu! shows with them in Map values. The AR is worked out here: {ar}. Copium included.', { ar: fmt.num(ar, 2) }) : '';
+  const steps = html`${ACC_STEPS.map(a => html`<div><span>${fmt.num(a, a % 1 ? 1 : 0)}%</span> ${ppText(ctx, catchPp({ ...base, combo: base.maxCombo, acc: a }))}</div>`)}`;
+  return { pp: `${fmt.num(pp, 2)} pp`, value: pp, quip, mods, steps };
 }
+
+/** The map's values in short, as the closed Map values shows them. */
+export const factsLine = ({ t, fmt }: Ctx, { stars, ar, maxCombo }: Pick<Inputs, 'stars' | 'ar' | 'maxCombo'>): string =>
+  t('{stars}★ · AR {ar} · {combo}x', { stars: fmt.num(stars, 2), ar: fmt.num(ar, ar % 1 ? 1 : 0), combo: fmt.num(maxCombo) });
 
 export function render(ctx: Ctx, { core, mapId, meta }: Data): Safe {
   const { t } = ctx;
   const start = startInputs(meta);
   const first = results(ctx, start);
   const me = ctx.me === null ? -1 : rowOf(core.players, ctx.me);
+  const num = (id: string, label: string, value: string | number, more = '') =>
+    html`<div class="field"><label for="${id}">${label}</label><input class="input" id="${id}" type="number" inputmode="decimal" value="${value}" ${raw(more)}></div>`;
   return html`
     ${mapsHead(ctx, 'calculator')}
-    <p class="muted tabs-intro">${t('The current osu!catch pp formula (the same one the bot uses) and a "what if I set this play?" simulator. Do the maths before the next rework.')}</p>
+    <p class="muted tabs-intro">${t('What a play is worth, by the formula the bot uses, and what it would do for a player’s total. Do the maths before the next rework.')}</p>
 
-    <section class="grid grid-2">
-      <div class="card">
-        <h2>${t('pp calculator')}</h2>
-        <nav class="mb-3 chips" aria-label="${t('Preset maps')}">
-          <span class="chips-label small faint">${t('Try:')}</span>
-          ${CALC_PRESETS.map(([id, label]) => html`<a class="chip ${id === mapId ? 'active' : ''}" href="/calculator?map=${id}" ${id === mapId ? raw('aria-current="page"') : ''}>${label}</a>`)}
-        </nav>
-        ${meta ? html`<div class="mb-3">${mapLink(ctx, mapId!, meta)}</div>` : ''}
-        <div class="gap-3 grid grid-2">
-          <div class="field"><label for="stars">${t('Stars (with mods applied)')}</label><input class="input" id="stars" type="number" step="0.01" min="0" value="${meta ? meta[M.STARS] : 5}"></div>
-          <div class="field"><label for="ar">${t('Base AR (without mods)')}</label><input class="input" id="ar" type="number" step="0.1" min="0" max="11" value="${meta ? meta[M.AR] : 9}"></div>
-          <div class="field"><label for="maxcombo">${t('Map max combo')}</label><input class="input" id="maxcombo" type="number" min="1" value="${start.maxCombo}"></div>
-          <div class="field"><label for="combo">${t('Your combo')}</label><input class="input" id="combo" type="number" min="0" value="${start.maxCombo}"></div>
-          <div class="field"><label for="acc">${t('Accuracy (%)')}</label><input class="input" id="acc" type="number" step="0.01" min="0" max="100" value="99"></div>
-          <div class="field"><label for="miss">${t('Misses')}</label><input class="input" id="miss" type="number" min="0" value="0"></div>
+    <section class="calc">
+      <div class="calc-in">
+        <div class="field calc-pick"><label for="calc-map">${t('Map')}</label>
+          <input class="input" id="calc-map" type="text" placeholder="${t('Title, artist or map link')}" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="calc-maps">
+          <div class="calc-found" id="calc-found" hidden><div id="calc-maps" role="listbox" aria-label="${t('Maps')}"></div><p class="small muted" id="calc-status" role="status"></p></div>
         </div>
-        <div class="mt-3 field">
-          <span class="field-label" id="mods-label">Mods</span>
+        ${meta ? html`<div class="calc-map">${mapLink(ctx, mapId!, meta)}</div>` : html`<nav class="chips calc-try" aria-label="${t('Preset maps')}">
+          <span class="chips-label small faint">${t('Try:')}</span>
+          ${CALC_PRESETS.map(([id, label]) => html`<a class="chip" href="/calculator?map=${id}">${label}</a>`)}</nav>`}
+        <details class="calc-facts" ${meta ? '' : raw('open')}>
+          <summary>${t('Map values')} <span class="calc-facts-now">${factsLine(ctx, start)}</span></summary>
+          <div class="calc-three">
+            ${num('stars', t('Stars, with mods'), start.stars, 'step="0.01" min="0"')}
+            ${num('ar', t('AR, without mods'), start.ar, 'step="0.1" min="0" max="11"')}
+            ${num('maxcombo', t('Max combo'), start.maxCombo, 'min="1"')}
+          </div>
+        </details>
+        <h2 class="calc-h">${t('The play')}</h2>
+        <div class="calc-three">
+          ${num('acc', t('Accuracy, %'), 99, 'step="0.01" min="0" max="100"')}
+          ${num('miss', t('Misses'), 0, 'min="0"')}
+          ${num('combo', t('Combo'), start.maxCombo, 'min="0"')}
+        </div>
+        <div class="field calc-mods">
+          <span class="field-label" id="mods-label">${t('Mods')}</span>
           <div class="chips" id="mods" role="group" aria-labelledby="mods-label">${CALC_MODS.map(m => html`<button class="chip" type="button" data-mod="${m}" aria-pressed="false">${m}</button>`)}</div>
         </div>
-        <p class="m-0 mt-2 small faint">${t('EZ, HR, DT and HT change the star rating: enter the one osu! shows with the chosen mods. AR is adjusted here automatically. Copium included.')}</p>
-        <div class="mt-4">
-          <div class="result-big" id="pp">${first.pp}</div>
-          <div class="muted small" id="ar-note">${first.note}</div>
-        </div>
-        <div class="mt-3 table-wrap"><table class="table-compact"><thead><tr><th>${t('Accuracy')}</th><th class="num">pp (FC)</th></tr></thead><tbody id="acc-table">${first.table}</tbody></table></div>
+        <p class="m-0 small faint" id="mods-note" hidden></p>
       </div>
 
-      <div class="card">
-        <h2>${t('What if…?')}</h2>
-        <p class="muted small">${t('Pick a player and a leaderboard and see how far a new play would take them.')}</p>
-        <div class="gap-3 grid">
+      <div class="calc-now">
+        <div class="result-big" id="pp">${first.pp}</div>
+        <div class="calc-gain" id="gain" aria-live="polite">${first.quip}</div>
+      </div>
+
+      <div class="calc-out">
+        <h2 class="calc-h">${t('What it would do')}</h2>
+        <div class="calc-two">
           <div class="field"><label for="who">${t('Player')}</label>${playerPicker(core.players, 'who', me, ctx.t('Player name…'))}</div>
           <div class="field"><label for="board">${t('Leaderboard')}</label>
             <select class="select" id="board"><option value="c">${t('Converts')}</option><option value="u">${t('Loved & Unranked')}</option></select></div>
-          <div class="field"><label for="newpp">${t('New play pp')}</label><input class="input" id="newpp" type="number" min="0" step="0.01" value="300"></div>
         </div>
-        <div id="whatif" class="mt-4">${me < 0 ? html`<p class="faint">${t('Pick a player from the list.')}</p>` : ''}</div>
+        <div id="whatif">${me < 0 ? html`<p class="faint">${t('Pick a player to see their total with this play.')}</p>` : ''}</div>
+        <h2 class="calc-h">${t('A full combo, by accuracy')}</h2>
+        <div class="calc-steps" id="acc-steps">${first.steps}</div>
       </div>
     </section>
   `;

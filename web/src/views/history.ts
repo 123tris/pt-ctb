@@ -119,14 +119,13 @@ const ppFigure = (ctx: Ctx, pp: Row[1], about: boolean): Safe =>
 export const ppOf = (ctx: Ctx, tl: Timeline, row: Row): Safe =>
   html`<span class="pp">${ppFigure(ctx, row[1], isAbout(tl, row))}<small>pp</small></span>`;
 
-/** How a position is known: read that day or just before, worked out from what, or not at all. */
+/** How a position that isn't confirmed is known: worked out from what, or not at all ('' for one that is). */
 function howKnown(ctx: Ctx, tl: Timeline, row: Row, firstDay: number): string {
   const { t } = ctx;
-  const [id, pp, status, read, source] = row;
+  const [id, pp, , read, source] = row;
   if (!id) return t('Not in any source');
+  if (isConfirmed(row)) return '';
   const date = dateText(ctx, read ? dayOf(read) : firstDay);
-  if (status === 'c') return t('Confirmed');
-  if (status === 'h') return t('Confirmed on {date}', { date });
   if (isApprox(tl, row) && !read) {
     // The sources of EXPLAINED_SOURCES (ui/ranking-history.ts); a new one reads "Estimated" until it's added here.
     switch (source) {
@@ -159,7 +158,7 @@ export function rankingRows(ctx: Ctx, data: Data, { day, player }: State): Safe[
     return html`<tr class="${cls}"${why ? html` title="${why}"` : ''}>
         <td class="rank ${i ? '' : 'king-rank'}">${i + 1}</td>
         <td class="cell-player"><div class="rh-name">${id ? html`${person(ctx, data, id, then)}${why ? html`<span class="sr-only">, ${t('inactive')}: ${why}</span>` : ''}${now ? html`<span class="rh-now">${now}</span>` : ''}`
-          : html`<span class="faint">${t('Unknown player')}</span>`}</div><div class="cell-sub">${now ? `${now} · ` : ''}${how}</div></td>
+          : html`<span class="faint">${t('Unknown player')}</span>`}</div><div class="cell-sub">${[now, how].filter(Boolean).join(' · ')}</div></td>
         <td class="num">${ppOf(ctx, tl, row)}</td>
         <td class="col-opt rh-how">${how}</td>
       </tr>`;
@@ -350,9 +349,9 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
       </div>
       <div class="rh-board">
         <div>
-          ${dataTable(t('Ranking on the chosen day'), html`${col('#', 'rh-rank')}${col(t('Player'))}${col('pp', 'num rh-pp')}${col(t('How it’s known'), 'col-opt rh-how')}`,
+          ${dataTable(t('Ranking on the chosen day'), html`${col('#', 'rh-rank')}${col(t('Player'))}${col('pp', 'num rh-pp')}${col(html`<span class="sr-only">${t('How it’s known')}</span>`, 'col-opt rh-how')}`,
             rankingRows(ctx, data, state), 'rh-table')}
-          <p class="small muted rh-note">${t('Confirmed: the position was read that day or in the two weeks before. Estimated: it was worked out. ≈ marks an approximate pp.')}${tl.history.plays ? ` ${t('Greyed out: under {n} plays on osu! that month.', { n: ACTIVE_PLAYS })}` : ''}</p>
+          <p class="small muted rh-note">${t('A position is confirmed when it was read that day or in the two weeks before; the others say how they were worked out. ≈ marks an approximate pp.')}${tl.history.plays ? ` ${t('Greyed out: under {n} plays on osu! that month.', { n: ACTIVE_PLAYS })}` : ''}</p>
         </div>
         <div>
           <div class="field"><label for="rh-player">${t('Follow a player')}</label><select class="select" id="rh-player" name="player">${playerOptions(ctx, data, state.player)}</select></div>

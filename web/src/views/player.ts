@@ -572,7 +572,7 @@ function pinnedPlay(ctx: Ctx, [cat, ...rest]: [Cat, ...unknown[]], maps: Record<
   const { t } = ctx;
   const s = rest as Play;
   const url = scoreUrl(s) ?? osuMap(s[S.MAP]);
-  return html`<section class="section card signature pinned-play">
+  return html`<section class="section card signature pinned-play" id="signature">
     <h2 class="card-h">${t('Signature play')}</h2>
     <div class="rows">${scoreRow(ctx, { s, meta: maps[s[S.MAP]], pos: s[S.POS], cat })}</div>
     <p class="small m-0"><a href="${url}" target="_blank" rel="noopener">${scoreUrl(s) ? t('See the play on osu!') : t('See the map on osu!')}</a></p>
@@ -581,7 +581,7 @@ function pinnedPlay(ctx: Ctx, [cat, ...rest]: [Cat, ...unknown[]], maps: Record<
 
 function signatureSection(ctx: Ctx, signature: Signature): Safe {
   const { t, fmt } = ctx;
-  return html`<section class="section card signature">
+  return html`<section class="section card signature" id="signature">
       <h2 class="card-h">${t('Signature map')} <span class="faint">· ${t(signature.kind)}</span></h2>
       ${mapLink(ctx, signature.s[S.MAP], signature.meta)}
       <div class="mt-2 score-line">${catChip(ctx, signature.cat)} ${scoreStats(ctx, signature.s)} <span>${fmt.pp(signature.s[S.PP])} pp</span> <span class="faint">${fmt.date(signature.s[S.TIME])}</span></div>
@@ -598,7 +598,7 @@ function trophies(ctx: Ctx, crowns: PlayerFile['crowns'], claims: NonNullable<Bo
   const titles = crowns?.titles ?? [];
   const holding = [...(crowns?.holding ?? [])].sort((a, b) => HILL_SLOTS.indexOf(a[0]) - HILL_SLOTS.indexOf(b[0]) || HILL_TIERS.indexOf(a[1]) - HILL_TIERS.indexOf(b[1]));
   if (!crowns?.total && !holding.length && !claims.length) return '';
-  return html`<section class="section card trophies">
+  return html`<section class="section card trophies" id="trophies">
     <h2 class="card-h">${t('Trophies')}</h2>
     ${titles.length || claims.length ? html`<ul class="trophy-chips" aria-label="${t('Titles')}">
       ${titles.map(title => html`<li class="badge ${title.final ? 'badge-gold' : ''}">${titleName(ctx, title)} <span class="trophy-when">· ${titleWhen(ctx, title)}</span></li>`)}
@@ -651,7 +651,7 @@ function duelSection(ctx: Ctx, duels: PlayerFile['duels'], players: Players): Sa
     r.peak > r.r && t('peak {rating}', { rating: fmt.num(r.peak) }),
     streakWords(ctx, r.streak),
   ].filter(Boolean);
-  return html`<section class="section card duels-card">
+  return html`<section class="section card duels-card" id="duels">
     <h2 class="card-h">${t('Duels')}</h2>
     ${standing ? html`<p class="duel-standing">${standing.map((part, i) => html`${i ? html`<span class="sep-dot" aria-hidden="true"> · </span>` : ''}${part}`)}</p>`
       : html`<p class="small muted">${t('No ranked duels yet, so no rating.')}</p>`}
@@ -697,10 +697,11 @@ function bananaSection(ctx: Ctx, id: number, name: string, w: Wallet | null, led
       <div><dt>${t('Earned')}</dt><dd>${bananas(ctx, w.e)}</dd></div>
       ${w.x ? html`<div><dt>${t('In open bounties')}</dt><dd>${bananas(ctx, w.x)}</dd></div>` : ''}
     </dl>
-    <p class="small muted">${gateLeft > 0
+    ${own || w.sh ? html`<p class="small muted">${own ? (gateLeft > 0
       ? t('{n} more earned to post a bounty (it takes {gate} earned; tips, refunds and the launch grant don’t count).', { n: fmt.num(gateLeft), gate: fmt.num(RULES.gate) })
-      : t('Past the {gate} earned that posting a bounty takes.', { gate: fmt.num(RULES.gate) })}${w.sh ? ` ${t('Snipe shield on: snipe bounties can’t target them.')}` : ''}</p>
-    ${ledgerList(ctx, ledger)}
+      : t('Past the {gate} earned that posting a bounty takes.', { gate: fmt.num(RULES.gate) })) : ''}${w.sh ? ` ${t('Snipe shield on: snipe bounties can’t target them.')}` : ''}</p>` : ''}
+    ${ledgerList(ctx, ledger?.slice(0, 3))}
+    ${(ledger?.length ?? 0) > 3 ? html`<details class="duel-more"><summary>${t('Show {n} more', { n: fmt.num(ledger!.length - 3) })}</summary>${ledgerList(ctx, ledger!.slice(3))}</details>` : ''}
     ${own ? html`<div class="wallet-own">
       <div class="btn-row">
         <a class="btn btn-small" href="/shop">${t('Shop')}</a>
@@ -755,26 +756,31 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   const counts = countsOf(file);
   const tab = pickTab(state.tab, counts);
   const claims = (data.bounties?.hall ?? []).filter(r => r[4] === id && r[3] === 'claimed');
+  // [anchor, its name in the links under the stats on a phone, the section]
+  const side = ([
+    ['signature', file.pinned ? t('Signature play') : t('Signature map'), file.pinned ? pinnedPlay(ctx, file.pinned, file.maps) : signature ? signatureSection(ctx, signature) : ''],
+    ['trophies', t('Trophies'), trophies(ctx, file.crowns, claims, data.bounties?.maps ?? {})],
+    ['duels', t('Duels'), duelSection(ctx, file.duels, players)],
+    ['bananas', t('Bananas'), bananaSection(ctx, id, name, wallet, file.ledger, state)],
+  ] as [string, string, Safe | ''][]).filter(([, , part]) => part);
+  const jumps = side.map(([anchor, label]) => [anchor, label] as const);
 
   return html`
     ${profileHead(ctx, data, state, badgesOf(ctx, data))}
 
     ${stats(ctx, players, row, id)}
 
-    ${file.pinned ? pinnedPlay(ctx, file.pinned, file.maps) : signature ? signatureSection(ctx, signature) : ''}
-
-    ${trophies(ctx, file.crowns, claims, data.bounties?.maps ?? {})}
-
-    ${duelSection(ctx, file.duels, players)}
-
-    ${bananaSection(ctx, id, name, wallet, file.ledger, state)}
+    ${jumps.length ? html`<nav class="jump-links profile-jumps" aria-label="${t('On this page')}">${jumps.map(([anchor, label]) => html`<a href="#${anchor}">${label}</a>`)}</nav>` : ''}
 
     ${historySection(ctx, data.history, id, state.chartOpen)}
 
-    <section class="section" id="plays">
-      <h2 class="sr-only">${t('Plays')}</h2>
-      <div id="play-tabs">${listTabs(ctx, id, counts, tab)}</div>
-      <div id="play-list">${listBody(ctx, file, name, counts, tab, state.query)}</div>
-    </section>
+    <div class="${side.length ? 'goal-columns profile-columns' : ''}">
+      <section class="section" id="plays">
+        <h2 class="sr-only">${t('Plays')}</h2>
+        <div id="play-tabs">${listTabs(ctx, id, counts, tab)}</div>
+        <div id="play-list">${listBody(ctx, file, name, counts, tab, state.query)}</div>
+      </section>
+      ${side.length ? html`<aside class="goal-side profile-side">${side.map(([, , part]) => part)}</aside>` : ''}
+    </div>
   `;
 }

@@ -27,6 +27,10 @@ the Top 10 does (`web/src/ui/top10-style.ts`), but they are the same system: the
 - A star-range slider with a single Rosa fill.
 - The "legend" and "inactive" tags keep a small outline, centred on the name.
 - Challenges' four modes are tabs, each with its live figure, not cards.
+- A map's song plays from a round button on the edge of its art (§5), and the button that opens a map in the game says
+  "osu!direct".
+- On a phone, rows of places and tabs are swiped sideways and have no arrows on them, and a play's pp and date have a
+  line of their own (§9).
 
 ---
 
@@ -133,6 +137,8 @@ This mirrors Foundations' fixed semantic set (red for error, green for success, 
   values, not a picked pixel.
 - **Figures are `--text`.** A number is never in the accent to make it louder: size and weight do that. Gold, silver
   and bronze only on a podium's first three.
+- **Stepping back is a dimmer colour, never `opacity`:** the side that's behind in Compare is `--text-dim`. Text faded with
+  `opacity` falls under 4.5:1.
 - **A border's colour** is `--border` or `--border-strong`. An accent or red edge is a state (selected, pressed, a drop
   target, invalid), never a way to rank one box above its neighbours.
 
@@ -243,14 +249,14 @@ signal interactivity).*
 
 ### Radii
 
-Never above 5px, and no pills: nothing is fully rounded but a person's avatar.
+Never above 5px, and no pills: nothing is fully rounded but a person's avatar and the play button on a map's art.
 
 | Radius | Use for |
 |---|---|
 | `--r` 5px | Objects and controls: `.btn`, `.input`, `.table-wrap`, `.rows`, `.banner`, menus |
 | `--r-sm` 3px | Small controls: `.chip`, `.fun-chip`, small toggles (thank, endorse), `.diff`, `.map-cover`, `.kbd` |
 | `--r-xs` 2px | Marks inside text: `.mod`, `.pos`, `.stars`, tags (`.legend-tag`), meters |
-| 50% | People (avatars) only. Maps are rectangles |
+| 50% | People (avatars), and the one round button (`.play-btn`, §9 Cards and objects). Maps are rectangles |
 | 0 | Open sections: `.card:not(.card-link)`, `.stat`, `.notice`, `.empty` |
 
 ### Containers
@@ -302,7 +308,7 @@ Tooltip (every icon has a name; avoid icons in buttons).*
   eggs and in text copied to Discord. The one exception is 🍌, the unit of Bananas (the user's choice): it follows an
   amount the way ★ follows stars ("240 🍌", `bananas()` in `core/bananas.js`), and never stands alone as an icon or
   decoration.
-- **No arrows after link text**, the "opens elsewhere" ↗ included: the text names where it goes ("Open on osu!",
+- **No arrows after link text**, the "opens elsewhere" ↗ included: the text names where it goes ("View on osu!",
   "Vote on Discord"). An arrow only points a direction on a control that steps (← Previous, Next →, ↑ Higher) or
   between an old and a new value (1,500 → 1,662).
 
@@ -330,7 +336,9 @@ Foundations has no motion page, but its guidance is consistent: motion confirms 
 - **Reduced motion:** every animation has a `prefers-reduced-motion: reduce` rule next to it, and that rule has its
   twin right after it under `html[data-motion='reduce']`: Reduce picked on `/settings`, whatever the device says
   (`design-check.mjs` checks). JS uses `reducedMotion()` and `scrollBehavior()`, which follow both.
-- **Nothing shifts the page:** reserve space while loading (`placeholderRows()`, `main#content { min-height }`).
+- **Nothing shifts the page:** reserve space while loading (`placeholderRows()`, `main#content { min-height }`). Rows off
+  screen aren't drawn until they're near (`content-visibility`), so `site.css` reserves each kind's height: a new kind
+  of row gets its own `contain-intrinsic-size`, or the page changes length while it's scrolled.
 
 ---
 
@@ -356,6 +364,9 @@ list isn't a failure. There are three kinds:
 - **Blank** (nothing matched): `emptyFiltered()` with "Clear filters".
 - **Idle** (nothing chosen yet): "Pick a player to compare".
 - **Day zero** (never used): one line of invitation and one action.
+
+A list that's empty for now on a page with more to show (the open bounties) is one dim line without the hairlines, and what
+players can do meanwhile comes first.
 
 ### Loading
 
@@ -411,6 +422,7 @@ draws it; a new class may add layout, never a second look for the same thing.
 - **Labels:** one line, one to three words, starting with a verb ("Join the Discord", "Clear filters"), with no end
   punctuation. Add "…" only when more input follows.
 - **Order:** primary first, then secondary; destructive actions sit apart.
+- **Two answers to one question** (Higher, Lower) are the same button at the same width: neither is the main one.
 - **Toggles** that stay on use `aria-pressed`. A setting that's on or off, like the snipe shield, is a switch
   (`role="switch"`, `aria-checked`) that says On or Off in words; its name stays the same either way.
 
@@ -418,6 +430,9 @@ draws it; a new class may add layout, never a second look for the same thing.
 
 - Accent and not underlined in navigation and lists. Underlined in running text.
 - The text names the destination, and the same destination always gets the same text.
+- **To osu!:** a map's or a play's page there is "View on osu!"; "osu!direct" opens the map in the game. A map's first
+  button is osu!direct with a mouse (`.with-mouse`) and View on osu! on a touch screen (`.with-touch`), where the game
+  usually isn't.
 - Never "click here".
 
 ### Chips (`.chip`, `chipGroup()`)
@@ -438,12 +453,13 @@ draws it; a new class may add layout, never a second look for the same thing.
 - Tabs are spaced by a gap, not padding, so a strip that wraps on a phone starts every line at the left edge.
 - If the views need comparing side by side, use columns instead.
 - **A place's pages are tabs** (`placeTabs()`, `.tabs-place`). The top bar names seven places and has no menus
-  (below); a place with more than one page shows them as tabs under the page's H1, which is the place's name:
-  Leaderboards (the boards and Records), Goals (Completion, Snipe targets, Dan course), Challenges (This week, King of
-  the hill, Duels, Bounties, Player-made), Community (Events, Recent plays, This week, Ranking history) and Maps
-  (Search maps, pp calculator). This strip stays under the top bar once the page scrolls past it, solid like the bar;
-  on phones it is one row that scrolls sideways. A pick from a stuck strip opens the new tab at its top. Other tab
-  strips (a profile's lists, a comparison's sections) stay where they are.
+  (below); a place with more than one page shows them as tabs under the page's H1, which is the place's name and
+  sits right over them (`--sp-2`), as one head: Leaderboards (the boards and Records), Goals (Completion, Snipe
+  targets, Dan course), Challenges (This week, King of the hill, Duels, Bounties, Player-made), Community (Events,
+  Recent plays, This week, Ranking history) and Maps (Search maps, pp calculator). This strip stays under the top
+  bar once the page scrolls past it, solid like the bar; on phones it is one row that scrolls sideways. A pick from
+  a stuck strip opens the new tab at its top. Other tab strips (a profile's lists, a comparison's sections) stay
+  where they are.
 
 ### Top bar (`.topbar`)
 
@@ -484,13 +500,28 @@ draws it; a new class may add layout, never a second look for the same thing.
   - Headers are labels (§3: `--fs-sm`, 500, dim, sentence case) on `--bg-2`; numbers right-aligned.
   - Rows get a `--surface-2` hover.
   - Under 600px, `.col-opt` columns fold into `.cell-sub`.
+  - A leaderboard's headings sort it (`.th-sort` in a `th[aria-sort]`) and stay in sight under the tabs above 940px. A
+    player who's signed in reads their place and how far the next one is over it, with the way to their own row
+    (`.you-line`).
 - **Score rows** (`scoreRow()`):
-  - **One number leads:** pp, `--fs-lg`, 700, on the right.
+  - **One number leads:** the one the list goes by, `--fs-lg`, 700. That's the pp, on the right, everywhere but on a
+    map's own leaderboard: a ranked map's goes by score, so the score leads there and the pp follows.
   - The rest is one dim run: grade, accuracy, combo, misses or FC.
   - Mods only when not nomod. The category square only on mixed lists.
   - Position as faint text, gold only for #1. The time is last and faint.
   - No pills except where osu! uses them (mods, stars).
+  - **In a narrow list** (a phone's, or one beside another column: the list goes by its own width, `container: rows`) a
+    play is always the same lines, so plays read down like a table: the song with its artist in grey after it, the
+    difficulty, whose play and how it went, then the pp and when. The combo is left out, and a long name is cut before
+    a figure is.
 - **Marks:** `.me` for your rows, `.target` for a linked row.
+
+### The feed (`feedRow()`)
+
+- **A row is a moment** (`momentsOf()`): who, by their picture; what they did, with the map under it; and on the right the
+  play and when. A player's #1s of one day are one moment, a line for each map and who had it, the first three shown.
+- **In a narrow feed** the picture stays, and what and when share the first line.
+- "Show more" adds whole moments, about 60 events at a time. Each of the Discord's lines is said once in a list (§12).
 
 ### Stat tiles (`stat()`)
 
@@ -522,28 +553,31 @@ far Portugal has got, then a one-line caption.
 
 The home page is the community's front page, not a landing page. It opens like every other page and goes straight
 to the data: who we are in one line, how far we've got, who's on top, what to play, what's happening.
-1. **Page head** (`.home-head`): the H1 at the size every page's H1 has, one sentence that carries the totals in
-   words ("… 144,258 scores by 252 players on 59,490 maps"), then the actions: the Discord as the one primary
-   button, "How to join" and "Find yourself" (or "Your profile") as plain links.
-2. **The two community goals** as full-width bands (`.hero-ladder`): the Dan ladder (how far up), the site's own
-   mark and the first big thing on the page, then the completion goal (how far across, `goalBand()`). They are the
-   only progress marks on the page.
-3. **Throne line:** Tris's #1s, a ruled row.
+1. **Page head** (`.home-head`): the H1 at the size every page's H1 has. Under it, for a visitor, one sentence that
+   carries the totals in words ("… 144,258 scores by 252 players on 59,490 maps") and the actions: the Discord as the
+   one primary button, "How to join" and "Sign in with osu!" as plain links. A player who's signed in has their places
+   there instead (`youStrip()`, the stat strip): each board with how far the next player is, their #1s and their Dan.
+2. **On now** (`onNow()`): what you can take part in today, each with the way in. The map of the week is the one card;
+   beside it, a line each for the Top 10 vote while it's open, the crowns nobody holds and the vote for next week's
+   map. Signed in, "Vote" is the primary button, and once the vote closes nothing takes its place. With nothing on,
+   the section isn't there.
+3. **The two community goals** as full-width bands (`.hero-ladder`): the Dan ladder (how far up), the site's own
+   mark, then the completion goal (how far across, `goalBand()`). They are the only progress marks on the page.
 4. **Portugal's best:** the three top 5s. Each board's name is the link to its leaderboard.
-5. **Two columns:** what to play on the left (map of the week, "This week so far", then "Still to clear": the three
-   easiest uncleared ranked maps and the latest first clear, `goalNext()`); what's happening on the right (recent
-   activity as a ruled list, `.feed-open`, then King of the hill's month and the open bounties, in the shape of "This
-   week so far", from meta.json's `hill` and bounties.json, never hill.json).
+5. **Two columns:** what to play on the left ("This week so far", then "Still to clear": the three easiest uncleared
+   ranked maps and the latest first clear, `goalNext()`); what's happening on the right (recent activity as a ruled
+   list, `.feed-open`, then King of the hill's month and the open bounties, in the shape of "This week so far", from
+   meta.json's `hill` and bounties.json, never hill.json).
 6. **Since 2018** (the years along one rule, no dots), and nothing after it.
 
 What it must not grow back, because each is what a generated landing page has:
 - **A hero:** an oversized headline beside a grid of big totals. Totals nobody came to look up go in the sentence;
   Records has them as figures.
 - **"How it works" steps** or any section that sells the site. How to join is its own page, one link away.
-- **A second button**, a slogan, or a closing call to action. The footer's Discord button is enough.
+- **A second primary button**, a slogan, or a closing call to action. The footer's Discord button is enough.
 - **The same link twice in one section** ("All leaderboards" and three "Full leaderboard"s).
 
-Completion appears twice and never more: the figure in the hero, and the nudge beside the map of the week. Neither
+Completion appears twice and never more: the figure in its band, and the nudge under "This week so far". Neither
 loads `completion.json` (about 90 KB compressed); both read `meta.json`'s `completion` (`homeGoal()` in
 `tools/lib/completion.mjs`). Each part hides on its own when the data doesn't have it yet.
 
@@ -551,7 +585,12 @@ loads `completion.json` (about 90 KB compressed); both read `meta.json`'s `compl
 
 - **`.card`** is an open section: a hairline above it and a small sentence-case title (`h2.card-h`).
 - **`.card-link`** is one clickable object; on hover its fill and border step up one layer.
-- **`.banner`** has real cover art and is the hero of map and challenge pages.
+- **`.banner`** has real cover art and is the hero of map and challenge pages. On a map's own page (`.map-banner`) the art
+  is short, its facts are one line and the ways into it sit beside its title, so its leaderboard is on the first screen.
+- **The play button** (`previewButton()`, `.play-btn`) plays the song's clip from the lower edge of a banner's art: 46px,
+  round, `--text` on the art with a ring in the banner's colour, and an accent rim that fills as the clip plays. It's
+  the one round button, there's one per page, and its name is "Listen". Where there's no art (Settings), Listen is a
+  text button.
 
 ### Badges and tags
 
@@ -569,7 +608,7 @@ Prefer status as words in the line under a name (`.profile-line`): Foundations d
 ### Search and fields
 
 - **The search field** (`.search-field`) is at least 150px wide (220px in the bar), with the magnifier on the left and
-  a `/` hint.
+  a `/` hint. Its placeholder names what it finds: "Player or map".
 - Results update as you type: at most 8, the match in the accent, and a "See all" row.
 - **On phones** a "Search" button opens a full-width row.
 - **`.input` and `.select`** are 36px tall, with an `--input-border` edge that turns accent on focus. The label sits
@@ -836,6 +875,13 @@ The consistency pass (2026-11-10) took out what still read as generated, and mad
 - the current tab's underline is a border (the inset shadow left a sliver beside some tabs);
 - glyph and loader sizes sit on the scale; the Top 10's breakpoints are the site's;
 - `tools/design-check.mjs` checks all of this in `npm test`.
+
+The UX review (2026-12-25) changed what the usage counts and a walk through every page showed players stumbling on. The
+user picked each change, and where one went against this guide, the guide gave way:
+- pp no longer leads every row (a map's own leaderboard goes by score), and one button is round (§5, §9);
+- Home opens with what's on, and with your places when you're signed in (§9, Home page);
+- the feed tells moments, not events, and narrow lists draw every play as the same lines (§9);
+- pages keep their length while they're scrolled (§7).
 
 Still open. Line numbers drift, so search for the selector.
 

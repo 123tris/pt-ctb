@@ -58,20 +58,19 @@ export function weekRange(ctx: Ctx, { start, end }: { start: number; end: number
 export const weekLine = (ctx: Ctx, current: Week): string =>
   `${weekRange(ctx, current)} · ${ctx.t('{passes} by {players}', { passes: ctx.fmt.plural(current.passes, 'pass', 'passes'), players: ctx.fmt.plural(current.players, 'player') })}${current.complete ? '' : ` · ${ctx.t('some plays may be missing')}`}`;
 
-/** The week so far (home page): the counts, its top play and who's played most, and the vote for next week's map. */
+/** The week so far (home page): the counts, its top play and who's played most. The vote for the next map is in Home's "On now". */
 export function weeklySummary(ctx: Ctx, weekly: Weekly | null | undefined, maps: Record<string, MapMeta>, players: Players): Safe | '' {
   const { t, fmt } = ctx;
-  const { current, mapVote } = weekly ?? {};
-  if (!current && !mapVote) return '';
-  const top = current?.top;
+  const current = weekly?.current;
+  if (!current) return '';
+  const { top } = current;
   const play = top ? (top.slice(2) as Play) : null;
   return html`<section class="week-summary">
     <div class="section-head"><h2>${t('This week so far')}</h2><a href="/activity?view=week">${t('The week’s recap')}</a></div>
-    ${current ? html`<p class="muted small">${weekLine(ctx, current)}</p>` : ''}
+    <p class="muted small">${weekLine(ctx, current)}</p>
     ${top && play ? html`<div class="week-top"><span class="faint small">${t('Top play')}</span> ${playerLinkId(ctx, players, top[0], 'avatar-sm')}
       <span>${ppText(ctx, play[S.PP])}</span> <a class="dim-link" href="/map/${play[S.MAP]}">${mapLabel(ctx, play[S.MAP], maps[play[S.MAP]])}</a></div>` : ''}
-    ${current?.most.length ? html`<div class="week-top"><span class="faint small">${t('Most plays')}</span> ${playerLinkId(ctx, players, current.most[0][0], 'avatar-sm')} <span class="muted">${fmt.plural(current.most[0][1], 'play')}</span></div>` : ''}
-    ${mapVote ? html`<div class="week-top"><span class="faint small">${t('Next map')}</span> ${t('Pick the map of the week for {week}.', { week: weekRange(ctx, mapVote) })} <a href="${mapVote.url}" target="_blank" rel="noopener">${t('Vote on Discord')}</a></div>` : ''}
+    ${current.most.length ? html`<div class="week-top"><span class="faint small">${t('Most plays')}</span> ${playerLinkId(ctx, players, current.most[0][0], 'avatar-sm')} <span class="muted">${fmt.plural(current.most[0][1], 'play')}</span></div>` : ''}
   </section>`;
 }
 

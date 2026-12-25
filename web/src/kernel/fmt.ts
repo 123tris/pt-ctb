@@ -22,6 +22,8 @@ export interface Fmt {
   monthName(m: number): string;
   /** "3 days ago", "yesterday", "just now". */
   ago(t: number): string;
+  /** The same, short, for narrow rows: "12 min ago", "há 12 min". */
+  agoShort(t: number): string;
   /** "1 player" / "3 players"; `many` defaults to `one` + "s", translated by pt.js. */
   plural(n: number, one: string, many?: string): string;
   /** 1st, 2nd, 3rd, 11th; in Portuguese 1.º, or 1.ª where the noun is feminine (jogada, posição, etapa). */
@@ -57,6 +59,7 @@ export function makeFmt(text: Text, { timeZone, now }: { timeZone?: string; now:
   let monthFormat: Intl.DateTimeFormat | undefined;
   let dayFormat: Intl.DateTimeFormat | undefined;
   let relative: Intl.RelativeTimeFormat | undefined;
+  let relativeShort: Intl.RelativeTimeFormat | undefined;
 
   const num = (n: number | null | undefined, digits = 0) => (n === null || n === undefined || Number.isNaN(n) ? '—' : numberFormat(digits).format(n));
   return {
@@ -78,6 +81,13 @@ export function makeFmt(text: Text, { timeZone, now }: { timeZone?: string; now:
         if (Math.abs(diff) >= seconds) return (relative ??= new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })).format(Math.round(diff / seconds), unit);
       }
       return lang === 'pt' ? 'agora mesmo' : 'just now';
+    },
+    agoShort(t) {
+      const diff = t - now();
+      for (const [unit, seconds] of UNITS) {
+        if (Math.abs(diff) >= seconds) return (relativeShort ??= new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' })).format(Math.round(diff / seconds), unit);
+      }
+      return lang === 'pt' ? 'agora' : 'now';
     },
     plural: (n, one, many = `${one}s`) => `${num(n)} ${tn(n, one, many)}`,
     ordinal(n, { feminine = false } = {}) {

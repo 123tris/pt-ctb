@@ -3,10 +3,10 @@
 
 import { html, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
-import { DAN_STAGES, MOD, S, THRONE_PLAYER } from '../kernel/model.ts';
+import { DAN_STAGES, M, MOD, S, THRONE_PLAYER, modString } from '../kernel/model.ts';
 import { mapLabel, type MapMeta } from './maps.ts';
 import { catChip, catLabel, modsBadges, type Cat, type Play } from './scores.ts';
-import { nameClass, playerName, ppText, rowOf, type Players } from './players.ts';
+import { avatar, nameClass, playerName, ppText, rowOf, type Players } from './players.ts';
 import { monthLabel, slotName, tierName } from './hill.ts';
 import { bananas } from './bananas.ts';
 import { deltaText } from './duels.ts';
@@ -15,20 +15,6 @@ import { pick, quips } from './lore.ts';
 /** "Zeroth Dan", "7th Dan", "Aleph". */
 export const danName = (ctx: Ctx, i: number): string =>
   (i === 0 ? ctx.t('Zeroth Dan') : i <= 10 ? ctx.t('{nth} Dan', { nth: ctx.fmt.ordinal(i) }) : String(DAN_STAGES[i].key));
-
-export const eventKinds = ({ t }: Ctx): Record<string, { tag: string; label: string }> => ({
-  snipe: { tag: t('#1 sniped'), label: t('Snipes') },
-  crown: { tag: t('Crown'), label: t('Crowns') },
-  duel: { tag: t('Duel'), label: t('Duels') },
-  bounty: { tag: t('Bounty claimed'), label: t('Bounties') },
-  post: { tag: t('Bounty posted'), label: t('New bounties') },
-  tip: { tag: t('Tip'), label: t('Tips') },
-  top: { tag: t('Top play'), label: t('Top plays') },
-  dan: { tag: 'Dan', label: 'Dan' },
-  pass: { tag: t('Overtake'), label: t('Overtakes') },
-  mile: { tag: t('Milestone'), label: t('Milestones') },
-  join: { tag: t('New player'), label: t('New players') },
-});
 
 /** An activity event (activity.json): only the fields a kind has are there. */
 export interface ActivityEvent {
@@ -74,7 +60,8 @@ function describe(ctx: Ctx, e: ActivityEvent, players: Players, maps: Record<str
   const { t, th, fmt } = ctx;
   // A play's map, or the map a crown or bounty event names.
   const mapId = e.s ? e.s[S.MAP] : e.m;
-  const map = mapId ? html`<a class="dim-link" href="/map/${mapId}">${mapLabel(ctx, mapId, maps[mapId])}</a>` : '';
+  const meta = mapId ? maps[mapId] : undefined;
+  const map = mapId ? html`<a class="dim-link" href="/map/${mapId}">${meta?.[M.TITLE] ? html`<span class="ev-artist">${meta[M.ARTIST]} - </span>${meta[M.TITLE]} [${meta[M.VERSION]}]` : mapLabel(ctx, mapId, meta)}</a>` : '';
   const one = (id: number | number[] | undefined) => who(ctx, players, Array.isArray(id) ? id[0] : id!);
   const by = who(ctx, players, e.u);
   switch (e.k) {
@@ -154,22 +141,58 @@ const tipLink = (ctx: Ctx, e: ActivityEvent, players: Players): Safe | '' => (TI
   ? html`<a class="event-tip small" href="/player/${e.u}?tip=1" aria-label="${ctx.t('Tip {name}', { name: playerName(players, e.u) })}">${ctx.t('Tip')}</a>`
   : '');
 
-export function eventItem(ctx: Ctx, e: ActivityEvent, players: Players, maps: Record<string, MapMeta>, { tips = false } = {}): Safe {
-  const { fmt } = ctx;
-  const { what, where } = describe(ctx, e, players, maps);
+/** One thing that happened, as the feed shows it: an event, or a player's #1s of one day, newest first. */
+export type Moment = readonly ActivityEvent[];
+
+/** The day a moment reads under: its newest event's, where the visitor is. */
+export const dayOf = (e: ActivityEvent): string => new Date(e.t * 1000).toDateString();
+
+/** Events (newest first) as moments: a player's #1s of one day are one, in the place of the newest. */
+export function momentsOf(events: readonly ActivityEvent[]): Moment[] {
+  const out: ActivityEvent[][] = [];
+  const open = new Map<string, ActivityEvent[]>();
+  for (const e of events) {
+    const key = `${dayOf(e)}:${e.u}`;
+    const same = e.k === 'snipe' ? open.get(key) : undefined;
+    if (same) { same.push(e); continue; }
+    const group = [e];
+    if (e.k === 'snipe') open.set(key, group);
+    out.push(group);
+  }
+  return out;
+}
+
+/** What a play in the feed was: its category, its mods (none for nomod) and its pp. */
+const eventPlay = (ctx: Ctx, e: ActivityEvent): Safe | '' => (e.s && (e.k === 'snipe' || e.k === 'top')
+  ? html`<span class="event-play">${catChip(ctx, e.c!)} ${modString(e.s[S.MODS]) === 'NM' ? '' : modsBadges(e.s[S.MODS])} ${ppText(ctx, e.s[S.PP])}</span>` : '');
+
+/** How many of a player's #1s of a day are listed before the rest fold away. */
+const MOMENT_SHOWN = 3;
+
+/**
+ * A moment as a row of the feed: who, what they did with the map under it, and on the right the play and when. `said` is
+ * the Discord's lines the list has used, so each one is said once.
+ */
+export function feedRow(ctx: Ctx, moment: Moment, players: Players, maps: Record<string, MapMeta>, { tips = false, said = new Set<string>() } = {}): Safe {
+  const { t, th, fmt } = ctx;
+  const e = moment[0];
+  const row = rowOf(players, e.u);
   const line = quip(ctx, e);
-  const play = e.s && (e.k === 'snipe' || e.k === 'top')
-    ? html`<div class="event-play">${catChip(ctx, e.c!)} ${modsBadges(e.s[S.MODS])} ${ppText(ctx, e.s[S.PP])}</div>`
-    : '';
-  return html`<div class="event ev-${e.k}">
-    <div class="event-head">
-      <span class="event-kind">${eventKinds(ctx)[e.k]?.tag}</span>
-      <span title="${fmt.dateTime(e.t)}">${fmt.ago(e.t)}</span>
+  const words = line && !said.has(line) ? line : '';
+  if (line) said.add(line);
+  const { what, where } = describe(ctx, e, players, maps);
+  const many = moment.length > 1;
+  // Where some rows offer a tip, the others keep its place, so the times line up.
+  const when = html`<span class="event-when"><span title="${fmt.dateTime(e.t)}">${fmt.agoShort(e.t)}</span>${tips && ctx.me !== null ? tipLink(ctx, e, players) || html`<span class="event-tip" aria-hidden="true"></span>` : ''}</span>`;
+  const from = (x: ActivityEvent) => html`<div class="event-line"><span class="where">${describe(ctx, x, players, maps).where}</span>
+      <span class="event-from">${th('from {name}', { name: who(ctx, players, x.v as number) })}</span>${eventPlay(ctx, x)}</div>`;
+  return html`<div class="event ev-${e.k}${many ? ' event-many' : ''}">
+    <a class="event-who" href="/player/${e.u}" tabindex="-1" aria-hidden="true">${row < 0 ? '' : avatar(ctx, players, row)}</a>
+    <div class="event-body">
+      <div class="event-top"><div class="what">${many ? th('{who} took {n} #1s', { who: who(ctx, players, e.u), n: html`<b>${fmt.num(moment.length)}</b>` }) : what}${words ? html` <span class="quip">${words}</span>` : ''}</div>${many ? when : ''}</div>
+      ${many ? moment.slice(0, MOMENT_SHOWN).map(from) : where ? html`<div class="where">${where}</div>` : ''}
+      ${moment.length > MOMENT_SHOWN ? html`<details class="duel-more"><summary>${t('Show {n} more', { n: fmt.num(moment.length - MOMENT_SHOWN) })}</summary>${moment.slice(MOMENT_SHOWN).map(from)}</details>` : ''}
     </div>
-    <div class="what">${what}</div>
-    ${where ? html`<div class="where">${where}</div>` : ''}
-    ${play}
-    ${tips ? tipLink(ctx, e, players) : ''}
-    ${line ? html`<div class="quip">${line}</div>` : ''}
+    ${many ? '' : html`${eventPlay(ctx, e)}${when}`}
   </div>`;
 }

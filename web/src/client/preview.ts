@@ -1,11 +1,12 @@
-// Song previews: osu!'s 10-second clip of a map's song, played by any [data-preview] button (ui/maps.ts previewButton)
-// through one audio element for the whole site. The clip goes straight from osu! (b.ppy.sh) to the browser, as on
+// Song previews: osu!'s 10-second clip of a map's song, played by any [data-preview] button (the round one on a map's
+// banner, ui/maps.ts previewButton; Settings' Listen) through one audio element for the whole site. The clip goes straight from osu! (b.ppy.sh) to the browser, as on
 // osu!'s own pages: the site keeps no audio and passes none through, and the CSP's media-src lets b.ppy.sh in
 // (_headers). One clip plays at a time: a second tap stops it, another button takes over, and a new page stops it.
 // Every clip plays at the volume picked on Settings (prefs 'previewVolume'), half by default.
 
 import type { Ctx } from '../kernel/ctx.ts';
 import { previewUrl } from '../ui/maps.ts';
+import { toast } from './fun.ts';
 import { prefs } from './ui.ts';
 
 /** What osu! serves, whatever the address says. */
@@ -60,11 +61,18 @@ export function stopPreview(): void {
   release();
 }
 
-/** A button with nothing to play: off, saying why. */
+/** Why the clip isn't playing: the button's tooltip, and a toast from the round one, which has no words of its own. */
+function explain(button: HTMLButtonElement, why: string): void {
+  button.title = why;
+  if (button.hasAttribute('aria-label')) toast(why);
+}
+
+/** A button with nothing to play: off, saying so. */
 function unavailable(button: HTMLButtonElement, label: string, why: string): void {
   button.disabled = true;
-  button.textContent = label;
-  button.title = why;
+  if (button.hasAttribute('aria-label')) button.setAttribute('aria-label', label);
+  else button.textContent = label;
+  explain(button, why);
 }
 
 function player({ t }: Ctx): HTMLAudioElement {
@@ -81,7 +89,7 @@ function player({ t }: Ctx): HTMLAudioElement {
     release();
     if (!failed) return;
     // Offline or cut off: the next tap can try again. Anything else is osu!'s 404 for a set without a preview.
-    if (!navigator.onLine || a.error?.code === MediaError.MEDIA_ERR_NETWORK) failed.title = t('Couldn’t reach osu!. Try again in a moment.');
+    if (!navigator.onLine || a.error?.code === MediaError.MEDIA_ERR_NETWORK) explain(failed, t('Couldn’t reach osu!. Try again in a moment.'));
     else unavailable(failed, t('No preview'), t('osu! has no preview of this song'));
   });
   return a;

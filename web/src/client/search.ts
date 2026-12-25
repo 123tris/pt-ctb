@@ -23,8 +23,8 @@ import { track, shapeOf } from './track.ts';
 
 const ICON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
-/** The header search's maps; data from before search-maps.json has only the full index. */
-async function loadSearchMaps(): Promise<MapRow[]> {
+/** The header search's maps (the calculator finds a map in them too); data from before search-maps.json has only the full index. */
+export async function loadSearchMaps(): Promise<MapRow[]> {
   if (await store.hasJson('search-maps.json')) return decodeSearchMaps(await store.json('search-maps.json')) as MapRow[];
   return decodeMapsSearch(await store.json('maps-search.json')) as MapRow[];
 }
@@ -44,7 +44,7 @@ export function initSearch(ctx: Ctx): void {
     <div class="search-panel" id="search-panel" role="search">
       <div class="search-field">
         ${ICON}
-        <input id="player-search" type="text" placeholder="${t('Search players or maps|placeholder')}" autocomplete="off" spellcheck="false"
+        <input id="player-search" type="text" placeholder="${t('Player or map')}" autocomplete="off" spellcheck="false"
           role="combobox" aria-label="${t('Search players or maps')}" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results">
         <kbd class="search-key" aria-hidden="true">/</kbd>
       </div>

@@ -23,10 +23,13 @@ export const coverUrl = (set: number | null | undefined, kind = 'list') => (set 
  */
 export const previewUrl = (set: number) => `https://b.ppy.sh/preview/${set}.mp3`;
 
-/** A button that plays the set's song preview (client/preview.ts), or nothing without a set id. `cls` sizes it. */
-export function previewButton(ctx: Ctx, set: number | null | undefined, cls = 'btn btn-small'): Safe | '' {
+/**
+ * The round button that plays the set's song preview (client/preview.ts), or nothing without a set id: a play sign, a stop
+ * sign while the clip plays, and a rim that fills as it does (site.css .play-btn).
+ */
+export function previewButton(ctx: Ctx, set: number | null | undefined): Safe | '' {
   return set
-    ? html`<button class="${cls} preview-btn" type="button" data-preview="${set}" aria-pressed="false" title="${ctx.t('Plays osu!’s 10-second preview of the song')}">${ctx.t('Listen')}</button>`
+    ? html`<button class="play-btn" type="button" data-preview="${set}" aria-pressed="false" aria-label="${ctx.t('Listen')}" title="${ctx.t('Plays osu!’s 10-second preview of the song')}"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="play-rim" cx="22" cy="22" r="20"/><path class="play-sign" d="M18 14.6v14.8c0 .8.9 1.3 1.6.9l11.6-7.4c.6-.4.6-1.4 0-1.8l-11.6-7.4c-.7-.4-1.6.1-1.6.9Z"/><rect class="play-stop" x="16" y="16" width="12" height="12" rx="2"/></svg></button>`
     : '';
 }
 
@@ -35,6 +38,14 @@ export function mapText(ctx: Ctx, id: number, meta: MapMeta): { title: string; s
   if (!meta || !meta[M.TITLE] || meta[M.TITLE] === 'Unknown') return { title: ctx.t('Map #{id}', { id }), sub: ctx.t('No map details') };
   return { title: `${meta[M.ARTIST]} - ${meta[M.TITLE]}`, sub: `[${meta[M.VERSION]}] · ${meta[M.CREATOR]}` };
 }
+
+/**
+ * A map's title in a list: "Artist - Title", and on phones the song's title first, then the artist, so a title that's
+ * too long loses the end of the artist and not the song.
+ */
+export const titleText = (meta: MapMeta, title: string): Safe => (meta?.[M.TITLE] && meta[M.TITLE] !== 'Unknown'
+  ? html`<span class="t-wide">${title}</span><span class="t-narrow">${meta[M.TITLE]} <span class="map-artist">${meta[M.ARTIST]}</span></span>`
+  : html`${title}`);
 
 export function mapLabel(ctx: Ctx, id: number, meta: MapMeta): string {
   const { title } = mapText(ctx, id, meta);
@@ -87,9 +98,12 @@ export function setCover(set: number | null | undefined, kind = 'list', cls = 'm
 
 export const cover = (meta: MapMeta, kind = 'list', cls = 'map-cover') => setCover(meta?.[M.SET], kind, cls);
 
-/** The wide art at the top of a map or challenge banner; site.css picks the size (cover@2x on wide screens). */
-export const bannerArt = (set: number | null | undefined): Safe =>
-  html`<div class="banner-art"${set ? html` style="--art:url('${coverUrl(set, 'cover')}');--art-2x:url('${coverUrl(set, 'cover@2x')}')"` : ''}></div>`;
+/**
+ * The wide art at the top of a map or challenge banner, with the song's play button on its lower edge; site.css picks the
+ * art's size (cover@2x on wide screens).
+ */
+export const bannerArt = (ctx: Ctx, set: number | null | undefined): Safe =>
+  html`<div class="banner-art"${set ? html` style="--art:url('${coverUrl(set, 'cover')}');--art-2x:url('${coverUrl(set, 'cover@2x')}')"` : ''}>${previewButton(ctx, set)}</div>`;
 
 /** A map with its cover, title and difficulty, linking to its page. */
 export function mapLink(ctx: Ctx, id: number, meta: MapMeta, { showStars = true } = {}): Safe {
@@ -97,7 +111,7 @@ export function mapLink(ctx: Ctx, id: number, meta: MapMeta, { showStars = true 
   return html`<a class="map" href="/map/${id}">
     ${cover(meta)}
     <span class="map-text">
-      <span class="map-title" title="${title}">${title}</span>
+      <span class="map-title" title="${title}">${titleText(meta, title)}</span>
       <span class="map-sub">${showStars && meta ? html`${starsBadge(ctx, meta[M.STARS])} ` : ''}${sub}</span>
     </span>
   </a>`;

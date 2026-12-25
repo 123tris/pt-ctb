@@ -65,8 +65,8 @@ const nameClassOf = (ctx: Ctx, players: Players, id: number) => {
   return row < 0 ? '' : nameClass(ctx, players, row);
 };
 
-/** A record that is one play, with its headline figure. */
-function playRecord(ctx: Ctx, title: string, row: PlayRow | null | undefined, maps: Record<string, MapMeta>, players: Players, highlight: (s: Play, meta: MapMeta) => Value): Safe | '' {
+/** A record that is one play, with its headline figure. `ppLeads`: the figure is the play's pp, so its line doesn't say it again. */
+function playRecord(ctx: Ctx, title: string, row: PlayRow | null | undefined, maps: Record<string, MapMeta>, players: Players, highlight: (s: Play, meta: MapMeta) => Value, ppLeads = false): Safe | '' {
   if (!row) return '';
   const [uid, cat, ...rest] = row;
   const s = rest as Play;
@@ -74,7 +74,8 @@ function playRecord(ctx: Ctx, title: string, row: PlayRow | null | undefined, ma
     <h3>${title}</h3>
     <div class="mb-2 stat-value">${highlight(s, maps[s[S.MAP]])}</div>
     <div class="mb-2">${mapLink(ctx, s[S.MAP], maps[s[S.MAP]])}</div>
-    <div class="score-line">${playerLinkId(ctx, players, uid, 'avatar-sm')} ${catChip(ctx, cat)} ${scoreStats(ctx, s)} ${ppText(ctx, s[S.PP])}</div>
+    <div class="mb-2 score-line">${playerLinkId(ctx, players, uid, 'avatar-sm')} ${catChip(ctx, cat)}</div>
+    <div class="score-line">${scoreStats(ctx, s)} ${ppLeads || !(s[S.PP] > 0) ? '' : ppText(ctx, s[S.PP])}</div>
   </div>`;
 }
 
@@ -214,7 +215,7 @@ export function render(ctx: Ctx, { core, records: r, economy: eco, regions }: Da
     <section class="section" id="legendary">
       <h2>${t('Legendary plays')}</h2>
       <div class="grid grid-3">
-        ${CATS.map(cat => playRecord(ctx, t('Most pp in {category}', { category: catLabel(ctx, cat) }), r.topPlay[cat], maps, players, s => html`${fmt.pp(s[S.PP])} pp`))}
+        ${CATS.map(cat => playRecord(ctx, t('Most pp in {category}', { category: catLabel(ctx, cat) }), r.topPlay[cat], maps, players, s => html`${fmt.pp(s[S.PP])} pp`, true))}
         ${playRecord(ctx, t('Highest combo'), r.topCombo, maps, players, s => `${fmt.num(s[S.COMBO])}x`)}
         ${playRecord(ctx, t('Longest map passed'), r.longest, maps, players, (s, meta) => (meta ? fmt.duration(meta[M.LENGTH]) : '—'))}
         ${playRecord(ctx, t('Oldest #1'), r.oldestFirst, maps, players, s => t('since {date}', { date: fmt.date(s[S.TIME]) }))}
@@ -228,7 +229,7 @@ export function render(ctx: Ctx, { core, records: r, economy: eco, regions }: Da
       <p class="muted">${t('Plays with exactly one miss: the community’s favourite subject. The 1-miss gods bless some players more than others.')}</p>
       <div class="grid grid-2">
         ${leaders(ctx, t('Most 1-miss plays'), r.oneMiss, players)}
-        ${playRecord(ctx, t('The highest choke'), r.highestChoke, maps, players, s => t('{pp} pp, 1 miss', { pp: fmt.pp(s[S.PP]) }))}
+        ${playRecord(ctx, t('The highest choke'), r.highestChoke, maps, players, s => t('{pp} pp, 1 miss', { pp: fmt.pp(s[S.PP]) }), true)}
       </div>
     </section>` : ''}
 

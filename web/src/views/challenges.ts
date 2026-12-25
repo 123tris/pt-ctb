@@ -18,7 +18,7 @@ import { empty, pageHead, placeTabs } from '../ui/page.ts';
 import { GOAL_TABS } from '../places.ts';
 import { challengeLabels, tournamentsTab, type Slug } from '../ui/challenge-tabs.ts';
 import { playerLinkId, ppText, type Players } from '../ui/players.ts';
-import { bannerArt, mapLink, mapText, osuMap, previewButton, starsBadge, type MapMeta } from '../ui/maps.ts';
+import { bannerArt, mapLink, mapText, osuMap, starsBadge, type MapMeta } from '../ui/maps.ts';
 import { catChip, posBadge, scoreStats, scoreWhen, type Cat, type Play } from '../ui/scores.ts';
 import { passCounts, topStage } from '../ui/ladder.ts';
 import { danName } from '../ui/events.ts';
@@ -123,11 +123,11 @@ export function readState(data: Data, params: Record<string, string | undefined>
 const labels = challengeLabels;
 
 /** The line under the tab strip: what the tab is. */
-function intro(ctx: Ctx, slug: Slug): Value {
+function intro(ctx: Ctx, data: Data, slug: Slug): Value {
   const { t, th } = ctx;
   switch (slug) {
     case 'week': return th('A new map every Monday. The community votes for the next one on Discord; the week’s best plays and the vote are on the {activity} page.', { activity: html`<a href="/activity?view=week">${t('Community')}</a>` });
-    case 'hill': return hill.intro(ctx);
+    case 'hill': return hill.intro(ctx, data.hill);
     case 'duels': return duels.intro(ctx);
     case 'dan': return dan.intro(ctx);
     case 'targets': return t('#1s that are begging to be sniped, maps with a single Portuguese player, and maps nobody in Portugal has played yet.');
@@ -139,6 +139,9 @@ function intro(ctx: Ctx, slug: Slug): Value {
 
 /** The page's title: the tab and its place ("Completion · Goals", "This week · Challenges"). */
 export const title = (ctx: Ctx, state: State): string => `${labels(ctx)[state.tab]} · ${groupName(ctx, state.tab)}`;
+
+/** The #1s up for grabs that are worth taking: nobody gets pp on a 0★ map. */
+const vulnerable = ({ beatable, maps }: Challenges): Challenges['beatable'] => beatable.filter(([id]) => maps[id]?.[M.STARS] !== 0);
 
 /** What's on now, for the chips: the map of the week, the hill's month (meta.json) and the open bounties. */
 export const running = (ctx: Ctx, data: Data): Running =>
@@ -163,7 +166,7 @@ function figures(ctx: Ctx, data: Data): Partial<Record<Slug, string>> {
     hill: month?.status === 'live' ? timeLeft(ctx, month.end) : undefined,
     duels: live ? t('{n} live', { n: fmt.num(live) }) : undefined,
     dan: top >= 0 ? danName(ctx, top) : undefined,
-    targets: fmt.num(data.challenges.beatable.length),
+    targets: fmt.num(vulnerable(data.challenges).length),
     bounties: data.board ? fmt.num(data.board.open.length) : undefined,
     community: made !== undefined ? fmt.num(made) : undefined,
     completion: goal?.total ? `${fmt.num((goal.cleared / goal.total) * 100, 1)}%` : undefined,
@@ -203,7 +206,7 @@ function weekSection(ctx: Ctx, week: Week | null, maps: Record<string, MapMeta>,
   const { title, sub } = mapText(ctx, week.map, meta);
   return html`
     <section class="banner">
-      ${bannerArt(meta?.[M.SET])}
+      ${bannerArt(ctx, meta?.[M.SET])}
       <div class="banner-body">
         <div class="links">
           <span class="badge badge-accent">${t('Week {n}', { n: week.id.split('-W')[1] })}</span>
@@ -215,8 +218,7 @@ function weekSection(ctx: Ctx, week: Week | null, maps: Record<string, MapMeta>,
       </div>
     </section>
     <div class="mt-3 mb-6 btn-row">
-      <a class="btn btn-primary" href="${osuMap(week.map)}" target="_blank" rel="noopener">${t('Open on osu!')}</a>
-      ${previewButton(ctx, meta?.[M.SET], 'btn')}
+      <a class="btn btn-primary" href="${osuMap(week.map)}" target="_blank" rel="noopener">${t('View on osu!')}</a>
       <a class="btn" href="/map/${week.map}">${t('Full leaderboard')}</a>
     </div>
     <div class="section-head"><h2>${t('This week’s plays')}</h2></div>
@@ -234,17 +236,21 @@ const weekPanel = (ctx: Ctx, data: Data, now: Running): Safe => html`
 /** Vulnerable #1s, maps with one Portuguese player, and popular maps nobody here has played. */
 function targetsPanel(ctx: Ctx, data: Data): Safe {
   const { t, fmt } = ctx;
-  const { beatable, lonely, unclaimed, maps } = data.challenges;
+  const { lonely, unclaimed, maps } = data.challenges;
+  const beatable = vulnerable(data.challenges);
   const players = data.core.players;
   return html`
     <section>
       <div class="section-head"><h2>${t('Vulnerable #1s')}</h2><span class="muted small">${t('Contested maps where the #1 has misses or under 97% accuracy.')}</span></div>
       ${beatable.length ? html`<div class="rows">${beatable.map(([id, cat, n, [uid, ...rest]]) => {
         const s = rest as Play;
-        return html`<div class="row">
-        <div>${mapLink(ctx, id, maps[id])}</div>
-        <div class="row-meta">${catChip(ctx, cat)} <span>${fmt.plural(n, 'player')}</span><span class="sep"></span>
-          <span class="faint">#1</span> ${playerLinkId(ctx, players, uid, 'avatar-sm')} ${scoreStats(ctx, s, { combo: false })} ${ppText(ctx, s[S.PP])}</div>
+        const chip = catChip(ctx, cat), played = fmt.plural(n, 'player');
+        return html`<div class="row row-play">
+        <div class="row-main">${mapLink(ctx, id, maps[id])}</div>
+        <div class="row-meta"><span class="t-wide">${chip}</span> <span class="t-wide">${played}</span><span class="sep t-wide"></span>
+          <span class="row-who"><span class="faint">#1</span> ${playerLinkId(ctx, players, uid, 'avatar-sm')}</span>
+          <span class="row-run"><span class="t-narrow">${chip}</span> <span class="row-stats">${scoreStats(ctx, s, { combo: false })}</span></span>
+          <span class="row-end">${ppText(ctx, s[S.PP])} <span class="faint row-when t-narrow">${played}</span></span></div>
       </div>`;
       })}</div>` : empty(t('Every #1 is well defended. For now.'))}
     </section>
@@ -299,7 +305,7 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
       ...inGroup(state.tab, state.shown).map(slug => ({ href: `/challenges/${slug}`, label: names[slug], count: counts[slug], active: slug === state.tab })),
       ...(groupOf(state.tab) === 'challenges' ? [tournamentsTab(ctx, false)] : []),
     ], place)}
-    <p class="muted tabs-intro">${intro(ctx, state.tab)}</p>
+    <p class="muted tabs-intro">${intro(ctx, data, state.tab)}</p>
     <div id="panel">${panel(ctx, data, state, running(ctx, data))}</div>
   `;
 }

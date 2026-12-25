@@ -35,40 +35,41 @@ test('the clip is osu!’s own, by set (an .mp3 address that serves Ogg Vorbis)'
   assert.equal(previewUrl(1), 'https://b.ppy.sh/preview/1.mp3');
 });
 
-test('a preview button names its set and starts at rest; no set, no button', () => {
+test('the play button names its set, says what it does and starts at rest; no set, no button', () => {
   const en = String(previewButton(ctxFor('en'), 123));
-  assert.match(en, /^<button class="btn btn-small preview-btn" type="button" data-preview="123" aria-pressed="false" title="Plays osu!’s 10-second preview of the song">Listen<\/button>$/);
-  assert.match(String(previewButton(ctxFor('en'), 123, 'btn')), /^<button class="btn preview-btn" /);
-  assert.match(String(previewButton(ctxFor('pt'), 123)), /title="Toca o excerto de 10 segundos da música, do osu!">Ouvir<\/button>$/);
+  assert.match(en, /^<button class="play-btn" type="button" data-preview="123" aria-pressed="false" aria-label="Listen" title="Plays osu!’s 10-second preview of the song"><svg [^>]*aria-hidden="true">.*<\/svg><\/button>$/);
+  for (const part of ['play-rim', 'play-sign', 'play-stop']) assert.ok(en.includes(`class="${part}"`), part);
+  assert.match(String(previewButton(ctxFor('pt'), 123)), /aria-label="Ouvir" title="Toca o excerto de 10 segundos da música, do osu!">/);
   assert.equal(previewButton(ctxFor('en'), 0), '');
   assert.equal(previewButton(ctxFor('en'), null), '');
   assert.equal(previewButton(ctxFor('en'), undefined), '');
 });
 
-test('a map’s page offers its set’s preview next to the osu! button, and none without the map’s details', () => {
+test('a map’s page has its song’s play button on the art, once, and none without the map’s details', () => {
   const html = page('en', meta(1));
   assert.equal(html.match(/data-preview="/g)?.length, 1);
-  assert.match(html, /<div class="mt-4 btn-row">\s*<button class="btn btn-small preview-btn" type="button" data-preview="1" /);
-  assert.ok(html.indexOf('data-preview="1"') < html.indexOf('osu://b/75'), 'Listen comes before Open in osu!');
+  assert.match(html, /<div class="banner-art"[^>]*><button class="play-btn" type="button" data-preview="1" /);
+  assert.ok(html.indexOf('data-preview="1"') < html.indexOf('osu://b/75'), 'it comes before osu!direct');
   assert.doesNotMatch(page('en', null), /data-preview/);
   assert.doesNotMatch(page('en', meta(0)), /data-preview/);
 });
 
 // ---- The button's states, in a stand-in browser ----------------------------------------------------------------
 
-/** A Listen button as client/preview.ts sees it: its attributes, classes, style and text. */
+/** Settings' Listen, or the round button (named by its aria-label), as client/preview.ts sees them: attributes, classes, style and text. */
 class FakeButton {
-  constructor(set) {
-    this.attrs = new Map([['data-preview', String(set)], ['aria-pressed', 'false']]);
+  constructor(set, { round = false } = {}) {
+    this.attrs = new Map([['data-preview', String(set)], ['aria-pressed', 'false'], ...(round ? [['aria-label', 'Listen']] : [])]);
     this.dataset = { preview: String(set) };
     this.classes = new Set(['btn', 'btn-small', 'preview-btn']);
     this.classList = { add: c => this.classes.add(c), remove: c => this.classes.delete(c), contains: c => this.classes.has(c) };
     this.style = { setProperty: () => {}, removeProperty: () => {} };
-    Object.assign(this, { disabled: false, isConnected: true, textContent: 'Listen', title: '' });
+    Object.assign(this, { disabled: false, isConnected: true, textContent: round ? '' : 'Listen', title: '' });
   }
   closest(selector) { return selector === 'button[data-preview]' ? this : null; }
   getAttribute(name) { return this.attrs.get(name) ?? null; }
   setAttribute(name, value) { this.attrs.set(name, String(value)); }
+  hasAttribute(name) { return this.attrs.has(name); }
   removeAttribute(name) { this.attrs.delete(name); }
   /** What a screen reader and the styles see: aria-pressed, aria-busy if set, and any classes beyond the button's own. */
   get state() {
@@ -141,7 +142,10 @@ test('Listen keeps its size while the clip loads: busy is aria-busy, never the p
 
   // The styles pulse the play sign by the same attribute, with the reduced-motion rule and its twin (DESIGN.md §7).
   const css = fs.readFileSync(new URL('../../assets/css/site.css', import.meta.url), 'utf8');
-  assert.equal(css.match(/\.preview-btn\[aria-busy='true'\]::before \{/g)?.length, 3);
+  assert.match(css, /^\.preview-btn\[aria-busy='true'\]::before \{ animation: preview-wait /m);
+  assert.match(css, /^\.play-btn\[aria-busy='true'\] \.play-stop \{ animation: preview-wait /m);
+  assert.match(css, /reduce\) \{ \.preview-btn\[aria-busy='true'\]::before, \.play-btn\[aria-busy='true'\] \.play-stop \{ animation: none;/);
+  assert.match(css, /^html\[data-motion='reduce'\] \.preview-btn\[aria-busy='true'\]::before, html\[data-motion='reduce'\] \.play-btn\[aria-busy='true'\] \.play-stop \{ animation: none;/m);
   assert.doesNotMatch(css, /\.preview-btn\.loading/);
   assert.match(css, /^\.loading \{ display: grid;[^}]*min-height: 40vh/m, 'the page loader that a .loading button would become');
 });

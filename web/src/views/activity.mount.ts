@@ -4,8 +4,9 @@
 import type { Ctx } from '../kernel/ctx.ts';
 import { announce, writeQuery } from '../client/ui.ts';
 import { setPressed } from '../client/dom.ts';
+import { dayOf, momentsOf } from '../ui/events.ts';
 import { resultCount } from '../ui/page.ts';
-import { FEED_STEP, feed, feedItems, moreLabel, shownEvents, type Data, type State } from './activity.ts';
+import { feed, feedItems, moreLabel, shownEvents, stepEnd, type Data, type State } from './activity.ts';
 
 export function mount(root: HTMLElement, ctx: Ctx, data: Data, start: State): void {
   if (start.view !== 'events') return;
@@ -15,21 +16,20 @@ export function mount(root: HTMLElement, ctx: Ctx, data: Data, start: State): vo
 
   /** Wires the "Show more" button of the feed that's drawn. */
   const wireMore = () => {
-    const events = shownEvents(ctx, data, kind);
+    const moments = momentsOf(shownEvents(ctx, data, kind));
     const box = list.querySelector('.feed');
     const more = list.querySelector<HTMLElement>('.feed-more');
     const button = more?.querySelector('button');
     if (!box || !more || !button) return;
-    let shown = Math.min(FEED_STEP, events.length);
+    let shown = stepEnd(moments, 0);
     button.addEventListener('click', () => {
-      const next = events.slice(shown, shown + FEED_STEP);
-      const lastDay = new Date(events[shown - 1].t * 1000).toDateString();
-      box.insertAdjacentHTML('beforeend', String(feedItems(ctx, next, data, lastDay)));
-      shown += next.length;
-      more.hidden = shown >= events.length;
-      button.textContent = moreLabel(ctx, events.length - shown);
+      const to = stepEnd(moments, shown);
+      box.insertAdjacentHTML('beforeend', String(feedItems(ctx, moments.slice(shown, to), data, dayOf(moments[shown - 1][0]))));
+      shown = to;
+      more.hidden = shown >= moments.length;
+      button.textContent = moreLabel(ctx, moments, shown);
       // The button goes once everything is shown: keep keyboard focus on the page instead of losing it.
-      if (more.hidden) box.lastElementChild?.querySelector('a')?.focus();
+      if (more.hidden) box.lastElementChild?.querySelector<HTMLElement>('.what a')?.focus();
     });
   };
 

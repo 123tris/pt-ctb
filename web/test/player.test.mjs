@@ -58,8 +58,9 @@ const draw = (id, { tab, query = {}, full = false, history = null, duels, chartO
 
 /** The plays on the page's list: [map id, category chip or ''] per row. */
 const rowsOf = page => {
-  const scores = page.slice(page.indexOf('<div id="scores">'));
-  return scores.split('<div class="row">').slice(1).map(row => [Number(row.match(/href="\/map\/(\d+)"/)[1]), row.match(/<span class="cat cat-(\w)">/)?.[1] ?? '']);
+  const at = page.indexOf('<div id="scores">'), end = page.indexOf('<aside', at);
+  const scores = page.slice(at, end < 0 ? undefined : end);
+  return scores.split('<div class="row row-play">').slice(1).map(row => [Number(row.match(/href="\/map\/(\d+)"/)[1]), row.match(/<span class="cat cat-(\w)">/)?.[1] ?? '']);
 };
 const tabsOf = page => [...page.matchAll(/<a href="\/player\/\d+\/(\w+)" class="(active)?" [^>]*>[^<]*<span class="count"><span class="sr-only">, <\/span>([^<]*)<\/span>/g)]
   .map(m => ({ slug: m[1], active: Boolean(m[2]), count: m[3] }));
@@ -192,7 +193,7 @@ test('around the lists: the head’s stats, badges, signature map and trophies',
     if (head.extras.signature) assert.ok(page.includes(`href="/map/${head.extras.signature.s[S.MAP]}"`), `${id}: signature map`);
     if (p.rank.c) assert.ok(page.includes(`href="/rankings/converts?at=${id}" aria-label="Converts leaderboard, #${p.rank.c} PT"`), `${id}: converts rank`);
   }
-  assert.match(draw(29380292), /<section class="section card trophies">[\s\S]*Holding this month: Convert \(Open\), Convert \(Challenger\)\./);
+  assert.match(draw(29380292), /<section class="section card trophies" id="trophies">[\s\S]*Holding this month: Convert \(Open\), Convert \(Challenger\)\./);
   assert.doesNotMatch(draw(16829812), /card trophies/);
 });
 
@@ -201,7 +202,7 @@ test('duels: the rating, the place and the record, the latest duels, and who the
   const ids = Array.from({ length: c.players.rows }, (_, i) => c.players.id[i]).filter(id => fs.existsSync(path.join(dir, `players/${id}-head.json`)));
   const { block, a, b, c: newcomer, d } = duelData(ids.slice(0, 60), c.info.generatedAt[0]);
   const ctx = ctxFor('en');
-  const sectionOf = page => page.match(/<section class="section card duels-card">[\s\S]*?\n {2}<\/section>/)?.[0] ?? '';
+  const sectionOf = page => page.match(/<section class="section card duels-card" id="duels">[\s\S]*?\n {2}<\/section>/)?.[0] ?? '';
   const nameOf = id => c.players.name.at(rowOf(c.players, id));
   const esc = s => s.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
@@ -209,8 +210,9 @@ test('duels: the rating, the place and the record, the latest duels, and who the
   const mine = block.profiles.get(a);
   const page = draw(a, { duels: mine });
   const card = sectionOf(page);
-  assert.ok(page.indexOf('duels-card') > page.indexOf('<header class="profile-head">'));
-  assert.ok(page.indexOf('duels-card') < page.indexOf('id="history"'));
+  // It's in the column beside the plays, which follows them on a phone, with a link to it under the stats.
+  assert.ok(page.indexOf('duels-card') > page.indexOf('<aside class="goal-side profile-side">') && page.indexOf('<aside') > page.indexOf('id="plays"'));
+  assert.match(page.match(/<nav class="jump-links profile-jumps"[\s\S]*?<\/nav>/)[0], /<a href="#duels">Duels<\/a>/);
   assert.match(card, /<h2 class="card-h">Duels<\/h2>/);
   assert.ok(!card.includes('exp-tag') && !card.includes('Experimental'), 'duels aren’t an experiment any more');
   const r = mine.rating;
@@ -280,7 +282,7 @@ test('duels: a team duel with the player’s teammates and the other team, and a
   for (const id of [b, third, d]) assert.deepEqual(versus(mine, id), versus(plain, id));
   assert.deepEqual(versus(mine, OFF).slice(1), [versus(plain, OFF)[1] + 1, versus(plain, OFF)[2]]);
 
-  const draw1 = (lang = 'en') => draw(a, { duels: mine, lang }).match(/<section class="section card duels-card">[\s\S]*?\n {2}<\/section>/)[0];
+  const draw1 = (lang = 'en') => draw(a, { duels: mine, lang }).match(/<section class="section card duels-card" id="duels">[\s\S]*?\n {2}<\/section>/)[0];
   const card = draw1();
   const rows = Object.fromEntries([...card.matchAll(/<a class="row card-link duel-mine ([^"]*)" href="\/duel\/(\d+)">([\s\S]*?)<\/a>/g)].map(m => [m[2], m[3]]));
   assert.deepEqual(Object.keys(rows).map(Number).sort((x, y) => x - y), mine.recent.map(x => x.id).sort((x, y) => x - y));

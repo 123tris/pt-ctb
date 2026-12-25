@@ -98,18 +98,18 @@ function playsList(ctx: Ctx, core: CorePack, plays: TopPlays, state: State): Saf
   const official = state.source === 'r';
   return html`<div class="rows">${rows.map(([uid, cat, ...s], i) => {
     const { greyed: grey, tag: label } = mark(ctx, core, uid, official);
-    return html`<div class="row ${uid === ctx.me ? 'me' : ''} ${grey ? 'inactive' : ''}" data-name="${nameOf(core, uid)}">
+    return html`<div class="row row-play ${uid === ctx.me ? 'me' : ''} ${grey ? 'inactive' : ''}" data-name="${nameOf(core, uid)}">
       <div class="row-main">
         ${mapLink(ctx, s[S.MAP] as number, plays.maps[s[S.MAP] as number])}
-        <div>${playerLinkId(ctx, core.players, uid, 'avatar-sm')}${label ? html` ${label}` : ''}</div>
+        <div class="row-who"><span class="t-narrow">${posBadge(ctx, i + 1, t('Place in these top plays'))}</span>${playerLinkId(ctx, core.players, uid, 'avatar-sm')}${label ? html` ${label}` : ''}</div>
       </div>
       <div class="row-meta">
-        ${official ? catChip(ctx, cat) : ''}
-        ${scoreStats(ctx, s)}
-        <span class="sep"></span>
-        ${posBadge(ctx, i + 1, t('Place in these top plays'))}
-        ${ppText(ctx, s[S.PP] as number)}
-        <span class="faint" title="${fmt.dateTime(s[S.TIME] as number)}">${fmt.date(s[S.TIME] as number)}</span>
+        <span class="row-run">${official ? catChip(ctx, cat) : ''}
+          <span class="row-stats">${scoreStats(ctx, s)}</span>
+          <span class="sep t-wide"></span>
+          <span class="t-wide">${posBadge(ctx, i + 1, t('Place in these top plays'))}</span></span>
+        <span class="row-end">${ppText(ctx, s[S.PP] as number)}
+          <span class="faint row-when" title="${fmt.dateTime(s[S.TIME] as number)}">${fmt.date(s[S.TIME] as number)}</span></span>
       </div>
     </div>`;
   })}</div>`;

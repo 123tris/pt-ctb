@@ -227,7 +227,10 @@ function postSection(ctx: Ctx, data: Data, open: readonly OpenBounty[]): Safe {
   </section>`;
 }
 
-/** The tab's panel: the open bounties, posting (first when signed in), the hall of fame and the wanted list. */
+/**
+ * The tab's panel: the open bounties, or one line when there are none; the wanted list, closest to an FC first; posting; and
+ * the hall of fame, once someone is in it.
+ */
 export function render(ctx: Ctx, data: Data): Safe {
   const { t, th, tn, fmt } = ctx;
   const { players, board, economy: eco, running } = data;
@@ -236,9 +239,9 @@ export function render(ctx: Ctx, data: Data): Safe {
   const hall = board?.hall ?? [];
   const wanted = board?.wanted ?? data.challenges.bounties ?? [];
   const signedIn = ctx.me !== null;
-  const openSection = html`<section class="${eco && signedIn ? 'section' : ''}">
+  const openSection = open.length ? html`<section>
     <div class="section-head"><h2>${t('Open bounties')}</h2></div>
-    ${open.length ? html`<div class="rows">${open.map(([id, cat, goal, posted, n, misses, target, pledges, bountyId, pot, funds, poster, expires, mods]) => html`<div class="row bounty">
+    <div class="rows">${open.map(([id, cat, goal, posted, n, misses, target, pledges, bountyId, pot, funds, poster, expires, mods]) => html`<div class="row bounty">
       <div>${mapLink(ctx, id, maps[id])}</div>
       <div class="row-meta">${catChip(ctx, cat)}
         <span>${n ? tn(n, '{n} player tried', '{n} players tried') : t('nobody has tried')}</span>
@@ -250,16 +253,22 @@ export function render(ctx: Ctx, data: Data): Safe {
       ${eco && bountyId ? html`<div class="bounty-fund" data-map="${id}"><button class="btn btn-small" type="button" data-fund="${bountyId}" aria-expanded="false"
           aria-label="${t('Fund the bounty on {map}', { map: mapName(id, maps[id]) })}">${t('Fund')}</button>
         <div class="fund-form" hidden></div></div>` : ''}
-    </div>`)}</div>` : empty(t('No open bounties right now.'))}
-  </section>`;
-  // Signed in, posting comes first (it's what you can do); signed out, what's on offer does.
-  const post = eco ? postSection(ctx, data, open) : '';
-  return html`
-    ${signedIn ? html`${post}${openSection}` : html`${openSection}${post ? html`<div class="section">${post}</div>` : ''}`}
-
-    <section class="section">
+    </div>`)}</div>
+  </section>`
+    : html`<p class="bounty-none"><b>${t('No open bounties right now.')}</b>${eco ? ` ${t('These are the maps people want beaten; anyone can put a prize on one.')}` : ''}</p>`;
+  const wantedSection = html`<section class="section">
+      <div class="section-head"><h2>${t('Wanted')}</h2><span class="muted small">${t('Boss maps, 6.5★ and up, that Portuguese players have passed and nobody has FC’d. Closest first.')}</span></div>
+      ${eco ? '' : html`<p class="muted small">${th('A moderator can post any of these with {command}.', { command: html`<code>!bounty add</code>` })}</p>`}
+      ${wanted.length ? html`<div class="rows">${[...wanted].sort((a, b) => a[3] - b[3] || b[2] - a[2]).map(([id, cat, n, fewest]) => html`<div class="row row-wanted">
+        <div>${mapLink(ctx, id, maps[id])}</div>
+        <div class="row-meta"><b class="wanted-close">${fmt.plural(fewest, 'miss', 'misses')}</b>
+          <span class="wanted-n">${t('best of {players}', { players: fmt.plural(n, 'player') })}</span>${catChip(ctx, cat)}
+          ${eco && signedIn ? html`<button class="link-button" type="button" data-post-map="${id}">${t('Post a bounty')}</button>` : ''}</div>
+      </div>`)}</div>` : empty(t('Every boss map has an FC or a bounty on it.'))}
+    </section>`;
+  const hallSection = hall.length ? html`<section class="section">
       <div class="section-head"><h2>${t('Hall of fame')}</h2><span class="muted small">${t('Bounties claimed, newest first.')}</span></div>
-      ${hall.length ? html`<div class="rows">${hall.map(([id, , goal, status, uid, at, mods, acc, combo, pp, prizes, payout]) => html`<div class="row bounty ${status === 'done' ? 'bounty-done' : ''}">
+      <div class="rows">${hall.map(([id, , goal, status, uid, at, mods, acc, combo, pp, prizes, payout]) => html`<div class="row bounty ${status === 'done' ? 'bounty-done' : ''}">
         <div class="row-main">${mapLink(ctx, id, maps[id])}
           <div class="justify-start row-meta">${playerLinkId(ctx, players, uid, 'avatar-sm')} <span>${goalLabel(ctx, goal)}</span>
             ${at ? html`<time class="faint" datetime="${new Date(at * 1000).toISOString()}">${fmt.date(at)}</time>` : ''}</div></div>
@@ -267,18 +276,11 @@ export function render(ctx: Ctx, data: Data): Safe {
           ${combo !== null ? html`<span class="combo">${fmt.num(combo)}x</span>` : ''} ${pp !== null ? ppText(ctx, pp) : ''}</div>
         ${status === 'done' ? html`<div class="bounty-foot"><span class="faint">${t('already done before it was posted')}</span></div>`
           : prizes.length || payout ? html`<div class="bounty-foot">${payout ? html`<span class="pot">${th('took {amount}', { amount: html`<b>${bananas(ctx, payout)}</b>` })}</span>` : ''}${prizeTags(ctx, prizes)}</div>` : ''}
-      </div>`)}</div>` : empty(t('Nobody has claimed a bounty yet.'))}
-    </section>
-
-    <section class="section">
-      <div class="section-head"><h2>${t('Wanted')}</h2><span class="muted small">${t('Boss maps (6.5★ and up) that several Portuguese players have passed but nobody has FC’d.')}</span></div>
-      <p class="muted small">${eco ? th('Post any of these with {command} or the form above.', { command: html`<code>!bounty create</code>` })
-        : th('A moderator can post any of these with {command}.', { command: html`<code>!bounty add</code>` })}</p>
-      ${wanted.length ? html`<div class="rows">${wanted.map(([id, cat, n, fewest]) => html`<div class="row">
-        <div>${mapLink(ctx, id, maps[id])}</div>
-        <div class="row-meta">${catChip(ctx, cat)} <span>${fmt.plural(n, 'player')}</span><span class="sep"></span>
-          <span>${t('closest: {misses}', { misses: fmt.plural(fewest, 'miss', 'misses') })}</span><span class="bounty-tag">${t('Nobody’s FC’d this. Yet.')}</span>
-          ${eco && signedIn ? html`<button class="link-button" type="button" data-post-map="${id}">${t('Post a bounty on it')}</button>` : ''}</div>
-      </div>`)}</div>` : empty(t('Every boss map has an FC or a bounty on it.'))}
-    </section>`;
+      </div>`)}</div>
+    </section>` : '';
+  return html`
+    ${openSection}
+    ${wantedSection}
+    ${eco ? html`<div class="section">${postSection(ctx, data, open)}</div>` : ''}
+    ${hallSection}`;
 }

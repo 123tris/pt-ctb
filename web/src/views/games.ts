@@ -561,7 +561,7 @@ export function hiloView(ctx: Ctx, players: Players, round: HiloRound, streak: n
             ? result
               ? html`<button class="btn btn-primary" id="continue" type="button">${t('Continue')}</button>`
               : html`<button class="btn btn-primary" id="restart" type="button">${t('Start again')}</button><button class="btn" id="share" type="button">${t('Copy result')}</button>`
-            : html`<button class="btn btn-primary" data-guess="up" type="button">↑ ${t('Higher')}</button><button class="btn" data-guess="down" type="button">↓ ${t('Lower')}</button>`}
+            : html`<button class="btn btn-guess" data-guess="up" type="button">↑ ${t('Higher')}</button><button class="btn btn-guess" data-guess="down" type="button">↓ ${t('Lower')}</button>`}
         </div>
         ${revealed ? html`<p class="game-result ${result ? 'right' : 'wrong'}">${result ? t('Right!') : html`<span>${th('Unlucky, 1 miss. Your streak was {streak}. o7', { streak: html`<b>${streak}</b>` })}</span>`}</p>` : ''}
       </div>
