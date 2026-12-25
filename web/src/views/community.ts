@@ -52,7 +52,7 @@ function row(ctx: Ctx, c: Brief, players: Players): Safe {
     </div>
     <div class="challenge-foot">${prizeTags(ctx, c.prizes, c.rest)}
       ${c.winners.slice(0, SHOWN_WINNERS).map(w => html`<span class="challenge-winner">${th('{place}: {player}', { place: placeText(ctx, w.place), player: playerLinkId(ctx, players, w.id, 'avatar-sm') })}</span>`)}
-      ${c.winners.length > SHOWN_WINNERS ? html`<span>${tn(c.winners.length - SHOWN_WINNERS, 'and {n} more', 'and {n} more')}</span>` : ''}</div>
+      ${c.winners.length > SHOWN_WINNERS ? html`<span>${t('and {n} more', { n: ctx.fmt.num(c.winners.length - SHOWN_WINNERS) })}</span>` : ''}</div>
   </div>`;
 }
 

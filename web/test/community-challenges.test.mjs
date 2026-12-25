@@ -118,7 +118,7 @@ test('a house challenge in the list: its prize for everyone else, whose prizes t
     assert.ok(page.includes(`<span class="prize-place">${ctx.t('everyone else')}</span> 500 🍌`));
     assert.ok(page.includes(ctx.t('prizes on the house')));
     assert.equal(count(page, /<span class="challenge-winner">/g), 3);
-    assert.ok(page.includes(ctx.tn(2, 'and {n} more', 'and {n} more')));
+    assert.ok(page.includes(lang === 'pt' ? 'e mais 2' : 'and 2 more'));
     // One whose standings haven't been worked out yet (a house challenge just made) doesn't claim nobody has played.
     const played = more => String(list.render(ctx, { players, list: { bananas: true, challenges: [brief({ lead: null, lead_points: null, players: 0, ...more })] }, trouble: null }))
       .includes(ctx.t('nobody has played yet'));

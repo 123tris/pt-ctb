@@ -31,6 +31,10 @@ the Top 10 does (`web/src/ui/top10-style.ts`), but they are the same system: the
   "osu!direct".
 - On a phone, rows of places and tabs are swiped sideways and have no arrows on them, and a play's pp and date have a
   line of their own (§9).
+- The design pass of December 2026, chosen change by change: maps and players are shown by their pictures (rows of
+  plays, cards, a map's head, song select, the Dan staircase), a page takes the colour of the map or the player it's
+  about (§2), tables and lists have no box (§5), a place's pages have no visible title (§9, Tabs), and a picture that's
+  tapped moves to its page (§7).
 
 ---
 
@@ -46,8 +50,8 @@ Unity) and its visual rules (*Color Palette*, *Content Organization*, *Interacti
 3. **A box means an object.** In Foundations a container signals that something can be clicked, dragged or acted on
    as a group. Group everything else with space, a hairline and a heading.
 4. **One job per colour.** Keep the palette small and muted, and never let colour be the only signal.
-5. **One loud thing per view.** One hero per page: the rank, the map cover, who's on top. Everything else steps down
-   in size or colour, not into a box.
+5. **One loud thing per view.** One hero per page: the rank, the map's art, who's on top. Everything else steps down
+   in size or colour, not into a box. The pictures are the maps' and the players' own; nothing is drawn to decorate.
 6. **Ours, not a template.** Identity comes from the Dan glyphs, osu! covers and the Discord's real in-jokes, not from
    slogans, gradients or glass. "Authentically Unity" becomes "authentically PT Catch".
 7. **Accessible by default.** Contrast, focus, keyboard access and target size are requirements, not polish.
@@ -104,6 +108,16 @@ Depth comes from layers, dark to light, not from shadows.
 | `--border-strong` #4c3e42 | Edges of controls, menus and badges; unlit Dan glyph outlines |
 | `--input-border` #806e73 | Edges of anything you type into (3.6:1 on `--bg`) |
 
+### The page's colour
+
+A page about one map or one player takes the colour of that map's cover or that player's picture: a map's page, the map
+of the week, song select (the map chosen) and a profile. **Only the greys turn**: `wearTone()` sets `--hue` and
+`--strength` on `<html data-toned>`, and every layer, line and text grey is mixed at the same lightness as the site's
+own, so contrast never changes. The accent, gold, categories, mods and stars stay as they are. Star kings' bars, the
+Players cards and a profile's band wear their player's colour the same way (`toneStyle()`), one object at a time.
+The colours are the export's (`set-tones.json`, `player-tones.json`, `ui/tone.ts`); without one, the site's own greys.
+A place (Leaderboards, Goals…) never has a colour of its own.
+
 ### Text
 
 | Token | Contrast on `--bg` | Job |
@@ -135,6 +149,8 @@ This mirrors Foundations' fixed semantic set (red for error, green for success, 
   text are underlined.
 - **Contrast** is at least 4.5:1 for text and 3:1 for control edges, icons, focus rings and chart marks. Check the hex
   values, not a picked pixel.
+- **One gold plate.** #1, #2 and #3 are the same small plate everywhere (`rankPlace()`, `.pos`), and the rest plain
+  figures. Gold fills a whole object only where holding it is the point: a King of the hill map with someone on top.
 - **Figures are `--text`.** A number is never in the accent to make it louder: size and weight do that. Gold, silver
   and bronze only on a podium's first three.
 - **Stepping back is a dimmer colour, never `opacity`:** the side that's behind in Compare is `--text-dim`. Text faded with
@@ -178,6 +194,10 @@ There are no in-between sizes.
 | `--fs-3xl` / `--fs-4xl` | 36 / 48 | Duel values; the hero H1 or a result, once per page |
 
 **Rules:**
+- **A map's name on its own art** (`.map-head`, the map of the week, song select) may be larger than any other title,
+  up to 56px: it goes with the size of the picture. Nothing else goes past the scale but the footer's count (32px, over
+  the logo's plate).
+- **A pp's decimals** step down (`ppText()`): smaller and dimmer, so the whole part lines up and leads.
 - **Levels** differ in at most two of size, weight and colour.
 - **Weights:** 400 for body, 500 for labels, 600 for emphasis and buttons, 700 for numbers and headings, 800 only for
   big result numbers. Don't bold a label just to group things (*Content Organization*).
@@ -228,8 +248,9 @@ They are tokens in `:root`, and every padding, margin and gap uses them.
 
 ### Grid
 
-- **Column:** `--page` is 1180px, centred, with 16px gutters. Only the azulejo tiles sit outside it, kept 140px clear
-  of the text.
+- **Column:** `--page` is 1180px, centred, with 16px gutters. Two things sit outside it: the azulejo tiles, kept 140px
+  clear of the text, and a map's own art, which goes from edge to edge at the head of its page (`.map-head`) and behind
+  song select. Text on art stays in the column, over the picture turned down to 36% brightness.
 - **Grids:** reuse `.grid-2/3/4` (2 columns under 900px, 1 under 620px) and `.grid-auto` before writing a new one.
 - **Breakpoints:** 480 (small phone), 600 (tables fold, `.col-opt` hides), 760 (layouts stack) and 940 (the top
   bar's places move to a row of their own). Don't add others. Written the other way, a breakpoint is `min-width` one
@@ -253,16 +274,17 @@ Never above 5px, and no pills: nothing is fully rounded but a person's avatar an
 
 | Radius | Use for |
 |---|---|
-| `--r` 5px | Objects and controls: `.btn`, `.input`, `.table-wrap`, `.rows`, `.banner`, menus |
-| `--r-sm` 3px | Small controls: `.chip`, `.fun-chip`, small toggles (thank, endorse), `.diff`, `.map-cover`, `.kbd` |
+| `--r` 5px | Objects and controls: `.btn`, `.input`, `.pcard`, `.band`, menus |
+| `--r-sm` 3px | Rows that wear art (`.play-row`, `.feed-row`, `.hill-tile`); small controls: `.chip`, `.fun-chip`, small toggles (thank, endorse), `.diff`, `.map-cover`, `.kbd` |
 | `--r-xs` 2px | Marks inside text: `.mod`, `.pos`, `.stars`, tags (`.legend-tag`), meters |
-| 50% | People (avatars), and the one round button (`.play-btn`, §9 Cards and objects). Maps are rectangles |
+| 50% | People beside their name (avatars), and two round buttons: `.play-btn` (§9, Cards and objects) and the "?" that is "How it works" on a narrow screen. Maps are rectangles, and so are people where the picture is the thing itself: a player's card, a step of the staircase, a crown's holder |
 | 0 | Open sections: `.card:not(.card-link)`, `.stat`, `.notice`, `.empty` |
 
 ### Containers
 
-- **A full box** (fill, 1px border, radius) is for one object: a table, a row list, a banner, a game option, a Dan
-  stage or a menu.
+- **A full box** (fill, 1px border, radius) is for one object: a game option, a ballot, a menu. **Tables and lists have
+  no box**: a hairline under the headings, one after every fifth row (`:nth-child(5n)`), and space.
+- **A row that wears its map's art** has a `--surface` fill and no border, 4px from the next.
 - **Everything else is open:** a `--border` hairline above it or between its items.
 - **No coloured `border-left` callouts**, and no tinted or accent-bordered panels for notes, warnings or "done"
   messages: a note that must stand out sits between two hairlines (§9, Notices). The 2px inset accent edge on `.me`
@@ -275,7 +297,8 @@ Never above 5px, and no pills: nothing is fully rounded but a person's avatar an
 
 - **On the page:** no shadows.
 - **Floating layers** (popovers, toasts, the toggletip bubble) may have one neutral black shadow: `--shadow-float`.
-- **No glows:** no coloured shadows, `text-shadow` halos or gradient surfaces.
+- **No glows:** no coloured shadows, `text-shadow` halos or gradient surfaces. The one gradient is song select's: the
+  chosen map's art fades out under the list beside it.
 - **Nothing is translucent or blurred.** The top bar, its menus and any sticky bar are solid (`--bg`, `--surface`).
   The one see-through thing is `--scrim`, behind the drawer.
 
@@ -288,11 +311,13 @@ Tooltip (every icon has a name; avoid icons in buttons).*
 
 ### The Dan ladder is the mark
 
-- **Lit numerals** are `--text`. **Lit Hebrew stages** are `--gold`.
-- **Unlit stages** are a 1px `--border-strong` outline. Hebrew stages use a solid 30–35% gold instead, because their
-  system font's contours show through an outline.
-- **The highest stage reached** gets a 2px accent rule under it.
-- **Where it appears:** `.rung` on home, `.dan-stage`, the profile `.jersey`, the `.climb` loader and `.lost-glyph`.
+- **The course is a staircase** (`stairs()`): a step a stage, each a piece of its own pack's art under its glyph, and
+  every player standing on the highest stage they've passed. A small one is Home's.
+- **A stage nobody has reached** keeps its art, grey and dark (34%), with its letter in gold on `--bg-2`.
+- **The open stage's** glyph is on the accent, and so is your own highest on Home. On a phone the steps run down the
+  right edge.
+- **A profile's highest Dan** (`jersey()`) is the numeral as a window onto that pack's art.
+- **Elsewhere:** `.dan-stage` (a profile's Dan tab), the `.climb` loader and `.lost-glyph`, as plain glyphs.
 - Use the glyphs for Dan things only.
 
 ### Other icons
@@ -327,12 +352,16 @@ Foundations has no motion page, but its guidance is consistent: motion confirms 
 | State change (colour, border, fill) | 120ms, `ease` | Buttons, chips, `.card-link`, inputs |
 | Small movement (4px or less); a menu opening | 120–200ms | `.peek-pop` |
 | Hover intent before a menu opens | 80–100ms delay | `.peek` |
+| The picture tapped moving to its page, and back | 340ms | `client/glide.ts` |
 | Transient message | 6s (the `toast()` default), then fade | Toasts |
 
 **Rules:**
 - Animate only `opacity`, `transform` and colour; never layout.
 - **One change per hover:** colour or fill. Never a lift, a scale or a shadow.
-- **Nothing animates on arrival or on scroll.** A page is there when it's drawn; sections don't fade or slide in.
+- **Nothing animates on arrival or on scroll.** A page is there when it's drawn; sections don't fade or slide in. The one
+  thing that moves between pages is the picture you tapped: a map's art or a player's picture goes to the head of their
+  page, and Back takes it to where it was in the list. One picture at a time, never with reduced motion, and a page that
+  takes longer than half a second opens without it.
 - **Only loading loops** (`.climb`). No pulses, shimmers or breathing glows. Easter eggs are opt-in and play once.
 - **Reduced motion:** every animation has a `prefers-reduced-motion: reduce` rule next to it, and that rule has its
   twin right after it under `html[data-motion='reduce']`: Reduce picked on `/settings`, whatever the device says
@@ -409,7 +438,11 @@ draws it; a new class may add layout, never a second look for the same thing.
 | A switch between sibling views | `tabs()`; a second, smaller switch inside a tab is a `chipGroup()` under the page head |
 | Links to other pages or to parts of this one | `.page-links`, `.jump-links`: plain accent links in a row |
 | A figure with its name (a stat, a countdown, a total) | `stat()` or `.kv`: the label above, the value in `--text` |
-| A list of things | `.rows` / `scoreRow()`, or a table |
+| A list of plays | `playRow()` in `playRows()`: rows that wear their map's art |
+| A list of maps with figures | `.left-row` (Completion): the picture, then a column a figure, sorted by their headings |
+| A list of other things | `.rows`, or a table |
+| A map at the head of a page | `mapHead()` |
+| A player as a card | `playerCard()` |
 | A note | `.notice`: plain dim text. One that must not be missed: text between hairlines |
 | Nothing to show | `.empty` |
 | A thing with its own state and action (a ballot, a game, a Dan stage) | A box: `--surface`, `--border`, `--r` |
@@ -453,14 +486,18 @@ draws it; a new class may add layout, never a second look for the same thing.
 - One or two words, at most about seven tabs, and no heading repeating the tab name.
 - Tabs are spaced by a gap, not padding, so a strip that wraps on a phone starts every line at the left edge.
 - If the views need comparing side by side, use columns instead.
-- **A place's pages are tabs** (`placeTabs()`, `.tabs-place`). The top bar names seven places and has no menus
-  (below); a place with more than one page shows them as tabs under the page's H1, which is the place's name and
-  sits right over them (`--sp-2`), as one head: Leaderboards (the boards and Records), Goals (Completion, Snipe
+- **A place's pages are tabs** (`placeTop()`, `.place`): Leaderboards (the boards and Records), Goals (Completion, Snipe
   targets, Dan course), Challenges (This week, King of the hill, Duels, Bounties, Player-made), Community (Events,
-  Recent plays, This week, Ranking history) and Maps (Search maps, pp calculator). This strip stays under the top
-  bar once the page scrolls past it, solid like the bar; on phones it is one row that scrolls sideways. A pick from
-  a stuck strip opens the new tab at its top. Other tab strips (a profile's lists, a comparison's sections) stay
-  where they are.
+  Recent plays, This week, Ranking history) and Maps (Search maps, pp calculator). The top bar names seven places and
+  has no menus (below).
+  - **No title:** the bar and the tab already say where you are, so the H1 is there for screen readers only (`.sr-only`)
+    and the data starts at once. Pages that aren't in a place keep theirs; Players has it on the filters' line
+    (`.place.solo`).
+  - **One line:** the tabs, the page's filters, then "How it works", which opens what the page used to explain under its
+    title. Below 1061px that is a round "?" at the end of the tabs; where the filters don't fit they go under them.
+  - The line stays under the top bar once the page scrolls past it, solid like the bar; on phones only the tabs do, as
+    one row that scrolls sideways. A pick from a stuck strip opens the new tab at its top. Other tab strips (a profile's
+    lists, a comparison's sections) stay where they are.
 
 ### Top bar (`.topbar`)
 
@@ -495,16 +532,23 @@ draws it; a new class may add layout, never a second look for the same thing.
 - **Hit area:** the whole strip, 44px tall on phones. Arrow keys step the focused thumb.
 - A slider sets one linear quantity. Where precision matters, pair it with a number field.
 
+- **On Maps it is a bar in osu!'s star colours** (`starBar()`): a segment a star, each a button for its whole star, with
+  the slider's two thumbs over it. The colours are the data's, so this one control may wear them.
+
 ### Tables and score rows
 
 - **Tables** (`.table-wrap`):
-  - Headers are labels (§3: `--fs-sm`, 500, dim, sentence case) on `--bg-2`; numbers right-aligned.
+  - Headers are labels (§3: `--fs-sm`, 500, dim, sentence case) over a hairline; numbers and their headings right-aligned.
   - Rows get a `--surface-2` hover.
   - Under 600px, `.col-opt` columns fold into `.cell-sub`.
   - A leaderboard's headings sort it (`.th-sort` in a `th[aria-sort]`) and stay in sight under the tabs above 940px. A
     player who's signed in reads their place and how far the next one is over it, with the way to their own row
     (`.you-line`).
-- **Score rows** (`scoreRow()`):
+- **Someone inactive** has a dimmer row with their picture in grey, wherever they're ranked.
+- **Play rows** (`playRow()`): the map's art at the left with its stars in the corner, the song and its difficulty, whose
+  play, how it went, its PT position and the pp with the date under it. The art is ~300px wide, 84px in a small list
+  (`small`) and on a phone, where the pp and the date have a line of their own.
+- **Score rows** (`scoreRow()`), in the fallback client and small lists:
   - **One number leads:** the one the list goes by, `--fs-lg`, 700. That's the pp, on the right, everywhere but on a
     map's own leaderboard: a ranked map's goes by score, so the score leads there and the pp follows.
   - The rest is one dim run: grade, accuracy, combo, misses or FC.
@@ -517,12 +561,20 @@ draws it; a new class may add layout, never a second look for the same thing.
     a figure is.
 - **Marks:** `.me` for your rows, `.target` for a linked row.
 
-### The feed (`feedRow()`)
+### Events (`ui/feed.ts`)
+
+- **A day at a time.** Plays on the left in rows that wear their map's art; on the right, as plain lines, who moved on
+  the leaderboards, who joined and who tipped (under them on a narrow screen). A single kind picked is one list.
+- **One thing that happened is said once:** a play that took a #1 and is a new best is one row, a player's #1s of a day
+  are one row that opens to each, and their climbs on one board in a day are one line ("#17 → #15").
+- "Show more" adds whole days, about 60 events at a time.
+
+### Home's feed (`feedRow()`)
 
 - **A row is a moment** (`momentsOf()`): who, by their picture; what they did, with the map under it; and on the right the
   play and when. A player's #1s of one day are one moment, a line for each map and who had it, the first three shown.
 - **In a narrow feed** the picture stays, and what and when share the first line.
-- "Show more" adds whole moments, about 60 events at a time. Each of the Discord's lines is said once in a list (§12).
+- Each of the Discord's lines is said once in a list (§12), here and in Events.
 
 ### Stat tiles (`stat()`)
 
@@ -540,7 +592,7 @@ draws it; a new class may add layout, never a second look for the same thing.
 
 A goal the whole community works toward (the Dan course, the completion goal) is shown as **one band**: a mark of how
 far Portugal has got, then a one-line caption.
-- **The mark** is the ladder's glyphs (`ladderBand()`) or a figure on a thin meter (`.goal-line`: the share in
+- **The mark** is the small staircase (`ladderBand()`) or a figure on a thin meter (`.goal-line`: the share in
   `--fs-2xl`, then a 4px `.goal-bar`, accent for the done part only). The mark is one link to the goal's page.
 - **The caption** (`.hero-caption`) starts with a bold lead-in naming the goal, gives the count in plain words, and ends
   with one link ("See what's left", "Open the Dan course").
@@ -562,8 +614,8 @@ to the data: who we are in one line, how far we've got, who's on top, what to pl
    beside it, a line each for the Top 10 vote while it's open, the crowns nobody holds and the vote for next week's
    map. Signed in, "Vote" is the primary button, and once the vote closes nothing takes its place. With nothing on,
    the section isn't there.
-3. **The two community goals** as full-width bands (`.hero-ladder`): the Dan ladder (how far up), the site's own
-   mark, then the completion goal (how far across, `goalBand()`). They are the only progress marks on the page.
+3. **The two community goals** as full-width bands (`.hero-ladder`): the small Dan staircase (how far up), the site's
+   own mark, then the completion goal (how far across, `goalBand()`). They are the only progress marks on the page.
 4. **Portugal's best:** the three top 5s. Each board's name is the link to its leaderboard.
 5. **Two columns:** what to play on the left ("This week so far", then "Still to clear": the three easiest uncleared
    ranked maps and the latest first clear, `goalNext()`); what's happening on the right (recent activity as a ruled
@@ -586,11 +638,21 @@ loads `completion.json` (about 90 KB compressed); both read `meta.json`'s `compl
 
 - **`.card`** is an open section: a hairline above it and a small sentence-case title (`h2.card-h`).
 - **`.card-link`** is one clickable object; on hover its fill and border step up one layer.
-- **`.banner`** has real cover art and is the hero of map and challenge pages. On a map's own page (`.map-banner`) the art
-  is short, its facts are one line and the ways into it sit beside its title, so its leaderboard is on the first screen.
-- **The play button** (`previewButton()`, `.play-btn`) plays the song's clip from the lower edge of a banner's art: 46px,
-  round, `--text` on the art with a ring in the banner's colour, and an accent rim that fills as the clip plays. It's
-  the one round button, there's one per page, and its name is "Listen". Where there's no art (Settings), Listen is a
+- **A map's head** (`mapHead()`): its art from edge to edge with its category, stars, name, artist and mapper on it, and the
+  ways into it at the right. Its figures are one line under it (`.map-facts-line`), then the set's difficulties. The map
+  of the week has the same head. (`.banner` is the fallback client's.)
+- **A profile's head** (`.band`) is the player's card across the top: their picture with their best place on it, their
+  name, one line about them, the stat strip and their Dan. The first tab is "Best of each": the seven best plays of each
+  category side by side, each with the way to its whole list.
+- **A player's card** (`playerCard()`, the Players page) is their picture in their own colour with their place, name and
+  figure; first place is four times the size, and its other figures show on hover or focus and are on the profile.
+- **Song select** (Maps): the chosen map's art and figures on the left, the maps as a list of panels on the right. The
+  arrow keys, the wheel and a tap choose; Enter opens the map's page; the address keeps the map chosen.
+- **King of the hill's pool** is a board: a row per mod on its plate, with no words under it, and the two tiers side by
+  side. A map someone holds is gold with their face on its art.
+- **The play button** (`previewButton()`, `.play-btn`) plays the song's clip beside a map head's buttons: 46px,
+  round, `--text`, and an accent rim that fills as the clip plays. There's
+  one per page, and its name is "Listen". Where there's no art (Settings), Listen is a
   text button.
 
 ### Badges and tags
@@ -883,6 +945,19 @@ user picked each change, and where one went against this guide, the guide gave w
 - Home opens with what's on, and with your places when you're signed in (§9, Home page);
 - the feed tells moments, not events, and narrow lists draw every play as the same lines (§9);
 - pages keep their length while they're scrolled (§7).
+
+The design pass (2026-12-26) gave the maps and the players their pictures. Three rounds of before-and-after pages went to
+the user, who picked each change; where one went against this guide, the guide gave way:
+- plays, events and the hill's maps wear their art, and Completion's maps have pictures twice the size (§9);
+- a map's page and the map of the week open on the map's art from edge to edge, Maps is song select, a profile opens on
+  the player's card and Players is an album of cards (§3, §4, §9);
+- a page takes the colour of its map or player, in its greys alone (§2);
+- tables and lists lost their boxes, a place's pages their titles, and the filters moved up beside the tabs (§5, §9);
+- the Dan course is a staircase with everyone standing on it (§6);
+- the picture that's tapped moves to its page (§7), and the footer counts the fruits caught.
+
+The old client (`assets/js`), which only draws when the new one can't, keeps its own look: `.banner`, `.map-banner`,
+`.profile-head`, `.kings-table`, `.hill-pool` and `.dan-ladder` in `site.css` are its.
 
 Still open. Line numbers drift, so search for the selector.
 
