@@ -114,8 +114,8 @@ test('A position that isn’t confirmed says how it’s known, or that it isn’
     'Not in any source',
   ]);
   assert.deepEqual(rows.map(pp), [
-    '≈ about 5,300 pp', '≈ about 5,200 pp', '≈ about 4,000 pp', '≈ about 3,900 pp', '3,800 pp', '≈ about 3,700 pp',
-    '3,000–3,600 pp', 'under 2,900 pp', 'over 2,000 pp', 'under 1,900 pp',
+    '≈ about 5,300', '≈ about 5,200', '≈ about 4,000', '≈ about 3,900', '3,800', '≈ about 3,700',
+    '3,000–3,600', 'under 2,900', 'over 2,000', 'under 1,900',
   ]);
   assert.ok(rows.every(row => row.includes('rh-est')));
   assert.deepEqual(rows.map(row => /^<tr class="[^"]*rh-range/.test(row)), rows.map((_, i) => i > 5), 'a range takes both lines of its row on phones');
@@ -138,12 +138,12 @@ test('An approximate pp has its ≈ wherever it shows, on a confirmed position t
   ] }), core: null };
   const rows = date => rowsOn(en, date, read).map(said);
   const first = rows('2020-01-01'), then = rows('2020-01-08');
-  assert.match(first[0], /≈ about 5,000 pp$/);
-  assert.match(first[1], /≈ about 4,000 pp$/);
-  assert.match(first[2], / 3,000 pp$/);
+  assert.match(first[0], /≈ about 5,000$/);
+  assert.match(first[1], /≈ about 4,000$/);
+  assert.match(first[2], / 3,000$/);
   assert.doesNotMatch(first[2], /≈/, 'a pp that was read has none');
-  assert.match(then[0], /≈ about 5,100 pp$/);
-  assert.match(then[1], /≈ about 3,900 pp Estimated from their own profile$/);
+  assert.match(then[0], /≈ about 5,100$/);
+  assert.match(then[1], /≈ about 3,900 Estimated from their own profile$/);
 
   assert.deepEqual(leaders(read.tl), [{ day: day('2020-01-01'), id: 1, pp: 5000, about: true, estimated: false }]);
   assert.deepEqual(leaders(tl).map(l => l.about), [false, false, false]);
@@ -270,9 +270,9 @@ test('Where only a range is known, the line runs through its middle, with a band
   assert.match(band(1), /^M[\d. L]+Z$/);
   assert.equal(band(2), '');
   const [first, , third] = rankingRows(en, { tl: ranged, core: null }, { day: day('2020-01-20'), player: 1, chart: 'pp' }).map(said);
-  assert.match(first, /4,000–5,000 pp Rough estimate$/);
-  assert.match(third, / 1,000 pp$/, 'confirmed: nothing after the pp');
-  assert.match(said(rankingRows(en, { tl: ranged, core: null }, { day: day('2020-02-01'), player: 1, chart: 'pp' })[1]), /≈ about 3,100 pp Estimated from dated plays$/);
+  assert.match(first, /4,000–5,000 Rough estimate$/);
+  assert.match(third, / 1,000$/, 'confirmed: nothing after the pp');
+  assert.match(said(rankingRows(en, { tl: ranged, core: null }, { day: day('2020-02-01'), player: 1, chart: 'pp' })[1]), /≈ about 3,100 Estimated from dated plays$/);
 });
 
 test('The chart: everyone’s lines at the width it’s shown in, the picked player’s on top, and steps that are steps', () => {
@@ -333,7 +333,7 @@ test('A month with under 100 plays is inactive, wherever the player shows that d
   const [ana, bo] = rankingRows(en, counted, state).map(String);
   // In the list, greyed out like inactive players elsewhere, with the reason as its title and for screen readers; no tag.
   assert.match(ana, /^<tr class="inactive target" title="1 play in Apr 2020\. Under 100 plays a month is inactive \(osu! counts all modes together\)\.">/);
-  assert.match(said(ana), /^1 Ana , inactive: 1 play in Apr 2020\. Under 100 plays/);
+  assert.match(said(ana), /^#1 Ana , inactive: 1 play in Apr 2020\. Under 100 plays/);
   assert.ok(!ana.includes('legend-tag'));
   assert.ok(!bo.includes('inactive'));
   assert.match(said(render(en, counted, state)), /approximate pp\. Greyed out: under 100 plays on osu! that month\./);
@@ -356,7 +356,7 @@ test('A month with under 100 plays is inactive, wherever the player shows that d
 });
 
 test('The page is a tab of Community, in both languages', () => {
-  for (const [ctx, place, tab, heading] of [[en, 'Community', 'Ranking history', 'Ranking on 1 Mar 2020'], [pt, 'Comunidade', 'Histórico', 'Classificação a 1 mar. 2020']]) {
+  for (const [ctx, place, tab, heading] of [[en, 'Ranking history · Community', 'Ranking history', 'Ranking on 1 Mar 2020'], [pt, 'Histórico · Comunidade', 'Histórico', 'Classificação a 1 mar. 2020']]) {
     const page = String(render(ctx, data, readState(data, { date: '2020-03-01' })));
     assert.deepEqual([...page.matchAll(/<h1[^>]*>(.*?)<\/h1>/g)].map(m => said(m[1])), [place]);
     assert.deepEqual([...page.matchAll(/<a [^>]*aria-current="page"[^>]*>(.*?)<\/a>/g)].map(m => said(m[1])), [tab]);

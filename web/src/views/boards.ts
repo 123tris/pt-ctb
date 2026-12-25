@@ -7,11 +7,11 @@ import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { S, parseModFilter, topPlaysView } from '../kernel/model.ts';
-import { chipGroup, empty, dataTable, col } from '../ui/page.ts';
-import { playerLinkId, ppText, rowOf } from '../ui/players.ts';
+import { chipGroup, empty, dataTable, col, rankCol, rankPlace } from '../ui/page.ts';
+import { playerLinkId, ppCell, ppText, ppTotal, rowOf } from '../ui/players.ts';
 import { mapLink, type MapMeta } from '../ui/maps.ts';
 import { catChip, modsBadges, posBadge, scoreStats, type Cat, type Play } from '../ui/scores.ts';
-import { head, greyed, tag } from './rankings.ts';
+import { boardTools, head, greyed, tag, title } from './rankings.ts';
 
 /** modrankings.json: per source and mod, [player, weighted pp, plays, best play] best first; and the maps. */
 export interface ModRankings {
@@ -75,17 +75,17 @@ function modsTable(ctx: Ctx, core: CorePack, mods: ModRankings, state: State): S
   const rows = mods.sources[state.source]?.[state.mod] ?? [];
   if (!rows.length) return empty(t('Nobody has plays with this mod combination.'));
   const official = state.source === 'r';
-  const head = [col('#'), col(t('Player')), col(t('Weighted pp'), 'num'), col(t('Plays'), 'num col-opt'), col(t('Best play'), 'col-opt'), col('pp', 'num col-opt')];
+  const head = [rankCol(), col(t('Player')), col(t('Weighted pp'), 'num'), col(t('Plays'), 'num col-opt'), col(t('Best play'), 'col-opt'), col('pp', 'num col-opt')];
   return dataTable(t('{mod} leaderboard', { mod: state.mod }), head, rows.map(([id, pp, count, top], i) => {
     const { greyed: grey, tag: label } = mark(ctx, core, id, official);
     const cls = [id === ctx.me ? 'me' : '', grey ? 'inactive' : ''].filter(Boolean).join(' ');
     return html`<tr${cls ? html` class="${cls}"` : ''} data-name="${nameOf(core, id)}">
-      <td class="rank">${i + 1}</td>
+      <td class="rank">${rankPlace(i + 1)}</td>
       <td class="cell-player">${playerLinkId(ctx, core.players, id)}${label ? html` ${label}` : ''}<span class="cell-sub">${fmt.plural(count, 'play')} · ${t('best {pp} pp', { pp: fmt.pp(top[S.PP]) })}</span></td>
-      <td class="num">${ppText(ctx, pp)}</td>
+      <td class="num">${ppTotal(ctx, pp)}</td>
       <td class="num col-opt">${fmt.num(count)}</td>
       <td class="wide col-opt">${mapLink(ctx, top[S.MAP], mods.maps[top[S.MAP]])}</td>
-      <td class="num col-opt">${modsBadges(top[S.MODS])} ${ppText(ctx, top[S.PP])}</td>
+      <td class="num col-opt">${modsBadges(top[S.MODS])} ${ppCell(ctx, top[S.PP])}</td>
     </tr>`;
   }));
 }
@@ -126,15 +126,13 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   const intro = data.slug === 'mods'
     ? t('Weighted pp from plays that include the chosen mod. HDDT counts for HD, DT and HDDT. NF is ignored when filtering: NF counts as NM, HRNF as HR.')
     : t('Portugal’s best single plays, most pp first. Mod filters include NF: NF counts as NM, HRNF as HR.');
-  return html`${head(ctx, data.slug)}
-    <p class="muted">${intro}</p>
-    <div class="toolbar">
-      <input class="input" type="search" id="filter" placeholder="${t('Search players…')}" aria-label="${t('Search this leaderboard')}" value="${state.q}">
-      ${filtered ? html`<span class="checks"><label><input type="checkbox" id="legends" ${state.legends ? 'checked' : ''}> ${t('Show inactive players')}</label></span>` : ''}
-    </div>
+  return html`${head(ctx, data.slug, {
+      title: title(ctx, data.slug), how: html`<p>${intro}</p>`,
+      tools: boardTools(ctx, { total: 0, q: state.q, legends: state.legends, inactive: filtered ? t('Show inactive players') : '' }),
+    })}
     ${filtered ? html`
-      <div id="sources" class="mb-2">${chipGroup(t('Plays from'), 'src', sources(ctx), state.source)}</div>
-      <div id="modchips" class="mb-4">${chipGroup(t('Mod'), 'mod', modChoices(data).map(f => [f, f === ANY ? t('Any') : f]), state.mod)}</div>` : ''}
+      <div id="sources" class="swipe">${chipGroup(t('Plays from'), 'src', sources(ctx), state.source)}</div>
+      <div id="modchips" class="swipe">${chipGroup(t('Mod'), 'mod', modChoices(data).map(f => [f, f === ANY ? t('Any') : f]), state.mod)}</div>` : ''}
     <p class="result-count" id="count"></p>
     <div id="board">${board(ctx, data, state)}</div>
     <div id="board-empty"></div>

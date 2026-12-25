@@ -14,7 +14,7 @@ import { html, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { M, S } from '../kernel/model.ts';
-import { empty, pageHead, placeTabs } from '../ui/page.ts';
+import { empty, placeTop } from '../ui/page.ts';
 import { GOAL_TABS } from '../places.ts';
 import { challengeLabels, tournamentsTab, type Slug } from '../ui/challenge-tabs.ts';
 import { playerLinkId, ppText, type Players } from '../ui/players.ts';
@@ -122,7 +122,7 @@ export function readState(data: Data, params: Record<string, string | undefined>
 
 const labels = challengeLabels;
 
-/** The line under the tab strip: what the tab is. */
+/** What the tab is, behind "How it works". */
 function intro(ctx: Ctx, data: Data, slug: Slug): Value {
   const { t, th } = ctx;
   switch (slug) {
@@ -300,12 +300,13 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   const names = labels(ctx);
   const counts = figures(ctx, data);
   return html`
-    ${pageHead({ title: place })}
-    ${placeTabs([
-      ...inGroup(state.tab, state.shown).map(slug => ({ href: `/challenges/${slug}`, label: names[slug], count: counts[slug], active: slug === state.tab })),
-      ...(groupOf(state.tab) === 'challenges' ? [tournamentsTab(ctx, false)] : []),
-    ], place)}
-    <p class="muted tabs-intro">${intro(ctx, data, state.tab)}</p>
+    ${placeTop(ctx, {
+      title: title(ctx, state), label: place, how: html`<p>${intro(ctx, data, state.tab)}</p>`,
+      tabs: [
+        ...inGroup(state.tab, state.shown).map(slug => ({ href: `/challenges/${slug}`, label: names[slug], count: counts[slug], active: slug === state.tab })),
+        ...(groupOf(state.tab) === 'challenges' ? [tournamentsTab(ctx, false)] : []),
+      ],
+    })}
     <div id="panel">${panel(ctx, data, state, running(ctx, data))}</div>
   `;
 }

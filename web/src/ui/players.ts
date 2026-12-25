@@ -89,7 +89,20 @@ export function playerLinkId(ctx: Ctx, players: Players, id: number, cls = ''): 
   return html`<a class="player" href="/player/${id}"><img class="avatar ${cls}" src="${avatarUrl(id)}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" data-hide-broken><span>#${id}</span></a>`;
 }
 
-export const ppText = (ctx: Ctx, n: number): Safe => html`<span class="pp">${ctx.fmt.pp(n)}<small>pp</small></span>`;
+/** A pp figure (ctx.fmt.pp) whose decimals step back, so the whole pp leads: "812" with a small ".34". */
+export function ppFigure(ctx: Ctx, n: number): Safe {
+  const text = ctx.fmt.pp(n);
+  const at = text.search(/[.,]\d\d$/);
+  return at < 0 ? html`${text}` : html`${text.slice(0, at)}<span class="dec">${text.slice(at)}</span>`;
+}
+
+export const ppText = (ctx: Ctx, n: number): Safe => html`<span class="pp">${ppFigure(ctx, n)}<small>pp</small></span>`;
+
+/** A play's pp in a column that's headed "pp", which says the unit once for all of them. */
+export const ppCell = (ctx: Ctx, n: number): Safe => html`<span class="pp">${ppFigure(ctx, n)}</span>`;
+
+/** A player's total in a column headed "pp": whole, so every row's digits line up. */
+export const ppTotal = (ctx: Ctx, n: number): Safe => html`<span class="pp">${ctx.fmt.num(n)}</span>`;
 
 /** Inactive on osu! (osu! shows them at 0 pp; the site keeps their official pp). */
 export const isInactiveOnOsu = (players: Players, row: number) => players.ppSource[row] > 0;
@@ -126,15 +139,15 @@ export function statusTag(ctx: Ctx, players: Players, row: number): Safe | '' {
   return '';
 }
 
-/** Official pp; an estimate reads "≈ 8,224pp (estimated)", the "estimated" explaining itself on tap. */
+/** Official pp in a column headed "pp"; an estimate reads "≈ 8,224 (estimated)", the "estimated" explaining itself on tap. */
 export function officialPp(ctx: Ctx, players: Players, row: number): Safe {
   const pp = players.pp[row] / 100;
-  if (!isEstimated(players, row)) return ppText(ctx, pp);
-  return html`<span class="pp"><span aria-hidden="true">≈ </span>${ctx.fmt.pp(pp)}<small>pp</small></span><span class="est">${tipTag(ctx.t('estimated'), ctx.t('Estimated from their stored plays, so probably a little low.'), { cls: 'est-tip' })}</span>`;
+  if (!isEstimated(players, row)) return ppTotal(ctx, pp);
+  return html`<span class="pp"><span aria-hidden="true">≈ </span>${ctx.fmt.num(pp)}</span><span class="est">${tipTag(ctx.t('estimated'), ctx.t('Estimated from their stored plays, so probably a little low.'), { cls: 'est-tip' })}</span>`;
 }
 
 
-/** officialPp() inside a link: "≈ 8,224pp", with "(estimated)" for screen readers instead of the tappable tag. */
+/** Official pp inside a link: "≈ 8,224pp", with "(estimated)" for screen readers instead of the tappable tag. */
 export function officialPpCompact(ctx: Ctx, players: Players, row: number): Safe {
   const pp = players.pp[row] / 100;
   if (!isEstimated(players, row)) return ppText(ctx, pp);

@@ -6,7 +6,7 @@
 import { html, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { Brief, ListBody, Waiting } from '../client/tournaments.ts';
-import { empty, pageHead, placeTabs } from '../ui/page.ts';
+import { empty, placeTop } from '../ui/page.ts';
 import { challengesPlace } from '../ui/challenge-tabs.ts';
 import { playerName, type Players } from '../ui/players.ts';
 import { bananas } from '../ui/bananas.ts';
@@ -77,13 +77,12 @@ export function render(ctx: Ctx, data: Data): Safe {
   const { t, tn } = ctx;
   const own = data.list?.tournaments.find(b => b.id === data.list?.you?.draft)
     ?? data.list?.tournaments.find(b => b.creator === ctx.me && b.status !== 'finished' && b.status !== 'cancelled');
-  const head = html`${pageHead({ title: t('Challenges') })}
-    ${placeTabs(challengesPlace(ctx), t('Challenges'))}
-    <div class="tn-directory">
-      <p class="muted tabs-intro">${t('Play 1v1, 2v2 or 3v3 in community brackets. The bot referees each match.')}</p>
-      ${own ? html`<a class="btn btn-primary" href="/tournament/${own.id}">${own.status === 'draft' ? t('Continue draft') : t('Your tournament')}</a>`
-        : data.list && data.list.you?.pt !== false ? html`<a class="btn btn-primary" href="/tournament/new">${t('Create a tournament')}</a>` : ''}
-    </div>`;
+  const head = placeTop(ctx, {
+    title: `${title(ctx)} · ${t('Challenges')}`, label: t('Challenges'), tabs: challengesPlace(ctx),
+    how: html`<p>${t('Play 1v1, 2v2 or 3v3 in community brackets. The bot referees each match.')}</p>`,
+    tools: own ? html`<a class="btn btn-small btn-primary" href="/tournament/${own.id}">${own.status === 'draft' ? t('Continue draft') : t('Your tournament')}</a>`
+      : data.list && data.list.you?.pt !== false ? html`<a class="btn btn-small btn-primary" href="/tournament/new">${t('Create a tournament')}</a>` : '',
+  });
   if (!data.list) {
     return html`${head}${empty(data.trouble === 'off' ? t('Tournaments aren’t set up on this copy of the site.') : t('The tournaments couldn’t be loaded just now. Try again in a minute.'))}`;
   }

@@ -7,11 +7,11 @@ import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { DAN_STAGES, M } from '../kernel/model.ts';
-import { avatar, isInactiveOnOsu, isLegend, nameClass, officialPpCompact, playerLinkId, rowOf, standing, tipTag, type Players } from '../ui/players.ts';
+import { avatar, isInactiveOnOsu, isLegend, nameClass, officialPpCompact, playerLinkId, ppText, rowOf, standing, tipTag, type Players } from '../ui/players.ts';
 import { cover, mapLabel, mapText, setCover, starsBadge, type MapMeta } from '../ui/maps.ts';
 import { catLabel, type Cat } from '../ui/scores.ts';
 import { danName, feedRow, momentsOf, type ActivityEvent } from '../ui/events.ts';
-import { stat } from '../ui/page.ts';
+import { rankPlace, stat } from '../ui/page.ts';
 import { DEFAULT_SEASON, kindName, lisbon, phaseOf, toSec } from '../ui/top10.ts';
 import { highestDan, ladderBand, passCounts, topStage } from '../ui/ladder.ts';
 import { weeklySummary, weekRange, type Weekly } from '../ui/weekly.ts';
@@ -179,7 +179,7 @@ function bountySummary(ctx: Ctx, board: Home['bounties']): Safe | '' {
 
 /** A board's top five (`key` hundredths). The official one includes players inactive on osu!, tagged as such. */
 function miniBoard(ctx: Ctx, players: Players, key: 'cv' | 'ul' | 'pp', cat: Cat): Safe {
-  const { t, fmt } = ctx;
+  const { t } = ctx;
   const values = players[key];
   const rows: number[] = [];
   for (let row = 0; row < players.rows; row++) if (values[row] > 0) rows.push(row);
@@ -192,11 +192,11 @@ function miniBoard(ctx: Ctx, players: Players, key: 'cv' | 'ul' | 'pp', cat: Cat
         const id = players.id[row];
         const offOsu = cat === 'r' && isInactiveOnOsu(players, row);
         return html`<a class="line ${id === ctx.me ? 'me' : ''}" href="/player/${id}">
-          <span class="n">${i + 1}<span class="sr-only">.</span></span>
+          <span class="n">${rankPlace(i + 1)}<span class="sr-only">.</span></span>
           <span class="player">${avatar(ctx, players, row, 'avatar-sm')}<span class="${nameClass(ctx, players, row)}">${players.name.at(row)}</span>${isLegend(ctx, players, row)
             ? tipTag(t('legend'), t('A former Portuguese top 5 player, now inactive.'), { plain: true })
             : offOsu ? inactiveTagPlain(ctx, players, row) : ''}</span>
-          <span class="sr-only">, </span>${offOsu ? officialPpCompact(ctx, players, row) : html`<span class="pp">${fmt.pp(values[row] / 100)}<small>pp</small></span>`}
+          <span class="sr-only">, </span>${offOsu ? officialPpCompact(ctx, players, row) : ppText(ctx, values[row] / 100)}
         </a>`;
       })}
     </div>

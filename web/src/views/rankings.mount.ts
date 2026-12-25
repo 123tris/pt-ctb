@@ -10,6 +10,7 @@ import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import type { Regions } from '../ui/regions.ts';
 import { BOARD_CAT, FIRST_ROWS, boardBody, boardRegionFilter, boardRows, visible, filterNote, rankText, regionCut, sortedBoard, tabHref, title, youLine, type SortKey, type State, type Tab } from './rankings.ts';
+import { rankPlace } from '../ui/page.ts';
 import { announce, scrollBehavior, setTitle, writeQuery } from '../client/ui.ts';
 import { addInFrames } from '../client/dom.ts';
 import { loadRegions } from '../client/regions.ts';
@@ -40,17 +41,20 @@ export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State,
   const shownNow = () => visible(ctx, core, cat, filter.value, legendsOn(), cut);
 
   const saveQuery = () => writeQuery({ q: filter.value.trim(), legends: legends && !legends.checked ? '0' : '', region });
+  /** The last count, to be read out once typing stops. */
+  let said = '';
   const apply = ({ speak = false } = {}) => {
     const shown = shownNow();
     let n = 0;
     for (const s of shown) n += s;
     board.querySelectorAll<HTMLElement>('tbody tr').forEach(tr => tr.classList.toggle('hidden', !shown[Number(tr.dataset.i)]));
     const note = filterNote(ctx, total, n, filter.value, cut);
-    count.textContent = note.count;
+    count.textContent = note.note;
     // A filter that matches nobody says so (with the way back) instead of leaving a table of headers.
     wrap?.classList.toggle('hidden', total > 0 && !n);
     emptyEl.innerHTML = String(note.empty);
-    if (speak) announce(note.count);
+    said = note.count;
+    if (speak) announce(said);
   };
 
   /** The board cut down to `code` ('' for all of it): the rows' places, the tabs' addresses and the page's title. */
@@ -60,14 +64,16 @@ export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State,
     board.querySelectorAll<HTMLElement>('tbody tr').forEach(tr => {
       const i = Number(tr.dataset.i);
       const cell = tr.querySelector('.rank');
-      if (cell) cell.textContent = String(rankText(core, cat, i, cut));
+      if (cell) cell.innerHTML = String(rankPlace(rankText(core, cat, i, cut)));
     });
     root.querySelectorAll<HTMLAnchorElement>('.tabs a').forEach(a => {
       const tab = a.pathname.split('/')[2] as Tab;
       a.href = tabHref(tab, cut ? region : '');
     });
     you.innerHTML = String(youLine(ctx, core, cat, cut));
-    setTitle(title(ctx, state.slug, cut ? region : ''));
+    const name = title(ctx, state.slug, cut ? region : '');
+    setTitle(name);
+    root.querySelector('h1')!.textContent = name;
     apply({ speak });
   };
 
@@ -77,7 +83,7 @@ export function mount(root: HTMLElement, ctx: Ctx, core: CorePack, state: State,
     clearTimeout(timer);
     timer = setTimeout(() => {
       saveQuery();
-      announce(count.textContent ?? '');
+      announce(said);
     }, 400);
   });
   legends?.addEventListener('change', () => {

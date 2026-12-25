@@ -11,7 +11,7 @@ import { readCore, readYears } from '../src/gen/packs.ts';
 import { makeText } from '../src/kernel/i18n.ts';
 import { makeFmt } from '../src/kernel/fmt.ts';
 import { isInactiveOnOsu } from '../src/ui/players.ts';
-import { boardRows, head, readState, regionCut, render, sortedBoard, youLine } from '../src/views/rankings.ts';
+import { boardRows, head, readState, regionCut, render, sortedBoard, title, youLine } from '../src/views/rankings.ts';
 import * as rankedYears from '../src/views/ranked-years.ts';
 import { inlineData } from '../edge/inline.ts';
 import { firstData } from '../src/routes.ts';
@@ -37,10 +37,14 @@ test('which pages the new client draws, and their first data', () => {
   assert.equal(firstData('/nowhere/123'), null);
 });
 
-test('every board’s heading is the title and the tabs, with no links to other pages', () => {
+test('every board’s top is the tabs, its name for screen readers, the filters and “How it works”, with no links to other pages', () => {
   for (const slug of ['converts', 'mods', 'kings']) {
-    const page = String(head(ctxFor('en', 0), slug));
-    assert.match(page, /<h1>Leaderboards<\/h1>/, slug);
+    const page = String(head(ctxFor('en', 0), slug, { title: title(ctxFor('en', 0), slug), how: 'Because.', tools: 'Filters' }));
+    assert.match(page, new RegExp(`^<h1 class="sr-only">${title(ctxFor('en', 0), slug)}</h1>`), slug);
+    assert.match(page, new RegExp(`<a href="/rankings/${slug}" class="active" aria-current="page">`));
+    assert.match(page, /<button class="how" type="button" aria-expanded="false" aria-controls="how"><span>How it works<\/span><\/button>/);
+    assert.match(page, /<div class="place-tools">Filters<\/div>[\s\S]*<div class="how-text" id="how" hidden>Because\.<\/div>/);
+    assert.doesNotMatch(String(head(ctxFor('en', 0), slug, { title: 'x' })), /class="how"|id="how"|place-tools/, 'neither where there’s nothing to say or filter');
     assert.doesNotMatch(page, /page-links|href="\/players"|href="\/compare"|at=crowns/, slug);
   }
 });
@@ -66,7 +70,9 @@ test('the three boards: every player in the board’s order, as players.json ran
     const page = String(render(ctx, core, readState(slug, {})));
     const expected = players.filter(p => p.rank[cat]).sort((a, b) => a.rank[cat] - b.rank[cat]).map(p => p.name.toLowerCase());
     assert.deepEqual(rowsOf(page).map(r => r.name), expected, slug);
-    assert.match(page, new RegExp(`<p class="result-count" id="count">${expected.length} players</p>`));
+    // How many there are is in the search box; the line over the board counts only what a filter leaves.
+    assert.match(page, new RegExp(`placeholder="Search ${expected.length} players"`));
+    assert.match(page, /<p class="result-count" id="count"><\/p>/);
   }
   const ranked = String(render(ctx, core, readState('ranked', {})));
   const official = players.filter(p => p.rank.r || (p.inactive && p.pp > 0)).sort((a, b) => b.pp - a.pp || (a.rank.r ?? Infinity) - (b.rank.r ?? Infinity));
@@ -82,6 +88,7 @@ test('the filter and the inactive players: rows hidden in the first paint, the c
   const filtered = rowsOf(String(render(ctx, core, readState('converts', { q: name.toUpperCase() }))));
   const shown = filtered.filter(r => !r.cls.split(' ').includes('hidden'));
   assert.ok(shown.length >= 1 && shown.every(r => r.name.includes(name)));
+  assert.match(String(render(ctx, core, readState('converts', { q: name }))), new RegExp(`id="count">${shown.length} of ${all.length} players</p>`));
   const none = String(render(ctx, core, readState('converts', { q: 'zz no such player zz' })));
   assert.match(none, /class="table-wrap hidden"/);
   assert.match(none, /No player on this leaderboard matches “zz no such player zz”\./);
@@ -130,8 +137,8 @@ test('Portuguese: the same board in the visitor’s language', { skip }, () => {
   const bytes = fs.readFileSync(path.join(dir, 'packs', 'core.ptcb'));
   const core = readCore(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   const page = String(render(ctxFor('pt', core.info.generatedAt[0]), core, readState('converts', {})));
-  assert.ok(page.includes(`<h1>${PT.Leaderboards}</h1>`));
-  assert.ok(!page.includes('<h1>Leaderboards</h1>'));
+  assert.ok(page.includes(`<h1 class="sr-only">${PT['Converts leaderboard']}</h1>`));
+  assert.ok(page.includes(`<span>${PT['How it works']}</span>`));
 });
 
 test('Mods, Top plays and Star kings: the boards the JSON gives, in its order', { skip }, async () => {
@@ -215,7 +222,9 @@ test('a year’s board: the pack’s rows in order, the years newest first, in b
   assert.deepEqual(pressed(page), ['years']);
   assert.deepEqual(options(page), [...years.years.year].map(y => [y, y === year]));
   assert.deepEqual([...page.matchAll(/<td class="cell-player"><a class="player" href="\/player\/(\d+)"/g)].map(m => Number(m[1])), [...years.rows.id.slice(from, from + count)]);
-  assert.match(page, new RegExp(`<p class="result-count" id="count">${ctx.fmt.plural(count, 'player')}</p>`));
+  assert.match(page, new RegExp(`placeholder="Search ${count} players"`));
+  // The first three have the plate, the rest a bare number.
+  assert.deepEqual([...page.matchAll(/<td class="rank">(?:<span class="pos pos-(\d)">#\1|<span class="place-n">(\d+))<\/span><\/td>/g)].map(m => Number(m[1] ?? m[2])), Array.from({ length: count }, (_, i) => i + 1));
   assert.equal(rankedYears.title(ctx, year), `Ranked ${year} leaderboard`);
   // The filter: rows that don't match are hidden in the first paint.
   const first = core.players.name.at(core.players.id.indexOf(years.rows.id[from]));

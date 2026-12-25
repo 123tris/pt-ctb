@@ -326,7 +326,7 @@ export function render(ctx: Ctx, hill: Hill, players: Players, running: Running,
       <div class="section-head"><h2>${t('Crown table')}</h2></div>
       ${choices.length > SCOPE_CHIPS ? html`<div class="toolbar"><label class="hill-scope-label" for="hill-scope">${t('Crowns from')}</label>
         <select class="select" id="hill-scope">${choices.map(([id, label]) => html`<option value="${id}" ${id === state.scope ? raw('selected') : ''}>${label}</option>`)}</select></div>`
-        : choices.length > 1 ? html`<div class="toolbar" id="hill-scopes">${chipGroup(t('Crowns from'), 'scope', choices, state.scope)}</div>` : ''}
+        : choices.length > 1 ? html`<div class="toolbar swipe" id="hill-scopes">${chipGroup(t('Crowns from'), 'scope', choices, state.scope)}</div>` : ''}
       <div id="hill-titles">${season ? seasonTitles(ctx, season, players) : ''}</div>
       <p class="result-count" id="hill-count">${countText(ctx, rows)}</p>
       <div id="hill-table">${crownTable(ctx, rows, season, players)}</div>

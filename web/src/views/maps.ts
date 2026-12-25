@@ -145,13 +145,12 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   const intro = t('{n} maps with Portuguese plays. Search by artist, title, difficulty or map id; every map has its own Portuguese leaderboard.',
     { n: fmt.num(total) });
   return html`
-    ${mapsHead(ctx, 'maps')}
-    <p class="muted tabs-intro">${intro}</p>
+    ${mapsHead(ctx, 'maps', { how: html`<p>${intro}</p>` })}
     <div class="toolbar">
       <input class="input" type="search" id="q" placeholder="${t('Artist, title, difficulty or id…')}" value="${state.q}" aria-label="${t('Search maps')}">
       <select class="select" id="sort" aria-label="${t('Sort')}">${SORTS.map(k => html`<option value="${k}" ${k === state.sort ? raw('selected') : ''}>${labels[k]}</option>`)}</select>
     </div>
-    <div id="cats" class="mb-2">${chipGroup(t('Category'), 'cat', CATS.map(k => [k, cats[k]]), state.cat)}</div>
+    <div id="cats" class="swipe">${chipGroup(t('Category'), 'cat', CATS.map(k => [k, cats[k]]), state.cat)}</div>
     ${starSlider(ctx, state.stars)}
     <p class="result-count" id="count">${data.index ? countText(ctx, data, results) : fmt.plural(total, 'map')}</p>
     <div id="list">${paged(ctx, results, rows, { size: PAGE, page: state.page, empty: () => noMaps(ctx, state) })}</div>

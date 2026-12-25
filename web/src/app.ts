@@ -186,23 +186,39 @@ function centre(strip: HTMLElement, item: HTMLElement): void {
   strip.scrollLeft += at.left - box.left - (strip.clientWidth - at.width) / 2;
 }
 
+// The height of the line a place's tabs are on (two rows where a page's filters don't fit beside them), for what sticks
+// under it: a leaderboard's headings (site.css --place-h).
+const placeLine = new ResizeObserver(entries => {
+  const { offsetHeight } = entries[entries.length - 1].target as HTMLElement;
+  if (offsetHeight) document.documentElement.style.setProperty('--place-h', `${offsetHeight}px`);
+});
+
 /**
- * A place's tab strip (ui/page.ts placeTabs) after its page has drawn: the current tab is brought into view where
+ * A place's tab strip (ui/page.ts placeTop) after its page has drawn: the current tab is brought into view where
  * the strip scrolls sideways, and after a pick from a strip that was stuck under the bar (`fromStrip`) the page moves
  * up to where the strip starts, so the new tab is read from its top and not from the old one's depth.
  */
 let settled: Element | null = null;
 function settleTabs(fromStrip = false): void {
+  root.querySelectorAll<HTMLElement>('.swipe:not([data-settled])').forEach(strip => {
+    strip.dataset.settled = '';
+    const on = strip.scrollWidth > strip.clientWidth && strip.querySelector<HTMLElement>('[aria-pressed="true"]:not(:first-of-type)');
+    if (on) centre(strip, on);
+  });
   const strip = root.querySelector<HTMLElement>('.tabs-place');
   if (!strip || (strip === settled && !fromStrip)) return;
   settled = strip;
   const on = strip.querySelector<HTMLElement>('[aria-current="page"]');
   if (on) centre(strip, on);
+  const line = strip.closest<HTMLElement>('.place');
+  placeLine.disconnect();
+  if (line) placeLine.observe(line);
   if (!fromStrip) return;
-  // Where the strip sits when it isn't stuck: under what comes before it.
-  const before = strip.previousElementSibling as HTMLElement | null;
-  const top = before ? before.getBoundingClientRect().bottom + parseFloat(getComputedStyle(before).marginBottom) : strip.getBoundingClientRect().top;
-  const stuck = parseFloat(getComputedStyle(strip).top) || 0;
+  // Where the strip sits when it isn't stuck: at the page's top, or under an old page's title.
+  const before = line ? null : strip.previousElementSibling as HTMLElement | null;
+  const top = before ? before.getBoundingClientRect().bottom + parseFloat(getComputedStyle(before).marginBottom)
+    : root.getBoundingClientRect().top + parseFloat(getComputedStyle(root).paddingTop);
+  const stuck = parseFloat(document.documentElement.style.getPropertyValue('--bar-stuck')) || 0;
   if (top < stuck) window.scrollBy({ top: top - stuck, behavior: 'instant' });
 }
 

@@ -101,8 +101,9 @@ test('the tab strips: Goals’ tabs and Challenges’, each with its figure, Kin
     assert.deepEqual(tabsOf(stripOf(goals.page)), ['completion', 'targets', 'dan']);
     assert.match(strip, /<a href="\/challenges\/week" class="active" aria-current="page">/);
     assert.match(stripOf(goals.page), /<a href="\/challenges\/completion" class="active" aria-current="page">/);
-    assert.ok(page.includes(`<h1>${ctx.t('Challenges')}</h1>`) && strip.includes(`aria-label="${ctx.t('Challenges')}"`));
-    assert.ok(goals.page.includes(`<h1>${ctx.t('Goals')}</h1>`) && stripOf(goals.page).includes(`aria-label="${ctx.t('Goals')}"`));
+    // No title to see: the page's name is for screen readers, and the strip's is its place's.
+    assert.ok(page.includes(`<h1 class="sr-only">${ctx.t('This week')} · ${ctx.t('Challenges')}</h1>`) && strip.includes(`aria-label="${ctx.t('Challenges')}"`));
+    assert.ok(goals.page.includes(`<h1 class="sr-only">${ctx.t('Completion')} · ${ctx.t('Goals')}</h1>`) && stripOf(goals.page).includes(`aria-label="${ctx.t('Goals')}"`));
     assert.ok(strip.includes(`>${ctx.t('Player-made')}<`));
     // Tournaments: the place's last tab, a page of its own, marked Experimental; Goals has none.
     assert.match(strip, new RegExp(`<a href="/tournaments" class="" >${ctx.t('Tournaments')} <span class="legend-tag exp-tag">${ctx.t('Experimental')}</span></a>$`));
@@ -256,7 +257,7 @@ test('King of the hill: the pool, the crown table for each season, and the past 
     // Tied counts share a rank; gold only for a sole #1.
     assert.deepEqual([...table.matchAll(/<td class="rank[^"]*">(\d+)</g)].map(m => Number(m[1])), rows.map(r => rows.findIndex(x => x[2] === r[2]) + 1));
     assert.match(out, new RegExp(`<p class="result-count" id="hill-count">${ctx.fmt.plural(rows.length, 'player')} with a crown</p>`));
-    assert.match(out, /<div class="toolbar" id="hill-scopes"><div class="chips"/, 'chips for three choices');
+    assert.match(out, /<div class="toolbar swipe" id="hill-scopes"><div class="chips"/, 'chips for three choices');
     assert.equal(count(out, /<li><b>NM king<\/b>/g), scope === 'all' ? 0 : 1);
   }
   // The stranger shows by the name the bot gave, with osu!'s avatar.
@@ -306,10 +307,10 @@ test('duels: the duels being played, the ladder a page at a time, and the latest
   const { block, a, b, c } = madeDuels();
   const file = block.file;
   const { page, ctx } = drawDuels({}, { me: a });
-  assert.match(page, /<p class="muted tabs-intro">Rated 1v1s on random maps of the right difficulty, played in an osu! lobby\. Type <code>\/duel<\/code> on the Discord/);
+  assert.match(page, /<div class="how-text" id="how" hidden><p>Rated 1v1s on random maps of the right difficulty, played in an osu! lobby\. Type <code>\/duel<\/code> on the Discord/);
   assert.ok(!page.includes('exp-note') && !page.includes('Duels are new'), 'duels aren’t an experiment any more');
   // The intro goes on to team duels, and links the tournaments.
-  assert.ok(between(page, '<p class="muted tabs-intro">', '</p>').endsWith('every round. 2v2 and 3v3 duels can be played too, with the size option of <code>/duel</code>, and are unranked. Brackets are in <a href="/tournaments">Tournaments</a>.'));
+  assert.ok(between(page, '<div class="how-text" id="how" hidden><p>', '</p>').endsWith('every round. 2v2 and 3v3 duels can be played too, with the size option of <code>/duel</code>, and are unranked. Brackets are in <a href="/tournaments">Tournaments</a>.'));
   // Being played: both sides linked, the points, the format, when it started and the lobby; one off the site.
   const live = between(page, '<h2>Being played now</h2>', '</section>');
   assert.ok(live.includes(ctx.t('As of the last data update, {ago}', { ago: ctx.fmt.ago(json('meta.json').generatedAt) })));
@@ -326,18 +327,18 @@ test('duels: the duels being played, the ladder a page at a time, and the latest
   assert.deepEqual(rows.map(m => m[1].trim()), file.ladder.slice(0, LADDER_PAGE).map(r => [r.u === a ? 'me' : '', r.prov ? 'duel-prov' : ''].join(' ').trim()));
   assert.ok(ladder.includes(`Page 1 of ${Math.ceil(file.ladder.length / LADDER_PAGE)}`));
   const top = file.ladder[0];
-  assert.match(ladder, /<td class="rank king-rank">1<\/td>/);
+  assert.match(ladder, /<td class="rank"><span class="pos pos-1">#1<\/span><\/td>/);
   assert.ok(ladder.includes(`<td class="num duel-rating">${ctx.fmt.num(top.r)} <small class="faint" title="Rating deviation: how sure the rating is (lower is surer)">±${ctx.fmt.num(top.rd)}</small></td>`));
   // A provisional player: after every rated one, with no place and the tag that explains it.
   const prov = file.ladder.find(r => r.u === c);
   assert.ok(prov.prov && prov.rank === null && file.ladder.indexOf(prov) >= file.ladder.filter(r => !r.prov).length);
   const provRow = String(ladderTable(ctx, [prov], coreOf().players));
-  assert.match(provRow, /<tr class=" duel-prov">\s*<td class="rank "><span aria-label="provisional">–<\/span><\/td>/);
+  assert.match(provRow, /<tr class=" duel-prov">\s*<td class="rank"><span class="place-n" aria-label="provisional">–<\/span><\/td>/);
   assert.ok(provRow.includes('data-tip="Fewer than about five ranked duels: the rating moves a lot until it settles."'));
   assert.ok(provRow.includes(`<span class="cell-sub">${ctx.t('{wins}, {losses}', { wins: ctx.fmt.plural(prov.w, 'win'), losses: ctx.fmt.plural(prov.l, 'loss', 'losses') })} · ${ctx.tn(prov.streak, '{n} win in a row', '{n} wins in a row')}</span>`));
   // The latest duels: chips, the count, the first page of rows, each linking to its page; the visitor's marked.
   const latest = between(page, '<h2>Latest duels</h2>', '</section>');
-  assert.match(latest, /<div class="toolbar" id="duel-kinds"><div class="chips" role="group" aria-label="Show">/);
+  assert.match(latest, /<div class="toolbar swipe" id="duel-kinds"><div class="chips" role="group" aria-label="Show">/);
   assert.match(latest, /<button class="chip active" type="button" data-duels="all" aria-pressed="true">All<\/button>/);
   assert.match(latest, new RegExp(`<p class="result-count" id="duel-count">${ctx.fmt.plural(file.recent.length, 'duel')}</p>`));
   const ids = part => [...part.matchAll(/<a class="row card-link duel-row ([^"]*)" href="\/duel\/(\d+)">/g)].map(m => [Number(m[2]), m[1].trim()]);
@@ -434,7 +435,7 @@ test('duels: team duels and a tournament’s matches among them, being played an
   assert.ok(solo.includes('<span>Tournament #7 · Best of 3</span>'));
 
   // The filter by size, beside the one by kind, now that there's a team duel to tell from the rest.
-  assert.match(latest, /<div class="toolbar" id="duel-kinds"><div class="chips" role="group" aria-label="Show">.*?<\/div><div class="chips" role="group" aria-label="Format">/s);
+  assert.match(latest, /<div class="toolbar swipe" id="duel-kinds"><div class="chips" role="group" aria-label="Show">.*?<\/div><div class="chips" role="group" aria-label="Format">/s);
   assert.match(latest, /<button class="chip active" type="button" data-size="all" aria-pressed="true">All<\/button>/);
   assert.match(latest, /<button class="chip " type="button" data-size="1v1" aria-pressed="false">1v1<\/button>/);
   assert.match(latest, /<button class="chip " type="button" data-size="teams" aria-pressed="false">Teams<\/button>/);

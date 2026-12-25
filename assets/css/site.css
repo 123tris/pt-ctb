@@ -286,7 +286,7 @@ button, input, select { font: inherit; color: inherit; }
    Portuguese, whose names are longer), the field gives way to the search button, and the places would scroll sideways
    before they ran under it. */
 @media (min-width: 941px) and (max-width: 1180px) {
-  .nav-top { padding-inline: var(--sp-2); }
+  .nav-top { padding-inline: var(--sp-2); margin-bottom: 0; }
   .nav { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
 @media (max-width: 1180px) {
@@ -304,7 +304,10 @@ button, input, select { font: inherit; color: inherit; }
 }
 @media (min-width: 941px) and (max-width: 1060px) { .topbar-inner { gap: var(--sp-4); } }
 /* Portuguese: the same at every width. */
-@media (min-width: 941px) { html[lang='pt-PT'] .nav { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } }
+@media (min-width: 941px) {
+  html[lang='pt-PT'] .nav { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  html[lang='pt-PT'] .nav-top { margin-bottom: 0; }
+}
 html[lang='pt-PT'] .bar-tools { flex: none; }
 html[lang='pt-PT'] .search { position: static; }
 html[lang='pt-PT'] .search-toggle { display: grid; }
@@ -399,7 +402,7 @@ main#content { min-height: 100vh; }
 
 .page-head { margin-bottom: var(--sp-8); }
 .page-head p { color: var(--text-dim); max-width: 70ch; margin-top: var(--sp-3); }
-/* A place's name and its tabs (ui/page.ts placeTabs) belong together, so the space between them is small. */
+/* A place's name and its tabs belong together, so the space between them is small (the old pages, assets/js). */
 .page-head:has(+ .tabs-place) { margin-bottom: var(--sp-2); }
 .page-head:has(+ .tabs-place) > h1:last-child { margin-bottom: 0; }
 /* A small line above an H1 saying where you are ("Games · Guess the map"). Dim: it's a signpost, not a colour. */
@@ -417,6 +420,8 @@ main#content { min-height: 100vh; }
 .grid { display: grid; gap: var(--sp-4); }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Open lists and tables reach 16px past their column, so columns of them stand 32px apart; boxes don't need it. */
+:is(.grid-2, .grid-3):not(:has(> .card-link)) { column-gap: var(--sp-8); }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grid-auto { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 @media (max-width: 940px) { .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -459,7 +464,6 @@ h1[tabindex='-1']:focus { outline: none; }
 .page-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: var(--sp-2) 0 0; font-size: var(--fs-sm); }
 .page-links a { text-decoration: none; font-weight: 500; }
 .page-links a:hover { text-decoration: underline; }
-.tabs-intro + .page-links { margin: calc(-1 * var(--sp-2)) 0 var(--sp-4); }
 
 /* ---- Buttons, inputs, chips, tabs --------------------------------------------------------------- */
 
@@ -562,13 +566,85 @@ input[type='checkbox'] { accent-color: var(--accent); width: 15px; height: 15px;
 .tabs a:hover { color: var(--text); text-decoration: none; }
 .tabs a.active { color: var(--text); border-bottom-color: var(--accent); }
 .tabs .count { color: var(--text-faint); font-size: var(--fs-xs); font-weight: 500; margin-left: var(--sp-1); }
-/* A place's pages (ui/page.ts placeTabs: the boards and Records, Goals' and Challenges' tabs, the map search and the
-   calculator): the strip stays under the top bar once the page scrolls past it (--bar-stuck is where the bar ends,
-   app.ts), solid like the bar. On phones it's one row that scrolls sideways, the current tab brought into view. */
+/* The old pages' strip (assets/js), under their title: it stays under the top bar once the page scrolls past it. */
 .tabs-place { position: sticky; top: var(--bar-stuck, 57px); z-index: 40; background: var(--bg); }
+
+/* The top of a page in a place with more than one (ui/page.ts placeTop): one line with the place's tabs, then the page's
+   filters, then "How it works", which opens the page's explanation under it. There's no title to see: the bar and the
+   current tab both name the page. The line stays under the top bar once the page scrolls past it (--bar-stuck is where
+   the bar ends, app.ts), solid like the bar. Where the filters don't fit beside the tabs they take a second row, and
+   what sticks under the line goes by its height (--place-h). */
+.page:has(> .place) { padding-top: var(--sp-1); }
+.place {
+  position: sticky; top: var(--bar-stuck, 57px); z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3);
+  margin-bottom: var(--sp-4); border-bottom: 1px solid var(--border); background: var(--bg);
+}
+.place-tabs { display: contents; }
+.place .tabs { position: relative; top: auto; z-index: auto; flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; margin: 0; border: 0; }
+.place-tools { display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end; gap: var(--sp-2); min-width: 0; padding-block: var(--sp-1); }
+.place-tools :is(.input, .select) { height: 32px; font-size: var(--fs-sm); }
+/* Narrow to start with and growing into the room there is, so a tight line gives way before it breaks in two. */
+.place-tools .input { flex: 1 0 7rem; width: 7rem; max-width: 11rem; }
+.place-tools .select { flex: 1 0 6rem; width: 6rem; max-width: 8rem; padding-inline: var(--sp-2); }
+.place-tools label { display: inline-flex; align-items: center; gap: var(--sp-2); padding-left: var(--sp-1); color: var(--text-dim); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.place-tools label:hover { color: var(--text); }
+.how {
+  position: relative; flex: none; order: 1; margin-left: auto; padding: var(--sp-2) 0; border: 0; background: none; color: var(--text-dim);
+  font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer;
+}
+.how > span { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 4px; }
+.how:is(:hover, [aria-expanded='true']) { color: var(--text); }
+.how:is(:hover, [aria-expanded='true']) > span { text-decoration-color: var(--accent); }
+.how-text { max-width: 75ch; margin-bottom: var(--sp-4); color: var(--text-dim); }
+.how-text > :last-child { margin-bottom: 0; }
+/* The first section of a page starts closer to the line than sections stand from each other. */
+.place + .section, .how-text + .section { margin-top: var(--sp-6); }
+#panel > .section:first-child { margin-top: 0; }
+/* A row under the line, before the list: the Ranked board's switch. */
+.under-tabs { display: flex; align-items: center; gap: var(--sp-2); }
+.under-tabs .select { width: auto; height: 30px; padding-block: 0; font-size: var(--fs-sm); }
+@media (max-width: 480px) { .under-tabs .chips-label { display: none; } }
+@media (min-width: 941px) and (max-width: 1180px) { .place { column-gap: var(--sp-2); } .place .tabs { column-gap: var(--sp-3); } }
+/* Where the line is short, "How it works" is a round "?" at the end of the tabs. */
+@media (max-width: 1060px) {
+  .how { display: grid; place-items: center; order: 0; width: 30px; height: 30px; margin: 0; padding: 0; border: 1px solid var(--border-strong); border-radius: 50%; }
+  .how::before { content: '?'; content: '?' / ''; font: 700 var(--fs-md)/1 var(--font); }
+  .how::after { content: ''; position: absolute; inset: -7px; }
+  .how > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .how[aria-expanded='true'] { border-color: var(--accent-line); background: var(--accent-bg); color: var(--accent); }
+}
+/* Below 941px only the tabs stay under the bar, in one row that scrolls sideways edge to edge, the current one brought
+   into view. The filters go under them and scroll away. */
 @media (max-width: 940px) {
   .tabs-place { flex-wrap: nowrap; column-gap: var(--sp-4); overflow-x: auto; scrollbar-width: none; }
+  /* A row that scrolls clips what hangs out of it, so the current tab's rule stays inside. */
+  .tabs-place > a { margin-bottom: 0; }
+  .place { display: contents; }
+  .place-tabs {
+    position: sticky; top: var(--bar-stuck, 57px); z-index: 40; display: flex; align-items: center; gap: var(--sp-3);
+    margin: 0 calc(-1 * var(--sp-4)) var(--sp-3); padding-inline: var(--sp-4); border-bottom: 1px solid var(--border); background: var(--bg);
+  }
+  .place .tabs { flex: 1 1 0; }
+  .place-tools { flex-wrap: wrap; justify-content: flex-start; margin-bottom: var(--sp-3); padding: 0; }
+  .place-tools :is(.input, .select) { height: 38px; font-size: var(--fs-md); }
 }
+@media (max-width: 760px) {
+  .place-tools .input { flex: 1 0 100%; max-width: none; }
+  .place-tools .select { flex: 1; max-width: none; }
+}
+/* A line of filter chips: on phones it swipes sideways, edge to edge, instead of stacking up (app.ts brings the pressed
+   one into view). */
+.swipe { margin-bottom: var(--sp-3); }
+@media (max-width: 760px) {
+  .swipe {
+    display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-4); margin-inline: calc(-1 * var(--sp-4)); padding-inline: var(--sp-4);
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .swipe .chips { flex-wrap: nowrap; }
+  .swipe > *, .swipe .chips > * { flex: none; }
+  .place-tools > .swipe { flex: 1 0 100%; }
+}
+.place-tools > .swipe { margin-bottom: 0; }
 
 /* A category: a small square in its colour, then the name. */
 .cat { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; color: var(--text-dim); }
@@ -676,36 +752,53 @@ a.map:hover .map-title { color: var(--accent); }
 @media (max-width: 760px) { .t-wide { display: none; } .t-narrow { display: inline; } }
 .map-sub { color: var(--text-dim); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* A place: the plate for the first three, the one way the site says #1, and a faint "#12" after them. In a ranking's own
+   column (ui/page.ts rankPlace) the places after the third are bare numbers, centred under the plates. */
 .pos {
   display: inline-block; min-width: 30px; text-align: center; line-height: 20px; padding: 0 var(--sp-1); border-radius: var(--r-xs);
-  font-size: var(--fs-xs); font-weight: 700; background: var(--surface-3); color: var(--text-dim);
+  font-size: var(--fs-xs); font-weight: 700;
 }
 .pos-1 { background: var(--gold); color: var(--gold-ink); }
 .pos-2 { background: var(--silver); color: var(--silver-ink); }
 .pos-3 { background: var(--bronze); color: var(--bronze-ink); }
+.pos-n { font-size: var(--fs-sm); font-weight: 600; color: var(--text-faint); }
+.place-n { display: inline-block; min-width: 30px; text-align: center; color: var(--text-dim); font-weight: 600; }
 
+/* pp: the whole number leads and its decimals step back (ui/players.ts ppFigure). */
 .pp { font-weight: 700; color: var(--text); white-space: nowrap; }
 .pp small { font-weight: 500; color: var(--text-faint); font-size: var(--fs-xs); margin-left: 2px; }
+.pp .dec { font-size: .74em; font-weight: 500; color: var(--text-faint); }
 
 /* ---- Tables --------------------------------------------------------------------------------------- */
 
-.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+/* Tables are open: no box, a hairline under the headings, and a line after every fifth row, the one that helps count
+   places. A row reaches 16px past the column on both sides, so its text starts and ends where the page's does and a
+   row that's marked or under the pointer has room around it. */
+.table-wrap { overflow-x: auto; margin-inline: calc(-1 * var(--sp-4)); }
 table { width: 100%; border-collapse: collapse; }
-th, td { padding: var(--sp-2) var(--sp-4); text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-th { font-size: var(--fs-sm); color: var(--text-dim); font-weight: 500; background: var(--bg-2); padding-block: var(--sp-2); }
-tr:last-child td { border-bottom: 0; }
-tbody tr:hover { background: var(--surface-2); }
+th, td { padding: var(--sp-2) var(--sp-4); text-align: left; white-space: nowrap; }
+th { font-size: var(--fs-sm); color: var(--text-dim); font-weight: 500; }
+thead th { border-bottom: 1px solid var(--border); background: var(--bg); }
+tbody tr:nth-child(5n of :not(.hidden)):not(:last-child) > * { border-bottom: 1px solid var(--border-strong); }
+tbody tr:hover { background: var(--surface); }
 td.num, th.num { text-align: right; }
-td.rank { width: 1%; color: var(--text-faint); font-weight: 700; }
+:is(th, td).rank { width: 1%; text-align: center; }
 td.wide { white-space: normal; min-width: 260px; max-width: 460px; }
+/* When someone last played: the dimmer the longer it's been, as an inactive row is faint. */
+td.when { color: var(--text-dim); }
 tr.me, .row.me { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); }
 tr.me:hover, .row.me:hover { background: var(--accent-bg); }
 /* The row a profile's rank link points at (rankings.js, ?at=): framed, so it still reads beside your own (.me) row. */
 tr.target { outline: 1px solid var(--accent-line); outline-offset: -1px; }
-tr.target:not(.me) { background: var(--surface-2); }
+tr.target:not(.me) { background: var(--surface); }
 .table-compact td, .table-compact th { padding: var(--sp-2) var(--sp-3); }
-.card .table-wrap { border-radius: var(--r-sm); }
-@media (max-width: 600px) { th, td { padding: var(--sp-2); } }
+.table-wrap :is(th, td):first-child { padding-left: var(--sp-4); }
+.table-wrap :is(th, td):last-child { padding-right: var(--sp-4); }
+/* On phones a column at the end can be out of sight, so the room at the sides is the table's own, half cell and half box. */
+@media (max-width: 600px) {
+  .table-wrap { padding-inline: var(--sp-2); }
+  th, td, .table-wrap :is(th, td):is(:first-child, :last-child) { padding: var(--sp-2); }
+}
 
 /* Data tables are focusable, labelled regions; on phones they keep only rank, player and the key number. */
 .table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -743,12 +836,16 @@ td.num > .mods { flex-wrap: nowrap; }
 .you-line > a { color: var(--text); font-weight: 500; }
 .you-line .link-button { margin-left: var(--sp-2); }
 .th-sort {
-  display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 24px; padding: 0; border: 0; border-radius: var(--r-xs);
+  position: relative; display: inline-flex; align-items: center; min-height: 24px; padding: 0; border: 0; border-radius: var(--r-xs);
   background: none; color: inherit; font: inherit; cursor: pointer;
 }
 .th-sort:hover { color: var(--text); }
-/* Which way it's sorted: a small triangle, faint on the headings it could sort by next. */
-.th-sort::after { content: ''; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; opacity: 0; }
+/* Which way it's sorted: a small triangle, faint on the headings it could sort by next. It hangs in the space after the
+   column, so the heading ends where its numbers do. */
+.th-sort::after {
+  content: ''; position: absolute; left: calc(100% + 4px); top: 50%; margin-top: -2px;
+  border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; opacity: 0;
+}
 .th-sort:hover::after, .th-sort:focus-visible::after { opacity: .6; }
 [aria-sort='descending'] > .th-sort, [aria-sort='ascending'] > .th-sort { color: var(--text); font-weight: 600; }
 [aria-sort='descending'] > .th-sort::after, [aria-sort='ascending'] > .th-sort::after { opacity: 1; }
@@ -756,9 +853,7 @@ td.num > .mods { flex-wrap: nowrap; }
 @media (min-width: 941px) {
   #board .table-wrap { overflow: visible; }
   #board td.wide { min-width: 160px; }
-  #board thead th { position: sticky; top: calc(var(--bar-stuck, 57px) + 47px); z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
-  #board thead th:first-child { border-top-left-radius: var(--r); }
-  #board thead th:last-child { border-top-right-radius: var(--r); }
+  #board thead th { position: sticky; top: calc(var(--bar-stuck, 57px) + var(--place-h, 47px)); z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
 }
 @media (max-width: 600px) {
   #board td { padding-block: var(--sp-2); }
@@ -773,7 +868,6 @@ td.num > .mods { flex-wrap: nowrap; }
 .map-table .miss { min-width: 0; }
 
 /* Star kings: the same table object, with honours in gold and room for shared titles. */
-.kings-note { max-width: 75ch; font-size: var(--fs-sm); }
 .kings-boards { margin-top: var(--sp-8); gap: var(--sp-6); }
 .kings-boards h2 { font-size: var(--fs-xl); }
 .kings-table { table-layout: fixed; }
@@ -781,7 +875,6 @@ td.num > .mods { flex-wrap: nowrap; }
 .kings-table th:last-child { width: 20%; }
 .kings-table tbody th { background: transparent; font-size: var(--fs-md); color: var(--text); }
 .kings-table thead th { white-space: normal; }
-.kings-table tr:last-child th { border-bottom: 0; }
 .king-title { color: var(--gold); white-space: nowrap; }
 .king-tie { display: block; color: var(--text-dim); font-size: var(--fs-sm); font-weight: 400; }
 .king-players { display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -789,7 +882,7 @@ td.num > .mods { flex-wrap: nowrap; }
 .king-players .player span { white-space: normal; overflow-wrap: anywhere; }
 .king-count { font-size: var(--fs-lg); font-weight: 700; }
 .king-link { display: block; width: fit-content; margin-top: var(--sp-1); font-size: var(--fs-sm); font-weight: 400; }
-td.king-rank { color: var(--gold); }
+td.king-rank { color: var(--gold); font-weight: 700; }
 @media (pointer: coarse) {
   .king-link { display: flex; align-items: center; min-height: 44px; margin-top: 0; }
 }
@@ -983,9 +1076,9 @@ a.badge { min-height: 24px; }
 .trophy-when { color: var(--text-dim); font-weight: 400; }
 .trophies p { margin: 0 0 var(--sp-1); }
 
-/* ---- Lists of rows (score lists, events): one bordered list with dividers ---------------------------- */
+/* ---- Lists of rows (score lists, events): open like the tables, a hairline between rows ---------------- */
 
-.rows { display: grid; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; container: rows / inline-size; }
+.rows { display: grid; margin-inline: calc(-1 * var(--sp-4)); overflow: hidden; container: rows / inline-size; }
 .row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: center;
   padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border);
@@ -1013,14 +1106,14 @@ a.badge { min-height: 24px; }
 @container feed (max-width: 480px) { .event { contain-intrinsic-size: auto 70px; } .event-many { contain-intrinsic-size: auto 93px; } }
 .row-main { display: grid; gap: var(--sp-1); min-width: 0; }
 .row-main > .map + div { padding-left: 72px; }
-.row:hover { background: var(--surface-2); }
+.row:hover { background: var(--surface); }
 a.row.card-link { border-radius: 0; border-width: 0 0 1px; }
 a.row.card-link:last-child { border-bottom: 0; }
 .row-meta { display: flex; align-items: center; gap: var(--sp-1) var(--sp-3); flex-wrap: wrap; justify-content: flex-end; color: var(--text-dim); font-size: var(--fs-sm); }
 .row-meta .sep { width: 1px; height: 14px; background: var(--border-strong); }
 .row-meta .pp { min-width: 4.6em; text-align: right; font-size: var(--fs-md); }
 .row-meta > .faint:last-child { min-width: 7.5em; text-align: right; }
-.card .rows { border: 0; border-radius: 0; background: none; }
+.card .rows { margin-inline: 0; }
 .card .row { padding-inline: 0; }
 .card .row:hover { background: none; }
 @media (max-width: 760px) {
@@ -1044,14 +1137,12 @@ a.row.card-link:last-child { border-bottom: 0; }
 .row-meta.meta-stack { display: grid; justify-items: end; gap: var(--sp-1); }
 
 /* Quieter rows. In a score row one number leads (pp); the rest of the play is one dim run of text, nomod shows
-   nothing, FC is a word rather than a colour, and only a #1 is marked in gold. */
+   nothing, FC is a word rather than a colour, and only the first three places get a plate. */
 
 .row-stats { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); color: var(--text-dim); }
 .row-stats .acc { color: var(--text-dim); }
 .row-meta .pp { font-size: var(--fs-lg); }
 .miss-fc { color: var(--text-dim); font-weight: 500; }
-.row-meta .pos { min-width: 0; padding: 0; background: none; line-height: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--text-faint); }
-.row-meta .pos-1 { color: var(--gold); }
 
 /* A play as a row (ui/scores.ts scoreRow): the map and who, how it went (.row-run), then pp and when (.row-end). Where
    the list is narrow it's always the same lines, so plays read down like a table: the song, its difficulty, whose play
@@ -1249,13 +1340,12 @@ a.row.card-link:last-child { border-bottom: 0; }
 
 .mini-board { display: grid; }
 .mini-board a.line {
-  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center;
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center;
   padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); color: var(--text);
 }
 .mini-board a.line:last-child { border-bottom: 0; }
 .mini-board a.line:hover { text-decoration: none; }
 .mini-board a.line:hover .player span { color: var(--accent); }
-.mini-board .n { color: var(--text-faint); font-weight: 700; font-size: var(--fs-sm); }
 .card-foot { margin: var(--sp-3) 0 0; padding-top: var(--sp-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
 .card-foot a { color: var(--text-dim); }
 .card-foot a:hover { color: var(--accent); }
@@ -1843,7 +1933,7 @@ html[data-motion='reduce'] .game-art .game-art-blur { transition: none; }
 .empty { text-align: center; color: var(--text-dim); padding: var(--sp-12) var(--sp-4); border-block: 1px solid var(--border); }
 .empty h2 { color: var(--text); }
 .loading { display: grid; place-items: center; align-content: start; gap: var(--sp-6); min-height: 40vh; padding-top: 12vh; color: var(--text-faint); font-size: var(--fs-sm); }
-.loading .rows-placeholder { width: 100%; }
+.loading .rows-placeholder { justify-self: stretch; }
 /* Placeholder score rows (ui.js placeholderRows): the height of a real one, so the list arriving doesn't move the page. */
 .row-placeholder { height: 65px; }
 .row-placeholder::before { content: ''; display: block; width: 60%; height: 12px; margin-top: var(--sp-3); border-radius: var(--r-xs); background: var(--surface-3); opacity: .6; }
@@ -1858,8 +1948,8 @@ html[data-motion='reduce'] .game-art .game-art-blur { transition: none; }
 html[data-motion='reduce'] .climb-strip { animation: none; }
 .pager { display: flex; gap: var(--sp-3); align-items: center; justify-content: center; margin-top: var(--sp-4); color: var(--text-dim); font-size: var(--fs-sm); }
 .kbd { font-family: var(--mono); font-size: var(--fs-sm); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--r-sm); padding: 0 var(--sp-1); color: var(--text); white-space: nowrap; }
-.cmd-list { display: grid; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
-.cmd { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border); }
+.cmd-list { display: grid; border-top: 1px solid var(--border); }
+.cmd { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: var(--sp-4); padding-block: var(--sp-3); border-bottom: 1px solid var(--border); }
 .cmd:last-child { border-bottom: 0; }
 .cmd code { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text); padding-top: 2px; }
 @media (max-width: 600px) { .cmd { grid-template-columns: 1fr; gap: 2px; } }
@@ -1879,6 +1969,7 @@ html[data-motion='reduce'] .climb-strip { animation: none; }
 
 /* Result counts and empty states with a way back. */
 .result-count { margin: 0 0 var(--sp-3); color: var(--text-dim); font-size: var(--fs-sm); }
+.result-count:empty { display: none; }
 .empty p { margin: 0 0 var(--sp-3); }
 .empty p:last-child { margin-bottom: 0; }
 
@@ -1924,8 +2015,10 @@ html[data-motion='reduce'] .climb-strip { animation: none; }
 .what .quip { margin: 0 0 0 var(--sp-1); }
 @container feed (max-width: 480px) { .what .quip { display: block; margin: 0; } }
 
-tr.inactive td, tr.inactive .player, tr.inactive .pp, .row.inactive .player, .row.inactive .pp { color: var(--text-dim); }
-tr.inactive .avatar, .row.inactive .avatar { filter: grayscale(.7); }
+/* A player who has stopped steps back: the row faint, their total dim, their picture grey. */
+tr.inactive :is(td, .player, .place-n), .row.inactive .player { color: var(--text-faint); }
+:is(tr, .row).inactive .pp { color: var(--text-dim); }
+:is(tr, .row).inactive .avatar { filter: grayscale(1); opacity: .5; }
 
 /* A bought name colour (core/ui.js nameClass). It only decorates the name, so it needs no other cue; the link's hover
    underline stays, and an inactive player's row still greys it. */
@@ -2323,11 +2416,9 @@ html[data-motion='reduce'] .saved { transition: none; }
 /* The list, a tournament's page and its tabs, a match, the organiser's form and the pool builder (views/tournament*.ts,
    ui/tournaments.ts). A pool's slot badge (.tn-slot) and a team duel's board are with the duels' styles. */
 
-.tn-directory { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: var(--sp-4); }
-.tn-directory p, .tn-head p { margin-bottom: 0; }
+.tn-head p { margin-bottom: 0; }
 .tn-head h1 { margin-bottom: var(--sp-3); }
-.tn-directory ~ .notice { margin: var(--sp-8) 0 0; font-size: var(--fs-sm); max-width: 75ch; }
-.tn-directory + .section { margin-top: var(--sp-8); }
+.place ~ .notice { margin: var(--sp-8) 0 0; font-size: var(--fs-sm); max-width: 75ch; }
 .tn-head { margin-bottom: var(--sp-3); }
 .tn-head, #tn-page h1, #tn-draft-title, #tn-form-box .tn-sum, .tn-facts { overflow-wrap: anywhere; }
 .chip[data-round] { max-width: 100%; min-height: 30px; height: auto; padding-block: var(--sp-1); overflow-wrap: anywhere; }

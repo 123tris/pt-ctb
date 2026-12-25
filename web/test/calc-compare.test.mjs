@@ -97,7 +97,7 @@ test('maps in common, who wins each, and the aura: as the old page works them ou
 
 test('the calculator’s results: a full combo’s pp from 98% up, and the note on mods that change the stars', () => {
   const ctx = ctxFor('en'), start = startInputs(null);
-  const steps = out => [...String(out.steps).matchAll(/<span>([\d.]+)%<\/span> <span class="pp">([\d,.]+)/g)].map(m => [Number(m[1]), Number(m[2].replace(/,/g, ''))]);
+  const steps = out => [...String(out.steps).matchAll(/<span>([\d.]+)%<\/span> <span class="pp">([\d,]+)(?:<span class="dec">([\d.]+)<\/span>)?/g)].map(m => [Number(m[1]), Number(m[2].replace(/,/g, '') + (m[3] ?? ''))]);
   // Two misses and a short combo change the play's pp and not the full combo's.
   const clean = results(ctx, start), missed = results(ctx, { ...start, misses: 2, combo: 400 });
   assert.deepEqual(steps(clean).map(([acc]) => acc), [98, 99, 99.5, 100]);

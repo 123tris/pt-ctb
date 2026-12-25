@@ -41,7 +41,7 @@ const pt = ctxFor('pt');
 /** A select's options as "value:label", the chosen one ending ":on". */
 const optionsOf = html => [...String(html).matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)].map(([, value, on, label]) => `${value}:${label}${on ? ':on' : ''}`);
 /** A leaderboard's rows as drawn: its rank cell, name and whether it's hidden. */
-const boardRowsOf = page => [...String(page).matchAll(/<tr( class="([^"]*)")? data-i="\d+" data-name="([^"]*)">\s*<td class="rank">(\d+)<\/td>/g)]
+const boardRowsOf = page => [...String(page).matchAll(/<tr( class="([^"]*)")? data-i="\d+" data-name="([^"]*)">\s*<td class="rank">(?:<span class="pos pos-\d">#|<span class="place-n">)(\d+)<\/span><\/td>/g)]
   .map(m => ({ hidden: (m[2] ?? '').split(' ').includes('hidden'), name: m[3], rank: Number(m[4]) }));
 const idOf = (c, row) => c.players.id[row];
 
@@ -237,7 +237,7 @@ test('Records: the regions’ board, by official pp, each with its players and i
   const section = page.match(/<section class="section" id="regions">([\s\S]*?)<\/section>/)[1];
   assert.match(section, /Pick yours in <a href="\/settings#region">Settings<\/a>\./);
   assert.deepEqual([...section.matchAll(/<th[^>]*scope="col">([^<]*)<\/th>/g)].map(m => m[1]), ['#', 'Region', 'Players', 'Official pp', 'Best player']);
-  assert.deepEqual([...section.matchAll(/<td class="rank">(\d+)<\/td>\s*<td><a href="([^"]*)">([^<]*)<\/a><\/td>\s*<td class="num">(\d+)<\/td>/g)].map(m => m.slice(1)),
+  assert.deepEqual([...section.matchAll(/<td class="rank"><span class="pos pos-\d">#(\d+)<\/span><\/td>\s*<td><a href="([^"]*)">([^<]*)<\/a><\/td>\s*<td class="num">(\d+)<\/td>/g)].map(m => m.slice(1)),
     [['1', '/rankings/ranked?region=lisboa', 'Lisbon', '2'], ['2', '/rankings/ranked?region=porto', 'Porto', '1']]);
   assert.ok(section.includes(`href="/player/${idOf(c, byPp[0])}"`) && section.includes(`href="/player/${idOf(c, byPp[1])}"`));
   assert.ok(!section.includes(`href="/player/${idOf(c, byPp[4])}"`));

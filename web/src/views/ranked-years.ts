@@ -7,9 +7,9 @@
 import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack, YearsPack } from '../gen/packs.ts';
-import { dataTable, col, empty, emptyFiltered, resultCount } from '../ui/page.ts';
-import { playerLinkId, ppText, rowOf, isInactive, statusTag } from '../ui/players.ts';
-import { head, rankedSwitch } from './rankings.ts';
+import { dataTable, col, rankCol, rankPlace, empty, emptyFiltered, resultCount } from '../ui/page.ts';
+import { playerLinkId, ppTotal, rowOf, isInactive, statusTag } from '../ui/players.ts';
+import { boardTools, head, rankedSwitch } from './rankings.ts';
 
 export interface Data {
   core: CorePack;
@@ -52,11 +52,12 @@ export function visible(core: CorePack, years: YearsPack, from: number, count: n
   return shown;
 }
 
-/** The count line and, when the filter leaves nobody, what to say instead of the table. */
-export function filterNote(ctx: Ctx, total: number, shown: number, q: string): { count: string; empty: Safe | '' } {
+/** The line over the board (`note`), what's read out (`count`) and, when the filter leaves nobody, what to say instead of the table: see rankings.ts filterNote(). */
+export function filterNote(ctx: Ctx, total: number, shown: number, q: string): { count: string; note: string; empty: Safe | '' } {
   const query = q.trim();
+  const count = total ? resultCount(ctx, shown, total, 'player') : '';
   return {
-    count: total ? resultCount(ctx, shown, total, 'player') : '',
+    count, note: shown < total ? count : '',
     empty: total && !shown && query ? emptyFiltered(ctx, ctx.t('No player on this leaderboard matches “{q}”.', { q: query })) : '',
   };
 }
@@ -74,10 +75,10 @@ function boardBody(ctx: Ctx, { core, years }: { core: CorePack; years: YearsPack
     const cls = [id === ctx.me ? 'me' : '', id === state.at ? 'target' : '', grey ? 'inactive' : '', shown[i] ? '' : 'hidden'].filter(Boolean).join(' ');
     const plays = years.rows.plays[r];
     body.push(html`<tr${cls ? html` class="${cls}"` : ''} data-name="${row >= 0 ? players.name.at(row).toLowerCase() : ''}">
-        <td class="rank">${i + 1}</td>
+        <td class="rank">${rankPlace(i + 1)}</td>
         <td class="cell-player">${playerLinkId(ctx, players, id)}${mark ? html` ${mark}` : ''}
           <span class="cell-sub">${fmt.plural(plays, 'play')}</span></td>
-        <td class="num">${ppText(ctx, years.rows.pp[r] / 100)}</td>
+        <td class="num">${ppTotal(ctx, years.rows.pp[r] / 100)}</td>
         <td class="num col-opt">${fmt.num(plays)}</td>
       </tr>`);
   }
@@ -86,11 +87,10 @@ function boardBody(ctx: Ctx, { core, years }: { core: CorePack; years: YearsPack
 
 export function render(ctx: Ctx, { core, years }: Data, state: State): Safe {
   const { t, fmt } = ctx;
-  const intro = html`<p class="muted">${t('Each player’s pp from maps ranked in {year} alone, catch maps and converts alike: their best play on each map, weighted the way osu! does it.', { year: state.year })} <a class="help-link" href="/glossary">${t('What’s pp?')}</a></p>`;
+  const how = html`<p>${t('Each player’s pp from maps ranked in {year} alone, catch maps and converts alike: their best play on each map, weighted the way osu! does it.', { year: state.year })} <a class="help-link" href="/glossary">${t('What’s pp?')}</a></p>`;
   if (!years) {
-    return html`${head(ctx, 'ranked')}
-      ${intro}
-      <div class="toolbar">${rankedSwitch(ctx, null, state.year)}</div>
+    return html`${head(ctx, 'ranked', { title: title(ctx, state.year), how })}
+      <div class="under-tabs swipe">${rankedSwitch(ctx, null, state.year)}</div>
       ${empty(t('The boards by year ranked arrive with the next data update.'))}`;
   }
   const board = boardOf(years, state.year);
@@ -101,17 +101,13 @@ export function render(ctx: Ctx, { core, years }: Data, state: State): Safe {
   const note = filterNote(ctx, count, shownCount, state.q);
   const label = title(ctx, state.year);
   const table = board
-    ? dataTable(label, [col('#'), col(t('Player')), col('pp', 'num'), col(t('Plays'), 'num col-opt')],
+    ? dataTable(label, [rankCol(), col(t('Player')), col('pp', 'num'), col(t('Plays'), 'num col-opt')],
       boardBody(ctx, { core, years }, state, board.from, shown), shownCount ? '' : 'hidden')
     : empty(t('Nobody has pp from maps ranked in {year} yet.', { year: state.year }));
 
-  return html`${head(ctx, 'ranked')}
-    ${intro}
-    <div class="toolbar">
-      ${rankedSwitch(ctx, years, state.year)}
-      ${board ? html`<input class="input" type="search" id="filter" placeholder="${t('Search players…')}" aria-label="${t('Search this leaderboard')}" value="${state.q}">` : ''}
-    </div>
-    <p class="result-count" id="count">${note.count}</p>
+  return html`${head(ctx, 'ranked', { title: label, how, tools: board ? boardTools(ctx, { total: count, q: state.q, legends: true, inactive: '' }) : '' })}
+    <div class="under-tabs swipe">${rankedSwitch(ctx, years, state.year)}</div>
+    <p class="result-count" id="count">${note.note}</p>
     <div id="board">${table}</div>
     <div id="board-empty">${note.empty}</div>
     ${board ? html`<p class="mt-2 small faint">${t('Counted from {maps} ranked in {year} with a Portuguese play.', { maps: fmt.plural(board.maps, 'map'), year: state.year })}</p>` : ''}

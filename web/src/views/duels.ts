@@ -7,7 +7,7 @@
 
 import { html, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
-import { chipGroup, empty, emptyFiltered, paged, resultCount } from '../ui/page.ts';
+import { chipGroup, empty, emptyFiltered, paged, rankPlace, resultCount } from '../ui/page.ts';
 import type { Players } from '../ui/players.ts';
 import {
   duelRow, duelistAvatar, duelistClass, duelistLink, duelistName, formatText, isTeamDuel, matchUrl, provisionalTag, ratingText,
@@ -108,10 +108,10 @@ function liveRow(ctx: Ctx, d: LiveDuel, players: Players): Safe {
 export function ladderTable(ctx: Ctx, rows: readonly LadderRow[], players: Players): Safe {
   const { t, fmt } = ctx;
   return html`<div class="table-wrap" data-label="${t('Duel ladder')}"><table class="table-compact duel-ladder">
-    <thead><tr><th>#</th><th>${t('Player')}</th><th class="num">${t('Rating')}</th><th class="num col-opt">${t('Record|wins and losses')}</th>
+    <thead><tr><th class="rank">#</th><th>${t('Player')}</th><th class="num">${t('Rating')}</th><th class="num col-opt">${t('Record|wins and losses')}</th>
       <th class="col-opt">${t('Streak')}</th><th class="num col-opt">${t('Peak')}</th><th class="num col-opt">${t('Last duel')}</th></tr></thead>
     <tbody>${rows.map(r => html`<tr class="${r.u === ctx.me ? 'me' : ''} ${r.prov ? 'duel-prov' : ''}">
-      <td class="rank ${r.rank === 1 ? 'king-rank' : ''}">${r.rank ?? html`<span aria-label="${t('provisional')}">–</span>`}</td>
+      <td class="rank">${r.rank ? rankPlace(r.rank) : html`<span class="place-n" aria-label="${t('provisional')}">–</span>`}</td>
       <td class="cell-player">${duelistLink(ctx, players, r, 'avatar-sm')}${r.prov ? html` ${provisionalTag(ctx)}` : ''}
         <span class="cell-sub">${recordWords(ctx, r.w, r.l)}${r.streak > 0 ? ` · ${streakWords(ctx, r.streak)}` : ''}</span></td>
       <td class="num duel-rating">${ratingText(ctx, r.r, r.rd)}</td>
@@ -144,7 +144,7 @@ export function render(ctx: Ctx, duels: DuelsFile, players: Players, generatedAt
     <section class="section">
       <div class="section-head"><h2>${t('Latest duels')}</h2></div>
       ${recent.length ? html`
-        <div class="toolbar" id="duel-kinds">${filterChips(ctx, duels, state)}</div>
+        <div class="toolbar swipe" id="duel-kinds">${filterChips(ctx, duels, state)}</div>
         <p class="result-count" id="duel-count">${countText(ctx, duels, items)}</p>
         <div id="duel-list">${paged(ctx, items, slice => duelRows(ctx, players, slice), { size: DUELS_PAGE, page: state.page, empty: () => noneOfKind(ctx) })}</div>
         ${total > recent.length ? html`<p class="small muted">${t('The latest {n} of {total} duels.', { n: fmt.num(recent.length), total: fmt.num(total) })}</p>` : ''}`

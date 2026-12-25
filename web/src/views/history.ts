@@ -7,7 +7,7 @@
 import { html, raw, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
-import { chipGroup, col, dataTable, stat } from '../ui/page.ts';
+import { chipGroup, col, dataTable, rankPlace, stat } from '../ui/page.ts';
 import { communityHead } from '../ui/community-tabs.ts';
 import { avatar, avatarUrl, nameClass, rowOf, tipTag } from '../ui/players.ts';
 import {
@@ -115,9 +115,9 @@ const isAbout = (tl: Timeline, row: Row): boolean => !isRange(row[1]) && isAppro
 const ppFigure = (ctx: Ctx, pp: Row[1], about: boolean): Safe =>
   html`${about ? html`<span aria-hidden="true">≈ </span><span class="sr-only">${ctx.t('about')} </span>` : ''}${ppText(ctx, pp)}`;
 
-/** A position's pp, as the ranking and the picked player's tile have it. */
-export const ppOf = (ctx: Ctx, tl: Timeline, row: Row): Safe =>
-  html`<span class="pp">${ppFigure(ctx, row[1], isAbout(tl, row))}<small>pp</small></span>`;
+/** A position's pp, as the ranking (its column says "pp") and the picked player's tile (`unit`) have it. */
+export const ppOf = (ctx: Ctx, tl: Timeline, row: Row, { unit = false } = {}): Safe =>
+  html`<span class="pp">${ppFigure(ctx, row[1], isAbout(tl, row))}${unit ? html`<small>pp</small>` : ''}</span>`;
 
 /** How a position that isn't confirmed is known: worked out from what, or not at all ('' for one that is). */
 function howKnown(ctx: Ctx, tl: Timeline, row: Row, firstDay: number): string {
@@ -156,7 +156,7 @@ export function rankingRows(ctx: Ctx, data: Data, { day, player }: State): Safe[
     const why = id ? inactiveWhy(ctx, tl, id, day) : null;
     const cls = [isConfirmed(row) ? '' : 'rh-est', isRange(row[1]) ? 'rh-range' : '', why ? 'inactive' : '', id && id === player ? 'target' : '', id && id === ctx.me ? 'me' : ''].filter(Boolean).join(' ');
     return html`<tr class="${cls}"${why ? html` title="${why}"` : ''}>
-        <td class="rank ${i ? '' : 'king-rank'}">${i + 1}</td>
+        <td class="rank">${rankPlace(i + 1)}</td>
         <td class="cell-player"><div class="rh-name">${id ? html`${person(ctx, data, id, then)}${why ? html`<span class="sr-only">, ${t('inactive')}: ${why}</span>` : ''}${now ? html`<span class="rh-now">${now}</span>` : ''}`
           : html`<span class="faint">${t('Unknown player')}</span>`}</div><div class="cell-sub">${[now, how].filter(Boolean).join(' · ')}</div></td>
         <td class="num">${ppOf(ctx, tl, row)}</td>
@@ -202,7 +202,7 @@ export function dayTile(ctx: Ctx, { tl }: Data, { day, player }: State): Safe {
   const { rows } = rankingOn(tl, day);
   const i = rows.findIndex(([id]) => id === player);
   if (i < 0) return stat(t('On this day'), '—', t('not in the top 10'), 'rh-then');
-  const sub = html`${inactiveTag(ctx, tl, player, day)}${ppOf(ctx, tl, rows[i])}${isConfirmed(rows[i]) ? '' : html`, ${t('estimated')}`}`;
+  const sub = html`${inactiveTag(ctx, tl, player, day)}${ppOf(ctx, tl, rows[i], { unit: true })}${isConfirmed(rows[i]) ? '' : html`, ${t('estimated')}`}`;
   return stat(t('On this day'), `#${i + 1}`, sub, isConfirmed(rows[i]) ? 'rh-then' : 'rh-then rh-est');
 }
 
@@ -336,8 +336,7 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
   const { tl } = data;
   const { title, status } = dayText(ctx, data, state.day);
   return html`
-    ${communityHead(ctx, 'history')}
-    <p class="muted tabs-intro">${t('Portugal’s ten highest-ranked osu!catch players on any day since {date}, with the name and pp they had then.', { date: dateText(ctx, tl.first) })}</p>
+    ${communityHead(ctx, 'history', { how: html`<p>${t('Portugal’s ten highest-ranked osu!catch players on any day since {date}, with the name and pp they had then.', { date: dateText(ctx, tl.first) })}</p>` })}
     <div id="rh">
       <div class="rh-head"><h2 id="rh-title">${title}</h2><p class="small muted" id="rh-status">${status}</p></div>
       ${slider(ctx, tl, state.day)}
@@ -349,7 +348,7 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
       </div>
       <div class="rh-board">
         <div>
-          ${dataTable(t('Ranking on the chosen day'), html`${col('#', 'rh-rank')}${col(t('Player'))}${col('pp', 'num rh-pp')}${col(html`<span class="sr-only">${t('How it’s known')}</span>`, 'col-opt rh-how')}`,
+          ${dataTable(t('Ranking on the chosen day'), html`${col('#', 'rank rh-rank')}${col(t('Player'))}${col('pp', 'num rh-pp')}${col(html`<span class="sr-only">${t('How it’s known')}</span>`, 'col-opt rh-how')}`,
             rankingRows(ctx, data, state), 'rh-table')}
           <p class="small muted rh-note">${t('A position is confirmed when it was read that day or in the two weeks before; the others say how they were worked out. ≈ marks an approximate pp.')}${tl.history.plays ? ` ${t('Greyed out: under {n} plays on osu! that month.', { n: ACTIVE_PLAYS })}` : ''}</p>
         </div>

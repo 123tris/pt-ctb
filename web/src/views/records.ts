@@ -6,7 +6,7 @@ import { html, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { M, S } from '../kernel/model.ts';
-import { stat, dataTable, col, empty } from '../ui/page.ts';
+import { stat, dataTable, col, rankCol, rankPlace, empty } from '../ui/page.ts';
 import { head } from './rankings.ts';
 import { avatar, nameClass, playerLink, playerLinkId, ppText, rowOf, type Players } from '../ui/players.ts';
 import { REGION_CODES, regionHref, regionName, type Regions } from '../ui/regions.ts';
@@ -86,7 +86,7 @@ function leaders(ctx: Ctx, title: string, rows: readonly (readonly [number, numb
     <h3>${title}</h3>
     ${note ? html`<p class="small muted">${note}</p>` : ''}
     <div class="mini-board">${rows.map(([uid, value], i) => html`<a class="line" href="/player/${uid}">
-      <span class="n">${i + 1}<span class="sr-only">.</span></span>
+      <span class="n">${rankPlace(i + 1)}<span class="sr-only">.</span></span>
       <span class="player">${avatarOf(ctx, players, uid, 'avatar-sm')}<span class="${nameClassOf(ctx, players, uid)}">${nameOf(players, uid)}</span></span>
       <span class="sr-only">, </span><span class="pp">${fmt.num(value)}${unit ? html`<small><span class="sr-only"> </span>${unit}</small>` : ''}</span>
     </a>`)}</div>
@@ -172,8 +172,8 @@ function regionsSection(ctx: Ctx, players: Players, regions: Regions): Safe {
   return html`<section class="section" id="regions">
       <h2>${t('Regions')}</h2>
       <p class="muted">${th('Where Portugal’s players are from: the district or autonomous region each one picked. Pick yours in {settings}.', { settings: html`<a href="/settings#region">${t('Settings')}</a>` })}</p>
-      ${rows.length ? dataTable(label, [col('#'), col(t('Region')), col(t('Players'), 'num'), col(t('Official pp'), 'num'), col(t('Best player'))], rows.map((r, i) => html`<tr>
-        <td class="rank">${i + 1}</td>
+      ${rows.length ? dataTable(label, [rankCol(), col(t('Region')), col(t('Players'), 'num'), col(t('Official pp'), 'num'), col(t('Best player'))], rows.map((r, i) => html`<tr>
+        <td class="rank">${rankPlace(i + 1)}</td>
         <td><a href="${regionHref(r.code, 'ranked')}">${regionName(ctx, r.code)}</a></td>
         <td class="num">${fmt.num(r.players)}</td>
         <td class="num">${ppText(ctx, r.pp / 100)}</td>
@@ -201,8 +201,7 @@ export function render(ctx: Ctx, { core, records: r, economy: eco, regions }: Da
     .filter(Boolean)) as [string, string][];
 
   return html`
-    ${head(ctx, 'records')}
-    <p class="muted tabs-intro">${t('The biggest marks across every score the bot keeps: each player’s best play on each map.')}</p>
+    ${head(ctx, 'records', { title: t('Records'), how: html`<p>${t('The biggest marks across every score the bot keeps: each player’s best play on each map.')}</p>` })}
 
     <nav class="jump-links" aria-label="${t('On this page')}">${jumps.map(([id, label]) => html`<a href="/records?at=${id}">${label}</a>`)}</nav>
 

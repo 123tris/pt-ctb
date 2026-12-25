@@ -176,7 +176,7 @@ test('the first view: the most played maps, as the old page drew them from maps-
   assert.equal(top.total, search.maps.rows);
   assert.deepEqual(rowIds(page), [...top.rows].sort(OLD_SORTS.players).slice(0, 50).map(r => r[0]));
   assert.match(page, new RegExp(`<p class="result-count" id="count">${ctx.fmt.num(top.total)} maps</p>`));
-  assert.ok(page.includes(`<p class="muted tabs-intro">${ctx.fmt.num(top.total)} maps with Portuguese plays.`));
+  assert.ok(page.includes(`<div class="how-text" id="how" hidden><p>${ctx.fmt.num(top.total)} maps with Portuguese plays.`));
   assert.ok(page.includes(`<span>Page 1 of ${ctx.fmt.num(Math.ceil(top.total / 50))}</span>`));
   assert.match(page, /data-page="prev" disabled>/);
   assert.match(page, /<option value="players" selected>Most players<\/option>/);
@@ -251,10 +251,10 @@ test('nothing found: the filters in words, and the way back', { skip }, () => {
 test('Portuguese: the same page in the visitor’s language', { skip }, () => {
   const { core, index } = load();
   const page = String(render(ctxFor('pt'), { core, index }, readState({ stars: '2.5-' })));
-  assert.ok(page.includes(`<h1>${PT.Maps}</h1>`));
+  assert.ok(page.includes(`<h1 class="sr-only">${PT['Search maps']}</h1>`));
   assert.ok(page.includes(PT['Most players']));
   assert.ok(page.includes('2,5★+'));
-  assert.ok(!page.includes('<h1>Maps</h1>'));
+  assert.ok(!page.includes('>Search maps</h1>'));
 });
 
 test('a first visit’s first pages from maps-top.json are the pack’s, to the character', { skip }, () => {

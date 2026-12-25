@@ -68,8 +68,7 @@ export function render(ctx: Ctx, { core, mapId, meta }: Data): Safe {
   const num = (id: string, label: string, value: string | number, more = '') =>
     html`<div class="field"><label for="${id}">${label}</label><input class="input" id="${id}" type="number" inputmode="decimal" value="${value}" ${raw(more)}></div>`;
   return html`
-    ${mapsHead(ctx, 'calculator')}
-    <p class="muted tabs-intro">${t('What a play is worth, by the formula the bot uses, and what it would do for a player’s total. Do the maths before the next rework.')}</p>
+    ${mapsHead(ctx, 'calculator', { how: html`<p>${t('What a play is worth, by the formula the bot uses, and what it would do for a player’s total. Do the maths before the next rework.')}</p>` })}
 
     <section class="calc">
       <div class="calc-in">

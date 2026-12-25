@@ -37,6 +37,7 @@ export function mount(root: HTMLElement, ctx: Ctx, { core, years }: Data, state:
   const emptyEl = root.querySelector('#board-empty')!;
   const wrap = root.querySelector('#board .table-wrap');
 
+  let said = '';
   const apply = ({ speak = false } = {}) => {
     const shown = visible(core, years, board.from, board.count, filter.value);
     const rows = root.querySelectorAll('#board tbody tr');
@@ -46,10 +47,11 @@ export function mount(root: HTMLElement, ctx: Ctx, { core, years }: Data, state:
       n += shown[i];
     }
     const note = filterNote(ctx, board.count, n, filter.value);
-    count.textContent = note.count;
+    count.textContent = note.note;
+    said = note.count;
     wrap?.classList.toggle('hidden', !n);
     emptyEl.innerHTML = String(note.empty);
-    if (speak) announce(note.count);
+    if (speak) announce(said);
   };
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -58,7 +60,7 @@ export function mount(root: HTMLElement, ctx: Ctx, { core, years }: Data, state:
     clearTimeout(timer);
     timer = setTimeout(() => {
       writeQuery({ q: filter.value.trim() });
-      announce(count.textContent ?? '');
+      announce(said);
     }, 400);
   });
   emptyEl.addEventListener('click', e => {

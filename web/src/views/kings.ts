@@ -6,7 +6,7 @@ import { html, raw, type Safe } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack } from '../gen/packs.ts';
 import { sharedRanks } from '../kernel/model.ts';
-import { chipGroup, empty, dataTable, col } from '../ui/page.ts';
+import { chipGroup, empty, dataTable, col, rankCol, rankPlace } from '../ui/page.ts';
 import { playerLinkId, rowOf, isInactive, statusTag } from '../ui/players.ts';
 import { head } from './rankings.ts';
 
@@ -52,7 +52,6 @@ function kingsBoards(ctx: Ctx, core: CorePack, kings: Kings | null): Safe {
   const { t, fmt } = ctx;
   if (!kings) return empty(t('The star kings arrive with the next data update.'));
   return html`
-    <p class="muted kings-note">${t('Ranges use nomod catch stars: 6★ means 6.00★ to below 7.00★; 10+★ includes everything from 10.00★ up. Ranked, loved and unranked maps count. Tied totals share the title.')}</p>
     <div class="grid grid-2 kings-boards">${sourceNames(ctx).map(([source, title]) => html`
       <section aria-labelledby="kings-${source}">
         <div class="section-head"><h2 id="kings-${source}">${title}</h2></div>
@@ -80,12 +79,12 @@ export function boardTable(ctx: Ctx, core: CorePack, kings: Kings, stars: number
   if (!board.length) return empty(t('Nobody in PT holds a #1 on {maps} {range} yet.', { maps: mapsName(ctx, source), range: rangeText(ctx, stars) }));
   const ranks = sharedRanks(board.map(([, n]) => n));
   const label = t('{stars} {maps}: #1s in PT', { stars: starLabel(ctx, stars), maps: mapsName(ctx, source) });
-  return dataTable(label, [col('#'), col(t('Player')), col(t('#1s in PT'), 'num')], board.map(([id, n], i) => {
+  return dataTable(label, [rankCol(), col(t('Player')), col(t('#1s in PT'), 'num')], board.map(([id, n], i) => {
     const row = rowOf(core.players, id);
     const label = row < 0 ? '' : statusTag(ctx, core.players, row);
     const cls = [id === ctx.me ? 'me' : '', row >= 0 && isInactive(ctx, core.players, row) ? 'inactive' : ''].filter(Boolean).join(' ');
     return html`<tr${cls ? html` class="${cls}"` : ''}>
-        <td class="rank ${ranks[i] === 1 ? 'king-rank' : ''}">${ranks[i]}</td>
+        <td class="rank">${rankPlace(ranks[i])}</td>
         <td class="cell-player">${playerLinkId(ctx, core.players, id)}${label ? html` ${label}` : ''}</td>
         <td class="num king-count">${fmt.num(n)}</td>
       </tr>`;
@@ -107,16 +106,15 @@ export const title = (ctx: Ctx, state: State) => (state.stars === null ? ctx.t('
 export function render(ctx: Ctx, { core, kings }: Data, state: State): Safe {
   const { t } = ctx;
   if (state.stars === null || !kings) {
-    return html`${head(ctx, 'kings')}
-      <p class="muted">${t('The players holding the most #1s in PT in each star range.')}</p>
+    return html`${head(ctx, 'kings', { title: title(ctx, state), how: html`<p>${t('The players holding the most #1s in PT in each star range.')}</p>
+        <p>${t('Ranges use nomod catch stars: 6★ means 6.00★ to below 7.00★; 10+★ includes everything from 10.00★ up. Ranked, loved and unranked maps count. Tied totals share the title.')}</p>` })}
       ${state.asked !== null ? html`<p class="muted small">${t('The full board for each star range arrives with the next data update.')}</p>` : ''}
       <div data-kings="all">${kingsBoards(ctx, core, kings)}</div>`;
   }
   // The ranges with a board in either source (and the one asked for), so switching source keeps the range.
   const ranges = [...new Set([...Object.values(kings).flatMap(rows => rows.map(r => r.stars)), state.stars])].sort((a, b) => a - b);
-  return html`${head(ctx, 'kings')}
-    <p class="muted">${t('Everyone holding a #1 in PT in one star range, most first. Ties share a rank.')}</p>
-    <div class="toolbar kings-toolbar" data-kings="${viewKey(state.stars, state.source)}">
+  return html`${head(ctx, 'kings', { title: title(ctx, state), how: html`<p>${t('Everyone holding a #1 in PT in one star range, most first. Ties share a rank.')}</p>` })}
+    <div class="toolbar swipe kings-toolbar" data-kings="${viewKey(state.stars, state.source)}">
       <select class="select" id="kings-stars" aria-label="${t('Star range')}">${ranges.map(s => html`<option value="${s}" ${s === state.stars ? raw('selected') : ''}>${starLabel(ctx, s)}</option>`)}</select>
       ${chipGroup(t('Maps'), 'src', sourceNames(ctx), state.source)}
     </div>

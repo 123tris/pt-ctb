@@ -27,11 +27,32 @@ export const tabs = (items: Tab[], label: string, cls = ''): Safe => html`<nav c
   html`<a href="${tab.href}" class="${tab.active ? 'active' : ''}" ${tab.active ? raw('aria-current="page"') : ''}>${tab.label}${tab.count !== undefined
     ? html`<span class="count"><span class="sr-only">, </span>${tab.count}</span>` : ''}</a>`)}</nav>`;
 
+/** What's at the top of a page in a place of the top bar: see placeTop(). */
+export interface PlaceTop {
+  /** The page's name and its place's ("Completion · Goals"), for screen readers and the window: the bar and the current tab say it on the page. */
+  title: string;
+  /** The place's pages, this one current. */
+  tabs: Tab[];
+  /** The tab strip's name as a landmark. */
+  label: string;
+  /** What the page is and how it counts, folded away behind "How it works". */
+  how?: Value;
+  /** The page's filters, on the tabs' line where they fit beside them. */
+  tools?: Value;
+}
+
 /**
- * The pages of a place in the top bar (places.ts), under the page's title: the strip stays under the bar once the
- * page scrolls past it (site.css .tabs-place; app.ts keeps the current tab in view and the page at the strip's top).
+ * The top of a page in a place (places.ts) with more than one: the place's tabs, the page's filters and "How it works"
+ * on one line, which stays under the bar once the page scrolls past it (site.css .place; app.ts keeps the current tab in
+ * view, and client/tips.ts opens the explanation). Where the filters don't fit beside the tabs they're under them.
  */
-export const placeTabs = (items: Tab[], label: string): Safe => tabs(items, label, 'tabs-place');
+export const placeTop = ({ t }: Ctx, { title, tabs: items, label, how, tools }: PlaceTop): Safe => html`<h1 class="sr-only">${title}</h1>
+  <div class="place">
+    <div class="place-tabs">${tabs(items, label, 'tabs-place')}${how
+      ? html`<button class="how" type="button" aria-expanded="false" aria-controls="how"><span>${t('How it works')}</span></button>` : ''}</div>
+    ${tools ? html`<div class="place-tools">${tools}</div>` : ''}
+  </div>
+  ${how ? html`<div class="how-text" id="how" hidden>${how}</div>` : ''}`;
 
 export const empty = (text: Value): Safe => html`<div class="empty">${text}</div>`;
 
@@ -55,6 +76,12 @@ export const dataTable = (label: string, head: Value, body: Value, cls = ''): Sa
 
 /** A column heading for dataTable(). */
 export const col = (text: Value, cls = ''): Safe => html`<th${cls ? html` class="${cls}"` : ''} scope="col">${text}</th>`;
+
+/** The heading over a ranking's places (rankPlace), its first column. */
+export const rankCol = (): Safe => col('#', 'rank');
+
+/** A place in a ranking: the plate for the first three (gold is always a #1, DESIGN.md §9), the bare number after them. */
+export const rankPlace = (n: number): Safe => (n >= 1 && n <= 3 ? html`<span class="pos pos-${n}">#${n}</span>` : html`<span class="place-n">${n}</span>`);
 
 /** A headline figure: label, value and an optional line under it. */
 export const stat = (label: Value, value: Value, sub: Value = '', cls = ''): Safe =>

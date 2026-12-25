@@ -9,11 +9,11 @@
 // ?region=porto cuts a board down to one region's players (ui/regions.ts), placed 1, 2, 3 among themselves. Regions
 // come from the site's own endpoint, so render() takes them as an argument: without them the board is whole.
 
-import { html, raw, type Safe } from '../kernel/html.ts';
+import { html, raw, type Safe, type Value } from '../kernel/html.ts';
 import type { Ctx } from '../kernel/ctx.ts';
 import type { CorePack, YearsPack } from '../gen/packs.ts';
-import { pageHead, placeTabs, empty, emptyFiltered, resultCount, dataTable, col, chipGroup } from '../ui/page.ts';
-import { playerLink, ppText, officialPp, isInactiveOnOsu, isInactive, isLegend, legendTag, inactiveTag, standing, statusTag, type Players } from '../ui/players.ts';
+import { placeTop, empty, emptyFiltered, resultCount, dataTable, col, rankCol, rankPlace, chipGroup, type PlaceTop } from '../ui/page.ts';
+import { playerLink, ppTotal, officialPp, isInactiveOnOsu, isInactive, isLegend, legendTag, inactiveTag, standing, statusTag, type Players } from '../ui/players.ts';
 import { regionFilter, regionName, regionParam, type Regions } from '../ui/regions.ts';
 
 export type Cat = 'c' | 'u' | 'r';
@@ -55,15 +55,22 @@ export const title = (ctx: Ctx, slug: Tab, region = '') => (region ? `${labels(c
 export const tabHref = (slug: Tab, region = ''): string => `/rankings/${slug}${region && slug in BOARD_CAT ? `?region=${region}` : ''}`;
 
 /**
- * The heading and the tabs of the Leaderboards place (places.ts), the same on every board and on Records
- * (views/records.ts), which is its last tab.
+ * The top of the Leaderboards place's pages (places.ts), the same on every board and on Records (views/records.ts),
+ * which is its last tab. `region`: the one a board is cut down to.
  */
-export const head = (ctx: Ctx, slug: Tab | 'records', region = ''): Safe => html`
-    ${pageHead({ title: ctx.t('Leaderboards') })}
-    ${placeTabs([
-      ...SLUGS.map(s => ({ href: tabHref(s, region), label: labels(ctx)[s].label, active: s === slug })),
-      { href: '/records', label: ctx.t('Records'), active: slug === 'records' },
-    ], ctx.t('Leaderboard type'))}`;
+export const head = (ctx: Ctx, slug: Tab | 'records', { region = '', ...top }: Pick<PlaceTop, 'title' | 'how' | 'tools'> & { region?: string }): Safe => placeTop(ctx, {
+  ...top, label: ctx.t('Leaderboard type'),
+  tabs: [
+    ...SLUGS.map(s => ({ href: tabHref(s, region), label: labels(ctx)[s].label, active: s === slug })),
+    { href: '/records', label: ctx.t('Records'), active: slug === 'records' },
+  ],
+});
+
+/** A board's filters on the tabs' line: the search box, whatever goes between (`more`: the region), and the inactive players' checkbox (`inactive`: what it does, '' for none). */
+export const boardTools = (ctx: Ctx, { total, q, legends, inactive, more = '' }: { total: number; q: string; legends: boolean; inactive: string; more?: Value }): Safe => html`
+      <input class="input" type="search" id="filter" placeholder="${total ? ctx.t('Search {n} players', { n: ctx.fmt.num(total) }) : ctx.t('Search players…')}" aria-label="${ctx.t('Search this leaderboard')}" value="${q}">
+      ${more}
+      ${inactive ? html`<label title="${inactive}"><input type="checkbox" id="legends" aria-label="${inactive}" ${legends ? 'checked' : ''}> ${ctx.t('Inactive|players')}</label>` : ''}`;
 
 /** The current year (UTC, as the boards by year count a map's ranked date): where "By year ranked" goes. */
 export const thisYear = (ctx: Ctx): number => new Date(ctx.now() * 1000).getUTCFullYear();
@@ -143,7 +150,7 @@ export function boardRegionCounts(core: CorePack, cat: Cat, regions: Regions): M
 export const boardRegionFilter = (ctx: Ctx, core: CorePack, cat: Cat, region: string, regions: Regions | null): Safe | '' =>
   (regions ? regionFilter(ctx, 'region', region, boardRegionCounts(core, cat, regions)) : '');
 
-/** A row's rank cell: its place in the region the board is cut down to, else on the board. */
+/** A row's place: in the region the board is cut down to, else on the board. */
 export function rankText(core: CorePack, cat: Cat, i: number, cut: RegionCut | null): number {
   if (cut) return cut.place[i];
   const row = boardRows(core, cat)[i];
@@ -164,14 +171,16 @@ export function visible(ctx: Ctx, core: CorePack, cat: Cat, q: string, legends: 
 }
 
 /**
- * The count line and, when the filter leaves nobody, what to say instead of the table. `total` is how many the board
- * has, or the region it's cut down to (`cut`).
+ * How many the filter leaves, for the line over the board (`note`: nothing when that's all of them, as the search box
+ * says how many there are) and to be read out (`count`), and, when it leaves nobody, what to say instead of the table.
+ * `total` is how many the board has, or the region it's cut down to (`cut`).
  */
-export function filterNote(ctx: Ctx, total: number, shown: number, q: string, cut: RegionCut | null = null): { count: string; empty: Safe | '' } {
+export function filterNote(ctx: Ctx, total: number, shown: number, q: string, cut: RegionCut | null = null): { count: string; note: string; empty: Safe | '' } {
   const query = q.trim();
   const of = cut ? cut.size : total;
+  const count = of ? resultCount(ctx, shown, of, 'player') : '';
   return {
-    count: of ? resultCount(ctx, shown, of, 'player') : '',
+    count, note: cut || shown < of ? count : '',
     empty: total && !shown
       ? emptyFiltered(ctx, cut && !cut.size ? ctx.t('Nobody on this leaderboard is from {region} yet.', { region: regionName(ctx, cut.code) })
         : query ? ctx.t('No player on this leaderboard matches “{q}”.', { q: query }) : ctx.t('Nobody here is active right now.'))
@@ -209,13 +218,13 @@ export function boardBody(ctx: Ctx, core: CorePack, state: State, shown: Uint8Ar
       : `${fmt.plural(count[row], 'score')} · ${fmt.plural(firsts[row], '#1', '#1s')}`;
     const last = players.last[row];
     body.push(html`<tr${cls ? html` class="${cls}"` : ''} data-i="${i}" data-name="${players.name.at(row).toLowerCase()}">
-        <td class="rank">${rankText(core, cat, i, cut)}</td>
+        <td class="rank">${rankPlace(rankText(core, cat, i, cut))}</td>
         <td class="cell-player">${playerLink(ctx, players, row)}${mark ? html` ${mark}` : ''}
           <span class="cell-sub">${sub}</span></td>
-        <td class="num">${official ? officialPp(ctx, players, row) : ppText(ctx, pp[row] / 100)}</td>
+        <td class="num">${official ? officialPp(ctx, players, row) : ppTotal(ctx, pp[row] / 100)}</td>
         ${official
           ? html`<td class="num col-opt">${offOsu ? noRank : fmt.rank(players.global[row])}</td><td class="num col-opt">${offOsu ? noRank : fmt.rank(players.country[row])}</td><td class="num col-opt">${fmt.acc(players.acc[row] / 100)}</td><td class="num col-opt">${fmt.num(players.level[row] / 100, 0)}</td>`
-          : html`<td class="num col-opt">${fmt.num(count[row])}</td><td class="num col-opt">${fmt.num(firsts[row])}</td><td class="num faint col-opt">${last ? fmt.ago(last) : '—'}</td>`}
+          : html`<td class="num col-opt">${fmt.num(count[row])}</td><td class="num col-opt">${fmt.num(firsts[row])}</td><td class="num when col-opt">${last ? fmt.ago(last) : '—'}</td>`}
       </tr>`);
   }
   return body;
@@ -251,7 +260,7 @@ const sortCol = (label: string, key: SortKey, cls = 'num col-opt'): Safe =>
 
 function boardTable(ctx: Ctx, core: CorePack, state: State, shown: Uint8Array, label: string, upTo: number, cut: RegionCut | null): Safe {
   const { t } = ctx;
-  const head = [col('#'), col(t('Player')), sortCol('pp', 'pp', 'num'), ...(BOARD_CAT[state.slug] === 'r'
+  const head = [rankCol(), col(t('Player')), sortCol('pp', 'pp', 'num'), ...(BOARD_CAT[state.slug] === 'r'
     ? [sortCol(t('Global'), 'global'), sortCol(t('Country'), 'country'), sortCol(t('Accuracy'), 'acc'), sortCol(t('Level'), 'level')]
     : [sortCol(t('Scores'), 'scores'), sortCol(t('#1s in PT'), 'firsts'), sortCol(t('Last played'), 'last')])];
   return dataTable(label, head, boardBody(ctx, core, state, shown, 0, upTo, cut), shown.includes(1) ? '' : 'hidden');
@@ -311,9 +320,6 @@ export function render(ctx: Ctx, core: CorePack, state: State, upTo = Infinity, 
     loved: t('The higher the star rating, the better the #1. NF snipes aren’t real snipes.'),
     ranked: '',
   }[state.slug];
-  // The checkbox for inactive players; on the Ranked board only when someone there is inactive on osu!.
-  const box = legendsLabel(ctx, core, cat);
-  const legendsBox = box ? html`<span class="checks"><label><input type="checkbox" id="legends" ${state.legends ? 'checked' : ''}> ${box}</label></span>` : '';
   const cut = regionCut(core, cat, state.region, regions);
   const shown = shownRows(ctx, core, state, cut);
   let shownCount = 0;
@@ -321,15 +327,16 @@ export function render(ctx: Ctx, core: CorePack, state: State, upTo = Infinity, 
   const note = filterNote(ctx, rows.length, shownCount, state.q, cut);
   const catLabel = { c: t('Converts'), u: t('Loved & Unranked'), r: t('Ranked') }[cat];
 
-  return html`${head(ctx, state.slug, cut ? cut.code : '')}
-    <p class="muted">${intro}</p>
-    <div class="toolbar">
-      ${state.slug === 'ranked' ? rankedSwitch(ctx, null, null) : ''}
-      <input class="input" type="search" id="filter" placeholder="${t('Search players…')}" aria-label="${t('Search this leaderboard')}" value="${state.q}">
-      <span class="slot" id="region-slot">${boardRegionFilter(ctx, core, cat, state.region, regions)}</span>
-      ${legendsBox}
-    </div>
-    <div class="board-line"><p class="result-count" id="count">${note.count}</p><span class="slot" id="you-slot">${youLine(ctx, core, cat, cut)}</span></div>
+  return html`${head(ctx, state.slug, {
+      title: title(ctx, state.slug, cut ? cut.code : ''), region: cut ? cut.code : '', how: html`<p>${intro}</p>`,
+      // The checkbox for inactive players: on the Ranked board only when someone there is inactive on osu!.
+      tools: boardTools(ctx, {
+        total: rows.length, q: state.q, legends: state.legends, inactive: legendsLabel(ctx, core, cat),
+        more: html`<span class="slot" id="region-slot">${boardRegionFilter(ctx, core, cat, state.region, regions)}</span>`,
+      }),
+    })}
+    ${state.slug === 'ranked' ? html`<div class="under-tabs swipe">${rankedSwitch(ctx, null, null)}</div>` : ''}
+    <div class="board-line"><p class="result-count" id="count">${note.note}</p><span class="slot" id="you-slot">${youLine(ctx, core, cat, cut)}</span></div>
     <div id="board">${rows.length ? boardTable(ctx, core, state, shown, names[state.slug].board, upTo, cut) : empty(t('Nobody is on the {board} leaderboard yet.', { board: catLabel }))}</div>
     <div id="board-empty">${note.empty}</div>
     <p class="mt-3 small"><a href="/players">${t('Browse all {n} players', { n: fmt.num(players.rows) })}</a></p>

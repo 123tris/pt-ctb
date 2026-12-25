@@ -109,12 +109,16 @@ export function render(ctx: Ctx, data: Data, state: State): Safe {
       scoreRow(ctx, { s: s as Play, meta: data.activity.maps[(s as Play)[S.MAP]], player: uid, players: data.core.players, cat }))}</div>`
     : feed(ctx, data, shown);
   return html`
-    ${communityHead(ctx, state.view, { week: Boolean(weekly) })}
-    ${state.view === 'events' ? html`<p class="muted tabs-intro">${t('Snipes, crowns, bounties, new top plays, Dan passes and leaderboard climbs from the last four months.')}</p>
-    <div id="kinds" class="mb-3">${chipGroup(t('Show'), 'kind', [
-      ['', t('All')], ...groupsOf(ctx, data).map(([k, label]): [string, string] => [k, label]),
-    ], state.kind)}</div>
-    <p class="result-count" id="count">${resultCount(ctx, shown.length, data.activity.events.length, 'event')}</p>` : ''}
+    ${communityHead(ctx, state.view, {
+      week: Boolean(weekly),
+      ...(state.view === 'events' ? {
+        how: html`<p>${t('Snipes, crowns, bounties, new top plays, Dan passes and leaderboard climbs from the last four months.')}</p>`,
+        tools: html`<div id="kinds" class="swipe">${chipGroup(t('Show'), 'kind', [
+          ['', t('All')], ...groupsOf(ctx, data).map(([k, label]): [string, string] => [k, label]),
+        ], state.kind)}</div>`,
+      } : {}),
+    })}
+    ${state.view === 'events' ? html`<p class="result-count" id="count">${resultCount(ctx, shown.length, data.activity.events.length, 'event')}</p>` : ''}
     <div id="list">${list}</div>
   `;
 }

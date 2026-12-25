@@ -1,6 +1,7 @@
 // The site's two kinds of tap-to-explain, as assets/js/core/ui.js wires them: the in-joke badge rows (ui/page.ts
 // funChips(), the tip under the row) and the tags that explain themselves (ui/players.ts tipTag(), one bubble beside
-// the tag). One listener each for the whole document, started by the app.
+// the tag). One listener each for the whole document, started by the app. And "How it works", at the end of a place's
+// tabs (ui/page.ts placeTop), which opens the page's explanation under them.
 //
 // An old page standing in for a new one (client/page.ts oldPage) brings the old ui.js, which adds the same listeners
 // and its own bubble the moment it's imported, and says so (globalThis.ptctbOldUi). From then on these stand down for
@@ -72,6 +73,19 @@ function funChipClick(e: MouseEvent): void {
   tip.innerHTML = open ? String(html`<b>${chip.textContent}</b> ${chip.dataset.tip}`) : '';
 }
 
+/** "How it works": the explanation opens under the tabs, brought into view when they were stuck over the middle of the page. */
+function howClick(e: MouseEvent): void {
+  const button = (e.target as Element).closest?.<HTMLElement>('.how');
+  const how = button && document.getElementById(button.getAttribute('aria-controls') ?? '');
+  if (!how) return;
+  how.hidden = !how.hidden;
+  button.setAttribute('aria-expanded', String(!how.hidden));
+  if (how.hidden) return;
+  const gap = 16, from = button.closest('.place')?.querySelector('.tabs')?.getBoundingClientRect().bottom ?? 0;
+  const over = from + gap - how.getBoundingClientRect().top;
+  if (over > 0) window.scrollBy({ top: -over, behavior: 'instant' });
+}
+
 export function startTips(): void {
   // One bubble for every tipTag(): fixed to the viewport beside the tapped tag, so a scrolling table can't clip it, and
   // a live region from the start, so filling it is read out. It closes on Escape, any other click (on it too), losing
@@ -82,6 +96,7 @@ export function startTips(): void {
   tipPop.setAttribute('role', 'status');
   document.body.append(tipPop);
 
+  document.addEventListener('click', howClick);
   document.addEventListener('click', e => {
     if (oldUi()) return;
     funChipClick(e);
